@@ -1,5 +1,7 @@
 # dependencies
 /node_modules
+.agents/**/node_modules
+.claude/
 /.pnp
 .pnp.*
 .yarn/*
