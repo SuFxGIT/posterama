@@ -37,6 +37,8 @@ Thumbnail API **must** validate `path` starts with `ASSETS_ROOT` (`/assets`). Re
 
 ## API Routes
 
+> Skills: `nextjs-app-router-fundamentals`, `nextjs-performance`
+
 ### `app/api/asset-folders/[id]/posters/route.ts` (new)
 - `export const dynamic = "force-dynamic"`
 - Query params: `page` (default 1), `limit` (default 50)
@@ -51,6 +53,8 @@ Thumbnail API **must** validate `path` starts with `ASSETS_ROOT` (`/assets`). Re
 - Returns `{ items: [], total: 0, page: 1, totalPages: 0 }` if folder not found/unreadable
 
 ### `app/api/thumbnail/route.ts` (new)
+> Skills: `optimize-images`, `nextjs-performance`
+
 - `export const dynamic = "force-dynamic"`
 - Query params: `path` (full path), `w` (width, default 300)
 - Validates `path` starts with `ASSETS_ROOT` → 403 otherwise
@@ -65,12 +69,14 @@ Thumbnail API **must** validate `path` starts with `ASSETS_ROOT` (`/assets`). Re
 ## Frontend
 
 ### `hooks/useScrollBottom.ts` (new)
+> Skills: `tanstack-query`
 - Mirrors Seerr's `useVerticalScroll` hook, adapted for our codebase
 - Args: `callback: () => void`, `shouldFetch: boolean`
 - Window scroll + resize listeners (passive), 200px buffer, 50ms debounce
 - Calls `callback()` when within buffer of page bottom and `shouldFetch` is true
 
 ### `components/poster-grid.tsx` (new — client component)
+> Skills: `tanstack-query`, `nextjs-app-router-fundamentals`, `frontend-design`, `web-design-guidelines`
 - `useInfiniteQuery`:
   - `queryKey: ['posters', folderId]`
   - `queryFn: GET /api/asset-folders/[id]/posters?page=...&limit=50`
@@ -87,6 +93,7 @@ grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4
 ```
 
 ### `components/poster-card.tsx` (new)
+> Skills: `shadcn`, `frontend-design`, `web-design-guidelines`
 - Props: `{ title: string, year: number | null, isCollection: boolean, posterPath: string | null }`
 - Outer: `rounded-lg overflow-hidden bg-card ring-1 ring-border transition-all duration-200 hover:scale-105 hover:shadow-lg hover:ring-primary cursor-pointer`
 - Aspect ratio wrapper: `position: relative; paddingBottom: '150%'` — same CSS trick as Seerr
@@ -98,6 +105,7 @@ grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4
 - `<PosterCard.Skeleton />` static subcomponent: same dimensions, shadcn `Skeleton` for image area + title
 
 ### `app/asset-folders/[id]/page.tsx` (replace stub)
+> Skills: `nextjs-app-router-fundamentals`, `shadcn`
 - Keep server component: fetch folder from DB, 404 if not found
 - Render existing page header (icon + label + type badge)
 - Below separator: `<PosterGrid folderId={folder.id} />` (client component)
