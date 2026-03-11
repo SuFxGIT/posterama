@@ -26,6 +26,16 @@
       "sourceType": "github",
       "computedHash": "2d73efbbc227187a78d547d80e7e778d179048d592530dc9f69c8307eee6ae76"
     },
+    "nextjs-performance": {
+      "source": "giuseppe-trisciuoglio/developer-kit",
+      "sourceType": "github",
+      "computedHash": "16cf920bed00f318fb93a9a3981b1f5015d9fc42fec56e08a09e3cb2576fa239"
+    },
+    "optimize-images": {
+      "source": "b-open-io/gemskills",
+      "sourceType": "github",
+      "computedHash": "649669d500507b3e1f4c1d586d61896dba6fd2dae3fe760e1aa76aa3beee5448"
+    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",
