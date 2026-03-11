@@ -36,3 +36,4 @@ pnpm-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+config_temp_for-testing/posterama.*
