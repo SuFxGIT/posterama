@@ -1,14 +1,16 @@
-# Poster Grid — Virtualized + Thumbnail Caching
+# Poster Grid — CSS Grid + Infinite Scroll + Thumbnail Caching
 
 ## Context
-Asset folders contain movie/TV poster images, each in its own subfolder (`Movie Title (YEAR)/poster.png`). The folder detail page (`/asset-folders/[id]`) currently shows a stub. This feature replaces that stub with a high-performance virtualized poster grid for folders containing thousands of images. Clicking a card will later open a poster editor modal (not implemented yet — cards are non-interactive for now).
+Asset folders contain movie/TV poster images, each in its own subfolder (`Movie Title (YEAR)/poster.png`). The folder detail page (`/asset-folders/[id]`) currently shows a stub. This feature replaces it with a performant poster grid using CSS auto-fill grid + infinite scroll (Seerr-style approach), our project's shadcn/ui + Tailwind v4 styling, and server-side thumbnail caching via `sharp`.
 
 ## Key Decisions
-- **Virtualization**: `@tanstack/react-virtual` (same TanStack ecosystem, row-based virtualizer with JS-calculated columns)
-- **Thumbnail generation**: `sharp` via a custom API route — resizes on first request, caches to `/config/thumbnails/` on disk (persists across container restarts)
-- **Browser caching**: `Cache-Control: public, max-age=31536000, immutable` on thumbnail responses
-- **Poster format**: WebP thumbnails at 300px wide, 2:3 aspect ratio (450px tall)
-- **Folder structure**: Scan 1 level deep for subdirs matching `Movie Title (YEAR)` — look for `poster.png/jpg/jpeg/webp`
+- **Grid layout**: CSS Grid `repeat(auto-fill, minmax(150px, 1fr))` — fully responsive, zero JS column math, no virtualization library
+- **Infinite scroll**: `useInfiniteQuery` (TanStack Query) + custom `useScrollBottom` hook (window scroll listener, 200px buffer, 50ms debounce) — no library
+- **Page size**: 50 posters per page
+- **Thumbnail generation**: `sharp` via `/api/thumbnail` route — resize on first request, cache to `/config/thumbnails/` on disk
+- **Browser caching**: `Cache-Control: public, max-age=31536000, immutable`
+- **Poster format**: WebP at 300px wide, 2:3 aspect ratio via `paddingBottom: '150%'` CSS trick
+- **Folder structure**: Scan 1 level deep for subdirs matching `Movie Title (YEAR)` pattern
 
 ---
 
@@ -16,18 +18,20 @@ Asset folders contain movie/TV poster images, each in its own subfolder (`Movie 
 
 ### Data flow
 ```
-Client → GET /api/asset-folders/[id]/posters
-       ← [{ id, title, year, isCollection, posterPath }]
+Client → GET /api/asset-folders/[id]/posters?page=1&limit=50
+       ← { items: [{ id, title, year, isCollection, posterPath }], total, page, totalPages }
+
+Infinite scroll → fetch next page when scroll reaches 200px from bottom
 
 Each card → GET /api/thumbnail?path=<encoded>&w=300
           → check /config/thumbnails/<hash>.webp
           → if miss: sharp resize → save → serve
           → if hit: serve cached file
-          ← WebP thumbnail, Cache-Control: immutable
+          ← WebP, Cache-Control: immutable
 ```
 
 ### Security
-Thumbnail API **must** validate that `path` starts with `ASSETS_ROOT` (`/assets`) to prevent path traversal. Reject any path outside this prefix with 403.
+Thumbnail API **must** validate `path` starts with `ASSETS_ROOT` (`/assets`). Reject anything outside with 403.
 
 ---
 
@@ -35,75 +39,97 @@ Thumbnail API **must** validate that `path` starts with `ASSETS_ROOT` (`/assets`
 
 ### `app/api/asset-folders/[id]/posters/route.ts` (new)
 - `export const dynamic = "force-dynamic"`
-- `GET`: reads `folder.path` from DB, calls `readdirSync` on it, filters subdirs, parses `Movie Title (YEAR)` with regex `^(.+?)\s*\((\d{4})\)$`, finds poster file (`poster.png/jpg/jpeg/webp`, case-insensitive)
-- Returns: `{ id: string (nanoid), title: string, year: number | null, isCollection: boolean, posterPath: string | null }[]`
-- Parse logic: if dirname matches `^(.+?)\s*\((\d{4})\)$` → `{ title, year, isCollection: false }`; otherwise → `{ title: dirname, year: null, isCollection: true }`
-- **`posterPath` is `null` when no poster file found in the subfolder** — card is still returned so the folder appears in the grid
-- Empty array only if folder not found in DB or path unreadable
+- Query params: `page` (default 1), `limit` (default 50)
+- Reads `folder.path` from DB → `readdirSync` → filter subdirs → parse each dirname:
+  - Matches `^(.+?)\s*\((\d{4})\)$` → `{ title, year, isCollection: false }`
+  - No match → `{ title: dirname, year: null, isCollection: true }`
+- Find poster file in each subdir: `poster.png/jpg/jpeg/webp` (case-insensitive) → `posterPath` or `null`
+- Paginate sorted results (alphabetical by title), return:
+  ```ts
+  { items: PosterItem[], total: number, page: number, totalPages: number }
+  ```
+- Returns `{ items: [], total: 0, page: 1, totalPages: 0 }` if folder not found/unreadable
 
 ### `app/api/thumbnail/route.ts` (new)
 - `export const dynamic = "force-dynamic"`
-- Query params: `path` (full path to source image), `w` (width, default 300)
-- Validates: `path` must start with `ASSETS_ROOT`
+- Query params: `path` (full path), `w` (width, default 300)
+- Validates `path` starts with `ASSETS_ROOT` → 403 otherwise
 - Cache key: SHA-256 of `${path}:${w}` → `/config/thumbnails/<hash>.webp`
-- If cache hit: stream file with headers
-- If miss: `sharp(path).resize(w).webp().toFile(cacheFile)` → stream result
+- Cache hit: stream file with headers
+- Cache miss: `sharp(path).resize(w).webp().toFile(cacheFile)` → stream result
+- Ensure `/config/thumbnails/` dir exists (`mkdirSync(..., { recursive: true })`)
 - Response headers: `Content-Type: image/webp`, `Cache-Control: public, max-age=31536000, immutable`
 
 ---
 
 ## Frontend
 
+### `hooks/useScrollBottom.ts` (new)
+- Mirrors Seerr's `useVerticalScroll` hook, adapted for our codebase
+- Args: `callback: () => void`, `shouldFetch: boolean`
+- Window scroll + resize listeners (passive), 200px buffer, 50ms debounce
+- Calls `callback()` when within buffer of page bottom and `shouldFetch` is true
+
 ### `components/poster-grid.tsx` (new — client component)
-- `useQuery({ queryKey: ['posters', folderId], queryFn: GET /api/asset-folders/[id]/posters })`
-- Container ref + `ResizeObserver` to get current width
-- `columnCount = Math.max(1, Math.floor(containerWidth / (CARD_WIDTH + GAP)))`
-- `rowCount = Math.ceil(items.length / columnCount)`
-- `useVirtualizer({ count: rowCount, getScrollElement, estimateSize: () => CARD_HEIGHT + GAP, overscan: 3 })`
-- Renders virtualizer rows; each row renders N poster cards side by side
-- `CARD_WIDTH = 200`, `CARD_HEIGHT = 300` (2:3 poster ratio), `GAP = 16`
-- Loading state: skeleton cards in same grid layout
-- Empty state: "No posters found in this folder"
+- `useInfiniteQuery`:
+  - `queryKey: ['posters', folderId]`
+  - `queryFn: GET /api/asset-folders/[id]/posters?page=...&limit=50`
+  - `getNextPageParam: (last) => last.page < last.totalPages ? last.page + 1 : undefined`
+- `useScrollBottom(fetchNextPage, hasNextPage && !isFetchingNextPage)`
+- Flattens pages into single items array
+- Renders `<ul>` with Tailwind CSS Grid class (see below)
+- Loading: appends 10 `<PosterCard.Skeleton />` items at bottom while fetching
+- Empty state: centered message "No posters found in this folder" (shadcn muted text styling)
+
+**CSS Grid class** (Tailwind v4):
+```
+grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4
+```
 
 ### `components/poster-card.tsx` (new)
 - Props: `{ title: string, year: number | null, isCollection: boolean, posterPath: string | null }`
-- If `posterPath` is set: `<img src="/api/thumbnail?path=...&w=300" loading="lazy" />`
-- If `posterPath` is `null`: placeholder card — film/image icon centered in the 2:3 poster area, same card dimensions as normal cards
-- Title below image area
-- Badge: year (e.g. `2020`) if `year` is set; `Collection` badge if `isCollection` is true
-- Hover: subtle scale + shadow
-- Click: `onClick` prop (no-op stub for now, editor modal wired later)
+- Outer: `rounded-lg overflow-hidden bg-card ring-1 ring-border transition-all duration-200 hover:scale-105 hover:shadow-lg hover:ring-primary cursor-pointer`
+- Aspect ratio wrapper: `position: relative; paddingBottom: '150%'` — same CSS trick as Seerr
+- If `posterPath` set: `<img src="/api/thumbnail?path=...&w=300" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />`
+- If `posterPath` null: absolute-inset div with centered `ImageIcon` (lucide) + muted background (`bg-muted`)
+- Below image: title (truncated, 2 lines max) + badge row
+  - `year` → shadcn `<Badge variant="secondary">2020</Badge>`
+  - `isCollection` → shadcn `<Badge variant="outline">Collection</Badge>`
+- `<PosterCard.Skeleton />` static subcomponent: same dimensions, shadcn `Skeleton` for image area + title
 
 ### `app/asset-folders/[id]/page.tsx` (replace stub)
-- Keep as server component: fetches folder from DB, passes `folder.id` and `folder.path` as props
-- Renders page header (icon + label + type badge — same as current stub)
-- Below header: `<PosterGrid folderId={folder.id} />` (client component)
+- Keep server component: fetch folder from DB, 404 if not found
+- Render existing page header (icon + label + type badge)
+- Below separator: `<PosterGrid folderId={folder.id} />` (client component)
 
 ---
 
 ## npm Dependencies to Install
 ```bash
-npm install @tanstack/react-virtual sharp
+npm install sharp
 ```
-Note: `sharp` requires native binaries. Dockerfile.dev must have appropriate build tools (Node Alpine includes them via `node-gyp`). May need `apk add --no-cache python3 make g++` if build fails.
+No virtualization library needed.
+
+Note: `sharp` requires native binaries — Node Alpine may need `python3 make g++` in Dockerfile. Add if `npm install` fails in container.
 
 ---
 
 ## Files to Create/Modify
 | Path | Action |
 |---|---|
-| `app/api/asset-folders/[id]/posters/route.ts` | Create — scan folder, return poster list |
+| `app/api/asset-folders/[id]/posters/route.ts` | Create — scan + paginate poster list |
 | `app/api/thumbnail/route.ts` | Create — sharp resize + disk cache + serve |
-| `components/poster-grid.tsx` | Create — virtualized grid with react-virtual |
-| `components/poster-card.tsx` | Create — individual poster card |
+| `hooks/useScrollBottom.ts` | Create — infinite scroll hook |
+| `components/poster-grid.tsx` | Create — CSS grid + infinite scroll |
+| `components/poster-card.tsx` | Create — card with skeleton subcomponent |
 | `app/asset-folders/[id]/page.tsx` | Modify — replace stub with grid |
 
 ---
 
 ## Verification
 1. `npm run build` — zero TypeScript errors
-2. `GET /api/asset-folders/[id]/posters` returns poster list for a real folder
-3. `GET /api/thumbnail?path=/assets/Movie%20Title%20(2020)/poster.jpg&w=300` returns WebP thumbnail
-4. Second request to thumbnail hits disk cache (check `/config/thumbnails/` has files)
-5. Poster grid renders with correct columns, smooth scroll through 1000+ items
-6. Sidebar folder link navigates to the grid page
+2. `GET /api/asset-folders/[id]/posters?page=1&limit=50` returns paginated list
+3. `GET /api/thumbnail?path=/assets/...&w=300` returns WebP; second request served from `/config/thumbnails/`
+4. Grid is responsive — columns adjust as viewport changes
+5. Scrolling to bottom fetches next page, skeletons appear then resolve
+6. Missing-poster cards show placeholder icon, Collection badge shows for unmatched dirnames
