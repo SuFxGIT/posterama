@@ -4,7 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
-import { FolderOpen, Settings, Sun, Moon } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -20,6 +21,13 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar"
 import { Button } from "@/components/ui/button"
+import type { AssetFolder } from "@/lib/schema"
+
+async function fetchFolders(): Promise<AssetFolder[]> {
+  const res = await fetch("/api/asset-folders")
+  if (!res.ok) return []
+  return res.json() as Promise<AssetFolder[]>
+}
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme()
@@ -33,7 +41,7 @@ function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={!mounted ? "Toggle theme" : isDark ? "Switch to light mode" : "Switch to dark mode"}
       onClick={() => setTheme(isDark ? "light" : "dark")}
       className="size-8"
       disabled={!mounted}
@@ -49,6 +57,11 @@ function ThemeToggle() {
 
 export function AppSidebar() {
   const pathname = usePathname()
+
+  const { data: folders = [] } = useQuery({
+    queryKey: ["asset-folders"],
+    queryFn: fetchFolders,
+  })
 
   return (
     <Sidebar collapsible="icon">
@@ -74,7 +87,24 @@ export function AppSidebar() {
           <SidebarGroupLabel>Asset Folders</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {/* Populated dynamically once folders are added */}
+              {folders.map((folder) => {
+                const Icon = folder.type === "movie" ? Film : Tv
+                const href = `/asset-folders/${folder.id}`
+                return (
+                  <SidebarMenuItem key={folder.id}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={pathname === href}
+                      tooltip={folder.label}
+                    >
+                      <Link href={href}>
+                        <Icon aria-hidden="true" />
+                        <span>{folder.label}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -86,7 +116,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Templates</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {/* Populated dynamically once templates are added */}
+              {/* Populated once templates are added */}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -98,6 +128,18 @@ export function AppSidebar() {
           <SidebarGroupLabel>System</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/asset-folders"}
+                  tooltip="Asset Folders"
+                >
+                  <Link href="/asset-folders">
+                    <FolderOpen aria-hidden="true" />
+                    <span>Asset Folders</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   asChild

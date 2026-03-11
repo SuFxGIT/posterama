@@ -1,0 +1,14 @@
+import { sql } from "drizzle-orm"
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
+
+export const assetFolders = sqliteTable("asset_folders", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  type: text("type", { enum: ["movie", "tv"] }).notNull(),
+  path: text("path").notNull().unique(),
+  createdAt: integer("created_at").notNull().default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+})
+
+export type AssetFolder = typeof assetFolders.$inferSelect
+export type NewAssetFolder = typeof assetFolders.$inferInsert

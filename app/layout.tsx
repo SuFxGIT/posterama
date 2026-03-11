@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
+import { Providers } from "@/components/providers"
 import { cn } from "@/lib/utils"
 
 const nunitoSans = Nunito_Sans({ variable: "--font-sans", subsets: ["latin"] })
@@ -27,14 +28,16 @@ export default function RootLayout({
       className={cn("antialiased", fontMono.variable, nunitoSans.variable, "font-sans")}
     >
       <body>
-        <ThemeProvider>
-          <TooltipProvider>
-            <SidebarProvider>
-              <AppSidebar />
-              <SidebarInset>{children}</SidebarInset>
-            </SidebarProvider>
-          </TooltipProvider>
-        </ThemeProvider>
+        <Providers>
+          <ThemeProvider>
+            <TooltipProvider>
+              <SidebarProvider>
+                <AppSidebar />
+                <SidebarInset>{children}</SidebarInset>
+              </SidebarProvider>
+            </TooltipProvider>
+          </ThemeProvider>
+        </Providers>
       </body>
     </html>
   )

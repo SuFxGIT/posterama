@@ -1,0 +1,17 @@
+import { z } from "zod"
+
+export const assetFolderTypeSchema = z.enum(["movie", "tv"])
+
+export const createAssetFolderSchema = z.object({
+  label: z.string().min(1, "Label is required"),
+  type: assetFolderTypeSchema,
+  path: z.string().min(1, "Path is required"),
+})
+
+export const updateAssetFolderSchema = z.object({
+  label: z.string().min(1, "Label is required").optional(),
+  type: assetFolderTypeSchema.optional(),
+})
+
+export type CreateAssetFolderInput = z.infer<typeof createAssetFolderSchema>
+export type UpdateAssetFolderInput = z.infer<typeof updateAssetFolderSchema>
