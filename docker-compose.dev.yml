@@ -1,0 +1,15 @@
+services:
+  posterama:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: posterama-dev
+    ports:
+      - "5174:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NODE_ENV=development
+    restart: unless-stopped
