@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { existsSync, mkdirSync, readFileSync } from "fs"
+import { existsSync, mkdirSync, readFileSync, statSync } from "fs"
 import { join, sep } from "path"
 import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
@@ -49,8 +49,12 @@ export async function GET(
   const cacheFilename = `${id}_${hash}.webp`
   const cachePath = join(THUMBS_DIR, cacheFilename)
 
-  // 5. Generate thumbnail if not cached
-  if (!existsSync(cachePath)) {
+  // 5. Generate thumbnail if not cached or source is newer than cached thumb
+  const cacheExists = existsSync(cachePath)
+  const sourceNewer = cacheExists
+    ? statSync(sourcePath).mtimeMs > statSync(cachePath).mtimeMs
+    : false
+  if (!cacheExists || sourceNewer) {
     try {
       mkdirSync(THUMBS_DIR, { recursive: true })
       const sharp = (await import("sharp")).default

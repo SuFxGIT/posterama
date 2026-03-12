@@ -23,13 +23,14 @@ export async function GET(
       .filter((e) => e.isDirectory())
       .map((e) => {
         const posterFile = POSTER_FILENAMES.find((name) => existsSync(join(folder.path, e.name, name)))
+        const mtime = posterFile
+            ? statSync(join(folder.path, e.name, posterFile)).mtimeMs
+            : statSync(join(folder.path, e.name)).mtimeMs
         return {
           title: e.name,
-          thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}`,
+          thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}?v=${mtime}`,
           hasPoster: !!posterFile,
-          modifiedAt: posterFile
-            ? statSync(join(folder.path, e.name, posterFile)).mtimeMs
-            : statSync(join(folder.path, e.name)).mtimeMs,
+          modifiedAt: mtime,
         }
       })
       .sort((a, b) => a.title.localeCompare(b.title))
