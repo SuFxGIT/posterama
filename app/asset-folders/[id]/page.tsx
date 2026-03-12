@@ -6,6 +6,7 @@ import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 import { db } from "@/lib/db"
 import { assetFolders } from "@/lib/schema"
+import { PosterGrid } from "@/components/poster-grid"
 
 export default async function FolderDetailPage({
   params,
@@ -31,10 +32,8 @@ export default async function FolderDetailPage({
         </Badge>
       </header>
 
-      <main id="main-content" className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-        <p className="text-sm text-muted-foreground">
-          Poster grid for <code>{folder.path}</code> — coming soon.
-        </p>
+      <main id="main-content" className="flex flex-1 flex-col overflow-hidden">
+        <PosterGrid folderId={id} />
       </main>
     </div>
   )
