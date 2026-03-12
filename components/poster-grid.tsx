@@ -72,7 +72,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
           {Array.from({ length: skeletonCols * 2 }).map((_, i) => (
             <Skeleton
               key={i}
-              className="shrink-0 rounded-md"
+              className="shrink-0 rounded-lg"
               style={{ width: skeletonCardW, height: skeletonCardH }}
             />
           ))}

@@ -32,7 +32,7 @@ export function PosterCard({ title, thumbUrl, cardWidth }: PosterCardProps) {
       {/* Poster image */}
       <div
         style={{ height: imgHeight }}
-        className="relative overflow-hidden rounded-md"
+        className="relative overflow-hidden rounded-lg"
       >
         {imgState !== "error" && (
           <img
@@ -49,11 +49,11 @@ export function PosterCard({ title, thumbUrl, cardWidth }: PosterCardProps) {
         )}
 
         {imgState === "loading" && (
-          <Skeleton className="absolute inset-0 size-full rounded-md" />
+          <Skeleton className="absolute inset-0 size-full" />
         )}
 
         {imgState === "error" && (
-          <div className="absolute inset-0 flex items-center justify-center rounded-md bg-muted">
+          <div className="absolute inset-0 flex items-center justify-center bg-muted">
             <ImageOff className="size-5 text-muted-foreground" aria-hidden="true" />
           </div>
         )}
