@@ -15,6 +15,12 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -55,8 +61,8 @@ type EditFormValues = z.infer<typeof editSchema>
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
 
-async function fetchSubdirs(): Promise<Subdir[]> {
-  const res = await fetch("/api/asset-folders/subdirs")
+async function fetchSubdirs(signal: AbortSignal): Promise<Subdir[]> {
+  const res = await fetch("/api/asset-folders/subdirs", { signal })
   if (!res.ok) throw new Error("Failed to load subdirectories")
   return res.json() as Promise<Subdir[]>
 }
@@ -95,7 +101,7 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
 
   const { data: subdirs = [], isLoading: subdirsLoading } = useQuery({
     queryKey: ["asset-subdirs"],
-    queryFn: fetchSubdirs,
+    queryFn: ({ signal }) => fetchSubdirs(signal),
     enabled: open && !isEdit,
   })
 
@@ -140,85 +146,79 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          {/* Label */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="af-label" className="text-sm font-medium">
-              Label
-            </label>
-            <Input
-              id="af-label"
-              placeholder="e.g. Movies HD…"
-              aria-invalid={!!form.formState.errors.label}
-              {...form.register("label")}
-            />
-            {form.formState.errors.label && (
-              <p className="text-xs text-destructive" role="alert">
-                {form.formState.errors.label.message}
-              </p>
-            )}
-          </div>
+          <FieldGroup>
+            {/* Label */}
+            <Field data-invalid={!!form.formState.errors.label}>
+              <FieldLabel htmlFor="af-label">Label</FieldLabel>
+              <Input
+                id="af-label"
+                placeholder="e.g. Movies HD…"
+                aria-invalid={!!form.formState.errors.label}
+                {...form.register("label")}
+              />
+              <FieldError errors={[form.formState.errors.label]} />
+            </Field>
 
-          {/* Type */}
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium" id="af-type-label">
-              Type
-            </span>
-            <ToggleGroup
-              type="single"
-              value={typeValue}
-              onValueChange={(val) => {
-                if (val) form.setValue("type", val as "movie" | "tv")
-              }}
-              aria-labelledby="af-type-label"
-              className="justify-start"
-            >
-              <ToggleGroupItem value="movie" aria-label="Movie">
-                <Film className="size-4" aria-hidden="true" />
-                Movie
-              </ToggleGroupItem>
-              <ToggleGroupItem value="tv" aria-label="TV Show">
-                <Tv className="size-4" aria-hidden="true" />
-                TV Show
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
+            {/* Type */}
+            <Field>
+              <FieldLabel>Type</FieldLabel>
+              <ToggleGroup
+                type="single"
+                value={typeValue}
+                onValueChange={(val) => {
+                  if (val) form.setValue("type", val as "movie" | "tv")
+                }}
+                aria-label="Type"
+                className="justify-start"
+              >
+                <ToggleGroupItem value="movie" aria-label="Movie">
+                  <Film aria-hidden="true" />
+                  Movie
+                </ToggleGroupItem>
+                <ToggleGroupItem value="tv" aria-label="TV Show">
+                  <Tv aria-hidden="true" />
+                  TV Show
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
 
-          {/* Path — add mode only */}
-          {!isEdit && (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="af-path" className="text-sm font-medium">
-                Folder
-              </label>
-              {subdirsLoading ? (
-                <p className="text-sm text-muted-foreground">Loading folders…</p>
-              ) : subdirs.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No subdirectories found under <code>/assets</code>. Make sure the volume is mounted.
-                </p>
-              ) : (
-                <Select
-                  onValueChange={(val) => form.setValue("path", val)}
-                  defaultValue=""
-                >
-                  <SelectTrigger id="af-path" aria-label="Select folder">
-                    <SelectValue placeholder="Select a folder…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {subdirs.map((d) => (
-                      <SelectItem key={d.path} value={d.path}>
-                        {d.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              {("path" in form.formState.errors) && (
-                <p className="text-xs text-destructive" role="alert">
-                  {(form.formState.errors as { path?: { message?: string } }).path?.message}
-                </p>
-              )}
-            </div>
-          )}
+            {/* Path — add mode only */}
+            {!isEdit && (() => {
+              const pathErr = "path" in form.formState.errors
+                ? (form.formState.errors as { path?: { message?: string } }).path
+                : undefined
+              return (
+                <Field data-invalid={!!pathErr}>
+                  <FieldLabel htmlFor="af-path">Folder</FieldLabel>
+                  {subdirsLoading ? (
+                    <p className="text-sm text-muted-foreground">Loading folders…</p>
+                  ) : subdirs.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No subdirectories found under <code>/assets</code>. Make sure the volume is mounted.
+                    </p>
+                  ) : (
+                    <Select
+                      onValueChange={(val) => form.setValue("path", val)}
+                      defaultValue=""
+                    >
+                      <SelectTrigger id="af-path" aria-label="Select folder">
+                        <SelectValue placeholder="Select a folder…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {subdirs.map((d) => (
+                          <SelectItem key={d.path} value={d.path}>
+                            {d.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <FieldError errors={[pathErr]} />
+                </Field>
+              )
+            })()}
+
+          </FieldGroup>
 
           {mutation.isError && (
             <p className="text-xs text-destructive" role="alert">

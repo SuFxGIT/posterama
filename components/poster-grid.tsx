@@ -15,8 +15,8 @@ type PosterGridProps = {
   folderId: string
 }
 
-async function fetchPosters(folderId: string): Promise<PosterItem[]> {
-  const res = await fetch(`/api/asset-folders/${folderId}/posters`)
+async function fetchPosters(folderId: string, signal: AbortSignal): Promise<PosterItem[]> {
+  const res = await fetch(`/api/asset-folders/${folderId}/posters`, { signal })
   if (!res.ok) throw new Error("Failed to load posters")
   return res.json() as Promise<PosterItem[]>
 }
@@ -27,7 +27,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
 
   const { data: posters = [], isLoading, isError } = useQuery({
     queryKey: ["posters", folderId],
-    queryFn: () => fetchPosters(folderId),
+    queryFn: ({ signal }) => fetchPosters(folderId, signal),
     staleTime: 5 * 60 * 1000,
   })
 

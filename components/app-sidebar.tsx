@@ -23,8 +23,8 @@ import {
 import { Button } from "@/components/ui/button"
 import type { AssetFolder } from "@/lib/schema"
 
-async function fetchFolders(): Promise<AssetFolder[]> {
-  const res = await fetch("/api/asset-folders")
+async function fetchFolders(signal: AbortSignal): Promise<AssetFolder[]> {
+  const res = await fetch("/api/asset-folders", { signal })
   if (!res.ok) return []
   return res.json() as Promise<AssetFolder[]>
 }
@@ -47,9 +47,9 @@ function ThemeToggle() {
       disabled={!mounted}
     >
       {mounted && isDark ? (
-        <Sun className="size-4" aria-hidden="true" />
+        <Sun aria-hidden="true" />
       ) : (
-        <Moon className="size-4" aria-hidden="true" />
+        <Moon aria-hidden="true" />
       )}
     </Button>
   )
@@ -60,7 +60,7 @@ export function AppSidebar() {
 
   const { data: folders = [] } = useQuery({
     queryKey: ["asset-folders"],
-    queryFn: fetchFolders,
+    queryFn: ({ signal }) => fetchFolders(signal),
   })
 
   return (
