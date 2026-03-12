@@ -71,7 +71,7 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip="Posterama">
               <Link href="/">
-                <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground shrink-0">
+                <div className="flex size-8 items-center justify-center rounded-none bg-primary text-primary-foreground shrink-0">
                   <FolderOpen className="size-4" aria-hidden="true" />
                 </div>
                 <span className="font-semibold tracking-tight">Posterama</span>

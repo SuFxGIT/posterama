@@ -51,7 +51,7 @@ export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCard
       {/* Poster image */}
       <div
         style={{ height: imgHeight }}
-        className="relative overflow-hidden rounded-lg"
+        className="relative overflow-hidden rounded-none"
       >
         {(imgState === "loading" || imgState === "loaded") && (
           <img

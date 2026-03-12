@@ -12,7 +12,7 @@ export default function SettingsPage() {
       </header>
 
       <main id="main-content" className="flex flex-1 flex-col items-center justify-center gap-6 p-8 text-center">
-        <div className="flex size-20 items-center justify-center rounded-2xl border-2 border-dashed border-border bg-muted/30">
+        <div className="flex size-20 items-center justify-center rounded-none border-2 border-dashed border-border bg-muted/30">
           <Settings className="size-9 text-muted-foreground" aria-hidden="true" />
         </div>
 

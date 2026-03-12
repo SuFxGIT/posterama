@@ -82,7 +82,7 @@ export default function AssetFoldersPage() {
         ) : folders.length === 0 ? (
           /* Empty state */
           <div className="flex flex-col items-center justify-center gap-6 h-full min-h-64 text-center">
-            <div className="flex size-20 items-center justify-center rounded-2xl border-2 border-dashed border-border bg-muted/30">
+            <div className="flex size-20 items-center justify-center rounded-none border-2 border-dashed border-border bg-muted/30">
               <FolderOpen className="size-9 text-muted-foreground" aria-hidden="true" />
             </div>
             <div className="flex flex-col gap-2 max-w-sm min-w-0">
@@ -105,7 +105,7 @@ export default function AssetFoldersPage() {
             {folders.map((folder) => (
               <div
                 key={folder.id}
-                className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3"
+                className="flex items-center gap-3 rounded-none border bg-card px-4 py-3"
               >
                 {folder.type === "movie" ? (
                   <Film className="size-5 text-muted-foreground shrink-0" aria-hidden="true" />
