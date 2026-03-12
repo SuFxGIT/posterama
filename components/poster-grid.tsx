@@ -6,6 +6,8 @@ import { useQuery } from "@tanstack/react-query"
 import { ImageOff } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PosterCard } from "@/components/poster-card"
+import { PosterToolbar } from "@/components/poster-toolbar"
+import { usePosterFilters } from "@/hooks/use-poster-filters"
 import type { PosterItem } from "@/lib/posters"
 import { CARD_GAP, CARD_META_HEIGHT, GRID_PADDING, MIN_CARD_WIDTH } from "@/lib/posters"
 
@@ -29,6 +31,13 @@ export function PosterGrid({ folderId }: PosterGridProps) {
     staleTime: 5 * 60 * 1000,
   })
 
+  const {
+    searchQuery, setSearchQuery,
+    sortKey, setSortKey,
+    posterFilter, setPosterFilter,
+    displayPosters,
+  } = usePosterFilters(posters)
+
   // Measure container width — fires on sidebar toggle and window resize
   React.useEffect(() => {
     const el = containerRef.current
@@ -51,7 +60,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
   const cardHeight = Math.round(cardWidth * 1.5) + CARD_META_HEIGHT
 
   const virtualizer = useVirtualizer({
-    count: posters.length,
+    count: displayPosters.length,
     lanes: colCount,
     getScrollElement: () => containerRef.current,
     estimateSize: () => cardHeight,
@@ -62,64 +71,73 @@ export function PosterGrid({ folderId }: PosterGridProps) {
     useFlushSync: false,
   })
 
-  if (isLoading || containerWidth === 0) {
-    const skeletonCols = containerWidth > 0 ? colCount : 4
-    const skeletonCardW = containerWidth > 0 ? cardWidth : MIN_CARD_WIDTH
-    const skeletonCardH = Math.round(skeletonCardW * 1.5) + CARD_META_HEIGHT
-    return (
-      <div ref={containerRef} className="flex-1 overflow-y-auto p-4">
-        <div className="flex flex-wrap" style={{ gap: CARD_GAP }}>
-          {Array.from({ length: skeletonCols * 2 }).map((_, i) => (
-            <Skeleton
-              key={i}
-              className="shrink-0 rounded-lg"
-              style={{ width: skeletonCardW, height: skeletonCardH }}
-            />
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  if (isError) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-        Failed to load posters.
-      </div>
-    )
-  }
-
-  if (posters.length === 0) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-        <ImageOff className="size-10 text-muted-foreground" aria-hidden="true" />
-        <p className="text-sm text-muted-foreground">No posters found in this folder.</p>
-      </div>
-    )
-  }
-
   return (
-    <div ref={containerRef} className="flex-1 overflow-y-auto">
-      <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
-        {virtualizer.getVirtualItems().map((item) => {
-          const poster = posters[item.index]
-          const x = item.lane * (cardWidth + CARD_GAP) + GRID_PADDING
-          return (
-            <div
-              key={item.key}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: x,
-                width: cardWidth,
-                height: item.size,
-                transform: `translateY(${item.start}px)`,
-              }}
-            >
-              <PosterCard title={poster.title} thumbUrl={poster.thumbUrl} cardWidth={cardWidth} hasPoster={poster.hasPoster} />
-            </div>
-          )
-        })}
+    <div className="flex flex-1 flex-col overflow-hidden">
+      <PosterToolbar
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        sortKey={sortKey}
+        onSortChange={setSortKey}
+        posterFilter={posterFilter}
+        onFilterChange={setPosterFilter}
+        total={posters.length}
+        displayed={displayPosters.length}
+        disabled={isLoading || isError || posters.length === 0}
+      />
+
+      <div ref={containerRef} className="flex-1 overflow-y-auto">
+        {isLoading || containerWidth === 0 ? (
+          <div className="flex flex-wrap p-4" style={{ gap: CARD_GAP }}>
+            {Array.from({ length: colCount * 2 }).map((_, i) => (
+              <Skeleton
+                key={i}
+                className="shrink-0 rounded-lg"
+                style={{ width: cardWidth, height: cardHeight }}
+              />
+            ))}
+          </div>
+        ) : isError ? (
+          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            Failed to load posters.
+          </div>
+        ) : posters.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+            <ImageOff className="size-10 text-muted-foreground" aria-hidden="true" />
+            <p className="text-sm text-muted-foreground">No posters found in this folder.</p>
+          </div>
+        ) : displayPosters.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+            <ImageOff className="size-10 text-muted-foreground" aria-hidden="true" />
+            <p className="text-sm text-muted-foreground">No posters match your search.</p>
+          </div>
+        ) : (
+          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+            {virtualizer.getVirtualItems().map((item) => {
+              const poster = displayPosters[item.index]
+              const x = item.lane * (cardWidth + CARD_GAP) + GRID_PADDING
+              return (
+                <div
+                  key={item.key}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: x,
+                    width: cardWidth,
+                    height: item.size,
+                    transform: `translateY(${item.start}px)`,
+                  }}
+                >
+                  <PosterCard
+                    title={poster.title}
+                    thumbUrl={poster.thumbUrl}
+                    cardWidth={cardWidth}
+                    hasPoster={poster.hasPoster}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     </div>
   )

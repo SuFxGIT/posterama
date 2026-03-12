@@ -1,7 +1,8 @@
 export type PosterItem = {
-  title: string    // directory name, e.g. "Dune (2021)"
-  thumbUrl: string // "/api/asset-folders/{id}/thumb/{encodedTitle}"
+  title: string      // directory name, e.g. "Dune (2021)"
+  thumbUrl: string   // "/api/asset-folders/{id}/thumb/{encodedTitle}"
   hasPoster: boolean
+  modifiedAt: number // poster file mtime (ms), or folder mtime if no poster
 }
 
 // Supported poster filenames, checked in priority order.

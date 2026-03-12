@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { readdirSync, existsSync } from "fs"
+import { readdirSync, existsSync, statSync } from "fs"
 import { join } from "path"
 import { getAssetFolderById } from "@/lib/db"
 import { POSTER_FILENAMES } from "@/lib/posters"
@@ -21,11 +21,17 @@ export async function GET(
     const entries = readdirSync(folder.path, { withFileTypes: true })
     const posters: PosterItem[] = entries
       .filter((e) => e.isDirectory())
-      .map((e) => ({
-        title: e.name,
-        thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}`,
-        hasPoster: POSTER_FILENAMES.some((name) => existsSync(join(folder.path, e.name, name))),
-      }))
+      .map((e) => {
+        const posterFile = POSTER_FILENAMES.find((name) => existsSync(join(folder.path, e.name, name)))
+        return {
+          title: e.name,
+          thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}`,
+          hasPoster: !!posterFile,
+          modifiedAt: posterFile
+            ? statSync(join(folder.path, e.name, posterFile)).mtimeMs
+            : statSync(join(folder.path, e.name)).mtimeMs,
+        }
+      })
       .sort((a, b) => a.title.localeCompare(b.title))
 
     return NextResponse.json(posters)
