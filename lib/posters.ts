@@ -1,6 +1,7 @@
 export type PosterItem = {
   title: string    // directory name, e.g. "Dune (2021)"
   thumbUrl: string // "/api/asset-folders/{id}/thumb/{encodedTitle}"
+  hasPoster: boolean
 }
 
 export const THUMB_W = 300

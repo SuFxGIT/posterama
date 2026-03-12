@@ -1,8 +1,10 @@
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
+import { eq } from "drizzle-orm"
 import path from "path"
 import * as schema from "./schema"
+import { assetFolders } from "./schema"
 
 const DB_PATH = process.env.DB_PATH ?? "/config/posterama.db"
 
@@ -15,3 +17,7 @@ export const db = drizzle(sqlite, { schema })
 migrate(db, {
   migrationsFolder: path.join(process.cwd(), "drizzle/migrations"),
 })
+
+export function getAssetFolderById(id: string) {
+  return db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()
+}

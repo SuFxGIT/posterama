@@ -36,6 +36,11 @@
       "sourceType": "github",
       "computedHash": "649669d500507b3e1f4c1d586d61896dba6fd2dae3fe760e1aa76aa3beee5448"
     },
+    "reviewing-typescript-code": {
+      "source": "saleor/configurator",
+      "sourceType": "github",
+      "computedHash": "8caf0eb3f7ff06fa7a78a8e46231cf11f384b13f3c2a2af72ddb2a506c1387df"
+    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",

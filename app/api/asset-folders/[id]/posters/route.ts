@@ -2,9 +2,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { readdirSync, existsSync } from "fs"
 import { join } from "path"
-import { eq } from "drizzle-orm"
-import { db } from "@/lib/db"
-import { assetFolders } from "@/lib/schema"
+import { getAssetFolderById } from "@/lib/db"
 import type { PosterItem } from "@/lib/posters"
 
 export async function GET(
@@ -13,7 +11,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const folder = db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()
+    const folder = getAssetFolderById(id)
 
     if (!folder) {
       return NextResponse.json({ error: "Not found" }, { status: 404 })
@@ -21,16 +19,11 @@ export async function GET(
 
     const entries = readdirSync(folder.path, { withFileTypes: true })
     const posters: PosterItem[] = entries
-      .filter((e) => {
-        try {
-          return e.isDirectory() && existsSync(join(folder.path, e.name, "poster.png"))
-        } catch {
-          return false
-        }
-      })
+      .filter((e) => e.isDirectory())
       .map((e) => ({
         title: e.name,
         thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}`,
+        hasPoster: existsSync(join(folder.path, e.name, "poster.png")),
       }))
       .sort((a, b) => a.title.localeCompare(b.title))
 

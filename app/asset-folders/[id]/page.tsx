@@ -1,11 +1,9 @@
 import { Film, Tv } from "lucide-react"
-import { eq } from "drizzle-orm"
 import { notFound } from "next/navigation"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
-import { db } from "@/lib/db"
-import { assetFolders } from "@/lib/schema"
+import { getAssetFolderById } from "@/lib/db"
 import { PosterGrid } from "@/components/poster-grid"
 
 export default async function FolderDetailPage({
@@ -14,7 +12,7 @@ export default async function FolderDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const folder = db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()
+  const folder = getAssetFolderById(id)
 
   if (!folder) notFound()
 

@@ -3,9 +3,7 @@ import { NextResponse } from "next/server"
 import { existsSync, mkdirSync, readFileSync } from "fs"
 import { join, sep } from "path"
 import { createHash } from "crypto"
-import { eq } from "drizzle-orm"
-import { db } from "@/lib/db"
-import { assetFolders } from "@/lib/schema"
+import { getAssetFolderById } from "@/lib/db"
 import { THUMB_W, THUMB_H, THUMB_QUALITY } from "@/lib/posters"
 
 const THUMBS_DIR = process.env.THUMBS_PATH ?? "/config/thumbs"
@@ -17,7 +15,7 @@ export async function GET(
   const { id, title } = await params
 
   // 1. DB lookup — folder.path comes from DB, never from the request
-  const folder = db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()
+  const folder = getAssetFolderById(id)
   if (!folder) {
     return new NextResponse(null, { status: 404 })
   }

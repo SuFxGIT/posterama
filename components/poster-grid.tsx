@@ -116,7 +116,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
                 transform: `translateY(${item.start}px)`,
               }}
             >
-              <PosterCard title={poster.title} thumbUrl={poster.thumbUrl} cardWidth={cardWidth} />
+              <PosterCard title={poster.title} thumbUrl={poster.thumbUrl} cardWidth={cardWidth} hasPoster={poster.hasPoster} />
             </div>
           )
         })}

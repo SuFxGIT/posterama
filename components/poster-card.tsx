@@ -6,12 +6,13 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
-type ImgState = "loading" | "loaded" | "error"
+type ImgState = "loading" | "loaded" | "error" | "missing"
 
 type PosterCardProps = {
   title: string
   thumbUrl: string
   cardWidth: number
+  hasPoster: boolean
 }
 
 const YEAR_RE = /\((\d{4})\)$/
@@ -22,8 +23,8 @@ function parsePosterTitle(title: string): { displayTitle: string; year: string |
   return { displayTitle: title.slice(0, -match[0].length).trimEnd(), year: match[1] }
 }
 
-export function PosterCard({ title, thumbUrl, cardWidth }: PosterCardProps) {
-  const [imgState, setImgState] = React.useState<ImgState>("loading")
+export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCardProps) {
+  const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "loading" : "missing")
   const imgHeight = Math.round(cardWidth * 1.5)
   const { displayTitle, year } = parsePosterTitle(title)
 
@@ -34,7 +35,7 @@ export function PosterCard({ title, thumbUrl, cardWidth }: PosterCardProps) {
         style={{ height: imgHeight }}
         className="relative overflow-hidden rounded-lg"
       >
-        {imgState !== "error" && (
+        {(imgState === "loading" || imgState === "loaded") && (
           <img
             src={thumbUrl}
             alt={title}
@@ -52,7 +53,7 @@ export function PosterCard({ title, thumbUrl, cardWidth }: PosterCardProps) {
           <Skeleton className="absolute inset-0 size-full" />
         )}
 
-        {imgState === "error" && (
+        {(imgState === "error" || imgState === "missing") && (
           <div className="absolute inset-0 flex items-center justify-center bg-muted">
             <ImageOff className="size-5 text-muted-foreground" aria-hidden="true" />
           </div>
@@ -64,13 +65,11 @@ export function PosterCard({ title, thumbUrl, cardWidth }: PosterCardProps) {
         <p className="truncate text-sm leading-5 font-medium" title={displayTitle}>
           {displayTitle}
         </p>
-        <div>
-          {year ? (
-            <Badge variant="secondary">{year}</Badge>
-          ) : (
-            <Badge variant="outline">Collection</Badge>
-          )}
-        </div>
+        {year ? (
+          <Badge variant="secondary">{year}</Badge>
+        ) : (
+          <Badge variant="outline">Collection</Badge>
+        )}
       </div>
     </div>
   )
