@@ -6,7 +6,19 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
-type ImgState = "loading" | "loaded" | "error" | "missing"
+// How long the card must be mounted before we start fetching the image.
+// The virtualizer unmounts items that scroll out of the overscan range — if the
+// user scrolls past before this fires, cleanup cancels the timer and no request
+// is made. 150 ms is enough to skip fast-scrolled items without noticeable delay
+// when browsing normally.
+const LOAD_DELAY_MS = 150
+
+// "waiting" = mounted but debounce not yet fired (no request made)
+// "loading" = request in flight
+// "loaded"  = image displayed
+// "error"   = request failed
+// "missing" = no poster file on disk (hasPoster=false)
+type ImgState = "waiting" | "loading" | "loaded" | "error" | "missing"
 
 type PosterCardProps = {
   title: string
@@ -24,9 +36,15 @@ function parsePosterTitle(title: string): { displayTitle: string; year: string |
 }
 
 export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCardProps) {
-  const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "loading" : "missing")
+  const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const imgHeight = Math.round(cardWidth * 1.5)
   const { displayTitle, year } = parsePosterTitle(title)
+
+  React.useEffect(() => {
+    if (!hasPoster) return
+    const timer = setTimeout(() => setImgState("loading"), LOAD_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [hasPoster])
 
   return (
     <div style={{ width: cardWidth }} className="flex flex-col shrink-0">
@@ -49,7 +67,7 @@ export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCard
           />
         )}
 
-        {imgState === "loading" && (
+        {(imgState === "waiting" || imgState === "loading") && (
           <Skeleton className="absolute inset-0 size-full" />
         )}
 
