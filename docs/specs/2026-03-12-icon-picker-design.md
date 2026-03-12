@@ -43,11 +43,8 @@ New file: `lib/folder-icon.ts`
 export function getFolderIcon(folder: { type: "movie" | "tv"; icon?: string | null }): LucideIcon
 ```
 
-- If `folder.icon` is set and exists in the curated static map → return that icon component
-- If `folder.icon` is set but not in the curated map → silently fall back to type default (non-curated stored icons are not supported at render time; this is an accepted trade-off to avoid importing all ~1400 lucide icons)
+- If `folder.icon` is set and exists in `CURATED_ICONS` → return that icon component
 - Otherwise → return `Film` (movie) or `Tv` (tv)
-
-The picker search intentionally allows selecting any lucide icon; any non-curated icon selected will render as the type default in all display contexts. This is an acceptable edge case given the curated set covers all common media use cases.
 
 ---
 
@@ -88,7 +85,7 @@ No Popover, no Command, no custom components, no lazy loading.
 ### `asset-folder-dialog.tsx`
 - Add `icon` to `addSchema` defaultValues as `null`
 - Edit mode defaultValues: `icon: folder.icon ?? null`
-- Render `<IconPicker>` below the Type field, wired to `form.setValue("icon", ...)`
+- Render icon `ToggleGroup` below the Type field, wired to `form.setValue("icon", ...)`
 - Include `icon` in the mutation payload for both create and update
 - Note: `editSchema` already extends `updateAssetFolderSchema`, so `icon` is inherited automatically — no separate `.extend()` needed in the dialog
 
