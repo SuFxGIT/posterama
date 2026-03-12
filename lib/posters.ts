@@ -4,6 +4,10 @@ export type PosterItem = {
   hasPoster: boolean
 }
 
+// Supported poster filenames, checked in priority order.
+// Covers Plex (poster.jpg), Jellyfin/Emby (poster.png), and WebP variants.
+export const POSTER_FILENAMES = ["poster.jpg", "poster.jpeg", "poster.png", "poster.webp"] as const
+
 export const THUMB_W = 300
 export const THUMB_H = 450 // 2:3 poster ratio
 export const THUMB_QUALITY = 80

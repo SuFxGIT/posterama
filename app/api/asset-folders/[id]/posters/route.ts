@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { readdirSync, existsSync } from "fs"
 import { join } from "path"
 import { getAssetFolderById } from "@/lib/db"
+import { POSTER_FILENAMES } from "@/lib/posters"
 import type { PosterItem } from "@/lib/posters"
 
 export async function GET(
@@ -23,7 +24,7 @@ export async function GET(
       .map((e) => ({
         title: e.name,
         thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}`,
-        hasPoster: existsSync(join(folder.path, e.name, "poster.png")),
+        hasPoster: POSTER_FILENAMES.some((name) => existsSync(join(folder.path, e.name, name))),
       }))
       .sort((a, b) => a.title.localeCompare(b.title))
 

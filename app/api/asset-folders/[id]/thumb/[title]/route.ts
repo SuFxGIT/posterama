@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from "fs"
 import { join, sep } from "path"
 import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
-import { THUMB_W, THUMB_H, THUMB_QUALITY } from "@/lib/posters"
+import { THUMB_W, THUMB_H, THUMB_QUALITY, POSTER_FILENAMES } from "@/lib/posters"
 
 const THUMBS_DIR = process.env.THUMBS_PATH ?? "/config/thumbs"
 
@@ -33,14 +33,16 @@ export async function GET(
   }
 
   // 3. Build and verify source path stays within folder.path
-  const sourcePath = join(folder.path, decodedTitle, "poster.png")
-  if (!sourcePath.startsWith(folder.path + sep)) {
+  const titleDir = join(folder.path, decodedTitle)
+  if (!titleDir.startsWith(folder.path + sep)) {
     return new NextResponse(null, { status: 403 })
   }
 
-  if (!existsSync(sourcePath)) {
+  const posterFilename = POSTER_FILENAMES.find((name) => existsSync(join(titleDir, name)))
+  if (!posterFilename) {
     return new NextResponse(null, { status: 404 })
   }
+  const sourcePath = join(titleDir, posterFilename)
 
   // 4. Compute deterministic cache filename
   const hash = createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
