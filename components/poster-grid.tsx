@@ -22,7 +22,7 @@ async function fetchPosters(folderId: string): Promise<PosterItem[]> {
 }
 
 export function PosterGrid({ folderId }: PosterGridProps) {
-  const containerRef = React.useRef<HTMLDivElement>(null)
+  const scrollRef = React.useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
 
   const { data: posters = [], isLoading, isError } = useQuery({
@@ -38,18 +38,25 @@ export function PosterGrid({ folderId }: PosterGridProps) {
     displayPosters,
   } = usePosterFilters(posters)
 
-  // Measure container width — fires on sidebar toggle and window resize
+  // Measure scroll container width. rAF-debounced so rapid resize events
+  // are coalesced into one update per animation frame (~60fps max).
   React.useEffect(() => {
-    const el = containerRef.current
+    const el = scrollRef.current
     if (!el) return
+    let rafId: number
     const ro = new ResizeObserver(([entry]) => {
-      setContainerWidth(entry.contentRect.width)
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        setContainerWidth(entry.contentRect.width)
+      })
     })
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      cancelAnimationFrame(rafId)
+    }
   }, [])
 
-  // Column and card dimensions
   const available = containerWidth - GRID_PADDING * 2
   const colCount = containerWidth > 0
     ? Math.max(2, Math.floor((available + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP)))
@@ -62,7 +69,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
   const virtualizer = useVirtualizer({
     count: displayPosters.length,
     lanes: colCount,
-    getScrollElement: () => containerRef.current,
+    getScrollElement: () => scrollRef.current,
     estimateSize: () => cardHeight,
     gap: CARD_GAP,
     paddingStart: GRID_PADDING,
@@ -72,7 +79,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
   })
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div className="flex h-full flex-col">
       <PosterToolbar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -85,7 +92,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
         disabled={isLoading || isError || posters.length === 0}
       />
 
-      <div ref={containerRef} className="flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
         {isLoading || containerWidth === 0 ? (
           <div className="flex flex-wrap p-4" style={{ gap: CARD_GAP }}>
             {Array.from({ length: colCount * 2 }).map((_, i) => (
@@ -142,3 +149,5 @@ export function PosterGrid({ folderId }: PosterGridProps) {
     </div>
   )
 }
+
+

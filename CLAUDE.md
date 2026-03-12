@@ -75,7 +75,7 @@ export const dynamic = "force-dynamic"  // required on all API routes
 - Use `POSTER_FILENAMES.find(name => existsSync(join(dir, name)))` to resolve the actual file.
 - Thumbnail cache: `/config/thumbs/{folderId}_{sha256(title).slice(0,16)}.jpg`.
 - Cache env: `process.env.THUMBS_PATH ?? "/config/thumbs"`.
-- Thumbnail spec: 300×450 JPEG, quality 80, mozjpeg, fit cover, position top.
+- Thumbnail spec: 200×300 WebP, quality 70, fit cover, position top.
 - Cache headers: `Cache-Control: public, max-age=31536000, immutable`.
 
 ---

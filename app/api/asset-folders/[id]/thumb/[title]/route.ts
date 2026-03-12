@@ -46,7 +46,7 @@ export async function GET(
 
   // 4. Compute deterministic cache filename
   const hash = createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
-  const cacheFilename = `${id}_${hash}.jpg`
+  const cacheFilename = `${id}_${hash}.webp`
   const cachePath = join(THUMBS_DIR, cacheFilename)
 
   // 5. Generate thumbnail if not cached
@@ -56,18 +56,18 @@ export async function GET(
       const sharp = (await import("sharp")).default
       await sharp(sourcePath)
         .resize(THUMB_W, THUMB_H, { fit: "cover", position: "top" })
-        .jpeg({ quality: THUMB_QUALITY, mozjpeg: true })
+        .webp({ quality: THUMB_QUALITY })
         .toFile(cachePath)
     } catch {
       return new NextResponse(null, { status: 500 })
     }
   }
 
-  // 6. Stream cached JPEG with long-lived immutable cache headers
+  // 6. Stream cached WebP with long-lived immutable cache headers
   const imageData = readFileSync(cachePath)
   return new NextResponse(imageData, {
     headers: {
-      "Content-Type": "image/jpeg",
+      "Content-Type": "image/webp",
       "Cache-Control": "public, max-age=31536000, immutable",
     },
   })

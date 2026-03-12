@@ -19,8 +19,8 @@ export default async function FolderDetailPage({
   const Icon = folder.type === "movie" ? Film : Tv
 
   return (
-    <div className="flex flex-1 flex-col min-h-svh">
-      <header className="flex h-14 items-center gap-2 px-4 border-b shrink-0">
+    <div className="flex h-full flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
         <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
         <Separator orientation="vertical" className="h-4" />
         <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -30,7 +30,7 @@ export default async function FolderDetailPage({
         </Badge>
       </header>
 
-      <main id="main-content" className="flex flex-1 flex-col overflow-hidden">
+      <main id="main-content" className="flex-1 min-h-0 overflow-hidden">
         <PosterGrid folderId={id} />
       </main>
     </div>
