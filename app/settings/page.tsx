@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, XCircle, KeyRound, RefreshCw, Trash2, Server } from "lucide-react"
+import { Check, XCircle, KeyRound, RefreshCw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -408,27 +408,9 @@ export default function SettingsPage() {
                     description="Used to fetch high-quality artwork from Fanart.tv."
                     initialKey={fanartKey}
                   />
+                  <Separator />
+                  <PlexSection initialUrl={plexUrl} initialToken={plexToken} />
                 </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Plex */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Server className="size-4" aria-hidden="true" />
-                Plex
-              </CardTitle>
-              <CardDescription>
-                Connect to your Plex Media Server to create poster-folder stubs from your libraries.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <p className="text-xs text-muted-foreground">Loading…</p>
-              ) : (
-                <PlexSection initialUrl={plexUrl} initialToken={plexToken} />
               )}
             </CardContent>
           </Card>
