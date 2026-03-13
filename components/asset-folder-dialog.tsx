@@ -53,7 +53,7 @@ import { createAssetFolderSchema, updateAssetFolderSchema } from "@/lib/validato
 type Subdir = { name: string; path: string }
 type PlexLibrary = { key: string; title: string; type: string }
 
-type AddMode = { mode: "add"; folder?: never }
+type AddMode = { mode: "add"; folder?: never; onFolderAdded?: (folder: AssetFolder, shouldCreate: boolean) => void }
 type EditMode = { mode: "edit"; folder: AssetFolder }
 
 type AssetFolderDialogProps = (AddMode | EditMode) & {
@@ -121,9 +121,13 @@ async function updateFolder(id: string, data: EditFormValues): Promise<AssetFold
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFolderDialogProps) {
-  const qc = useQueryClient()
+export function AssetFolderDialog(props: AssetFolderDialogProps) {
+  const { mode, open, onOpenChange } = props
   const isEdit = mode === "edit"
+  const folder = isEdit ? props.folder : undefined
+  const onFolderAdded = !isEdit ? props.onFolderAdded : undefined
+
+  const qc = useQueryClient()
 
   const { data: subdirs = [], isLoading: subdirsLoading } = useQuery({
     queryKey: ["asset-subdirs"],
@@ -149,9 +153,9 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
     resolver: zodResolver(isEdit ? editSchema : addSchema),
     defaultValues: isEdit
       ? {
-          label: folder.label,
-          type: folder.type,
-          plexLibraryKeys: JSON.parse(folder.plexLibraryKeys ?? "[]") as string[],
+          label: folder!.label,
+          type: folder!.type,
+          plexLibraryKeys: JSON.parse(folder!.plexLibraryKeys ?? "[]") as string[],
         }
       : { label: "", type: "movie", path: "", plexLibraryKeys: [] },
   })
@@ -162,9 +166,9 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
       form.reset(
         isEdit
           ? {
-              label: folder.label,
-              type: folder.type,
-              plexLibraryKeys: JSON.parse(folder.plexLibraryKeys ?? "[]") as string[],
+              label: folder!.label,
+              type: folder!.type,
+              plexLibraryKeys: JSON.parse(folder!.plexLibraryKeys ?? "[]") as string[],
             }
           : { label: "", type: "movie", path: "", plexLibraryKeys: [] }
       )
@@ -174,7 +178,7 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
   const mutation = useMutation({
     mutationFn: (values: AddFormValues | EditFormValues) =>
       isEdit
-        ? updateFolder(folder.id, values as EditFormValues)
+        ? updateFolder(folder!.id, values as EditFormValues)
         : createFolder(values as AddFormValues),
     onSuccess: () => {
       toast.success(isEdit ? "Folder updated" : "Folder added")
