@@ -39,6 +39,8 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 7. **Follow the shadcn radix-lyra preset.** All UI must be consistent with the preset's conventions. When in doubt, read the `shadcn` skill.
 
+8. **Use `usePersistentMutation` for destructive filesystem operations.** Any mutation that deletes or writes to disk (e.g. deleting title folders, clearing thumbnails) must use `usePersistentMutation` from `@/hooks/use-persistent-mutation` instead of `useMutation`. This keeps the loading state alive across browser refreshes and auto-retries interrupted operations on remount. Regular non-destructive mutations (form saves, API key tests) use plain `useMutation`.
+
 ---
 
 ## Scripts
