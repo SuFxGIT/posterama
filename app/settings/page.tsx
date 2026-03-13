@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, XCircle, KeyRound, RefreshCw, Trash2 } from "lucide-react"
+import { toast } from "sonner"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -77,7 +78,13 @@ function IntegrationSection({ apiName, label, description, initialKey }: Integra
       })
       if (!res.ok) throw new Error("Failed to save")
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["settings"] }),
+    onSuccess: () => {
+      toast.success("API key saved")
+      void qc.invalidateQueries({ queryKey: ["settings"] })
+    },
+    onError: () => {
+      toast.error("Failed to save API key")
+    },
   })
 
   const testMutation = useMutation<TestResult, Error, string>({
@@ -173,7 +180,6 @@ function IntegrationSection({ apiName, label, description, initialKey }: Integra
 export default function SettingsPage() {
   const qc = useQueryClient()
   const [confirmClearOpen, setConfirmClearOpen] = React.useState(false)
-  const [clearResult, setClearResult] = React.useState<number | null>(null)
 
   const { data: settingsData, isLoading } = useQuery({
     queryKey: ["settings"],
@@ -183,10 +189,13 @@ export default function SettingsPage() {
   const clearMutation = useMutation({
     mutationFn: clearCache,
     onSuccess: (data) => {
-      setClearResult(data.deleted)
+      toast.success(`Cleared ${data.deleted} thumbnail${data.deleted === 1 ? "" : "s"}`)
       setConfirmClearOpen(false)
       // Poster thumbnails are gone — invalidate so grids refetch
       void qc.invalidateQueries({ queryKey: ["posters"] })
+    },
+    onError: () => {
+      toast.error("Failed to clear cache")
     },
   })
 
@@ -277,15 +286,11 @@ export default function SettingsPage() {
                     variant="destructive"
                     size="sm"
                     disabled={clearMutation.isPending}
-                    onClick={() => { setClearResult(null); setConfirmClearOpen(true) }}
+                    onClick={() => setConfirmClearOpen(true)}
                   >
                     Clear Thumbnail Cache
                   </Button>
-                  {clearResult !== null && (
-                    <p className="text-xs text-muted-foreground">
-                      Deleted {clearResult} {clearResult === 1 ? "file" : "files"}.
-                    </p>
-                  )}
+
                 </div>
 
                 <Separator />

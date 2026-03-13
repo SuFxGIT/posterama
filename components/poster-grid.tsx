@@ -4,6 +4,7 @@ import * as React from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ImageOff } from "lucide-react"
+import { toast } from "sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PosterCard } from "@/components/poster-card"
 import {
@@ -57,10 +58,12 @@ export function PosterGrid({ folderId }: PosterGridProps) {
   const deleteMutation = useMutation({
     mutationFn: (title: string) => deletePosterTitle(folderId, title),
     onSuccess: () => {
+      toast.success("Title deleted")
       void qc.invalidateQueries({ queryKey: ["posters", folderId] })
       setPendingDelete(null)
     },
     onError: () => {
+      toast.error("Failed to delete title")
       setPendingDelete(null)
     },
   })

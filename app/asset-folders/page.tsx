@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { toast } from "sonner"
 import { AssetFolderDialog } from "@/components/asset-folder-dialog"
 import type { AssetFolder } from "@/lib/schema"
 
@@ -45,8 +46,12 @@ export default function AssetFoldersPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteFolder(id),
     onSuccess: () => {
+      toast.success("Folder deleted")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
       setDeleteTarget(null)
+    },
+    onError: () => {
+      toast.error("Failed to delete folder")
     },
   })
 

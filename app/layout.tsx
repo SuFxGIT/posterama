@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Providers } from "@/components/providers"
+import { Toaster } from "@/components/ui/sonner"
 import { cn } from "@/lib/utils"
 
 const nunitoSans = Nunito_Sans({ variable: "--font-sans", subsets: ["latin"] })
@@ -36,6 +37,7 @@ export default function RootLayout({
                 <SidebarInset className="min-h-0 overflow-hidden">{children}</SidebarInset>
               </SidebarProvider>
             </TooltipProvider>
+            <Toaster />
           </ThemeProvider>
         </Providers>
       </body>

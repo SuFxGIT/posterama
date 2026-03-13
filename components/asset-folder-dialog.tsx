@@ -33,6 +33,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@/components/ui/toggle-group"
+import { toast } from "sonner"
 import type { AssetFolder } from "@/lib/schema"
 import { createAssetFolderSchema, updateAssetFolderSchema } from "@/lib/validators"
 
@@ -129,8 +130,14 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
         ? updateFolder(folder.id, values as EditFormValues)
         : createFolder(values as AddFormValues),
     onSuccess: () => {
+      toast.success(isEdit ? "Folder updated" : "Folder added")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
       onOpenChange(false)
+    },
+    onError: (err) => {
+      toast.error(isEdit ? "Failed to update folder" : "Failed to add folder", {
+        description: err.message,
+      })
     },
   })
 
