@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
-import { FolderOpen, FolderX, Loader2, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
+import { FolderOpen, FolderX, FolderPlus, Loader2, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
@@ -41,6 +41,7 @@ export default function AssetFoldersPage() {
   const [editFolder, setEditFolder] = React.useState<AssetFolder | null>(null)
   const [deleteTarget, setDeleteTarget] = React.useState<AssetFolder | null>(null)
   const [cleanTarget, setCleanTarget] = React.useState<AssetFolder | null>(null)
+  const [createTarget, setCreateTarget] = React.useState<AssetFolder | null>(null)
 
   const { data: folders = [], isLoading } = useQuery({
     queryKey: ["asset-folders"],
@@ -77,6 +78,28 @@ export default function AssetFoldersPage() {
     onError: () => { toast.error("Failed to clean empty folders") },
   })
 
+  const createMutation = usePersistentMutation<{ created: number; skipped: number }>({
+    storageKey: "posterama:pendingCreateFromPlex",
+    mutationFn: async (id) => {
+      const res = await fetch(`/api/asset-folders/${id}/create-from-plex`, { method: "POST" })
+      if (!res.ok) {
+        const err = (await res.json()) as { error: string }
+        throw new Error(err.error)
+      }
+      return res.json() as Promise<{ created: number; skipped: number }>
+    },
+    onSuccess: ({ created }, id) => {
+      toast.success(
+        created > 0
+          ? `Created ${created} folder${created === 1 ? "" : "s"}`
+          : "No new folders to create"
+      )
+      void qc.invalidateQueries({ queryKey: ["posters", id] })
+      setCreateTarget(null)
+    },
+    onError: () => { toast.error("Failed to create folders") },
+  })
+
   function openAdd() {
     setEditFolder(null)
     setDialogOpen(true)
@@ -85,6 +108,11 @@ export default function AssetFoldersPage() {
   function openEdit(folder: AssetFolder) {
     setEditFolder(folder)
     setDialogOpen(true)
+  }
+
+  function parsePlexKeys(raw: string | null): string[] {
+    if (!raw) return []
+    try { return JSON.parse(raw) as string[] } catch { return [] }
   }
 
   return (
@@ -169,6 +197,30 @@ export default function AssetFoldersPage() {
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={`Create folders from Plex in "${folder.label}"`}
+                        onClick={() => setCreateTarget(folder)}
+                        className="size-8"
+                        disabled={
+                          createMutation.isPendingFor(folder.id) ||
+                          parsePlexKeys(folder.plexLibraryKeys).length === 0
+                        }
+                      >
+                        {createMutation.isPendingFor(folder.id)
+                          ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          : <FolderPlus className="size-4" aria-hidden="true" />}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {parsePlexKeys(folder.plexLibraryKeys).length === 0
+                        ? "No Plex libraries assigned"
+                        : "Create Empty Folders from Plex"}
+                    </TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         aria-label={`Delete empty folders in "${folder.label}"`}
                         onClick={() => setCleanTarget(folder)}
                         className="size-8"
@@ -220,6 +272,31 @@ export default function AssetFoldersPage() {
           onOpenChange={setDialogOpen}
         />
       )}
+
+      {/* Create from Plex confirmation */}
+      <AlertDialog open={!!createTarget} onOpenChange={(o) => { if (!o) setCreateTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Create empty folders in &ldquo;{createTarget?.label}&rdquo;?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              A subfolder will be created for each title in the assigned Plex libraries that
+              doesn&apos;t already have one. Existing folders are not affected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => createTarget && createMutation.mutate(createTarget.id)}
+            >
+              {createMutation.isPendingFor(createTarget?.id ?? "")
+                ? "Creating…"
+                : "Create Folders"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete empty folders confirmation */}
       <AlertDialog open={!!cleanTarget} onOpenChange={(o) => { if (!o) setCleanTarget(null) }}>
