@@ -203,7 +203,7 @@ export default function AssetFoldersPage() {
                             disabled={parsePlexKeys(folder.plexLibraryKeys).length === 0}
                           >
                             <FolderPlus />
-                            Create from Plex
+                            Create Empty Folders
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setCleanTarget(folder)}>
                             <FolderX />
