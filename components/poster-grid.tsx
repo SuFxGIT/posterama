@@ -2,10 +2,20 @@
 
 import * as React from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ImageOff } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PosterCard } from "@/components/poster-card"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { PosterToolbar } from "@/components/poster-toolbar"
 import { usePosterFilters } from "@/hooks/use-poster-filters"
 import type { PosterItem } from "@/lib/posters"
@@ -22,6 +32,14 @@ async function fetchPosters(folderId: string, signal: AbortSignal): Promise<Post
   return res.json() as Promise<PosterItem[]>
 }
 
+async function deletePosterTitle(folderId: string, title: string): Promise<void> {
+  const res = await fetch(
+    `/api/asset-folders/${folderId}/posters/${encodeURIComponent(title)}`,
+    { method: "DELETE" }
+  )
+  if (!res.ok) throw new Error("Failed to delete title")
+}
+
 export function PosterGrid({ folderId }: PosterGridProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
@@ -31,6 +49,20 @@ export function PosterGrid({ folderId }: PosterGridProps) {
     queryKey: ["posters", folderId],
     queryFn: ({ signal }) => fetchPosters(folderId, signal),
     staleTime: 5 * 60 * 1000,
+  })
+
+  const [pendingDelete, setPendingDelete] = React.useState<string | null>(null)
+
+  const qc = useQueryClient()
+  const deleteMutation = useMutation({
+    mutationFn: (title: string) => deletePosterTitle(folderId, title),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+      setPendingDelete(null)
+    },
+    onError: () => {
+      setPendingDelete(null)
+    },
   })
 
   const {
@@ -144,6 +176,7 @@ export function PosterGrid({ folderId }: PosterGridProps) {
                     thumbUrl={poster.thumbUrl}
                     cardWidth={cardWidth}
                     hasPoster={poster.hasPoster}
+                    onDeleteFolder={() => setPendingDelete(poster.title)}
                   />
                 </div>
               )
@@ -151,6 +184,29 @@ export function PosterGrid({ folderId }: PosterGridProps) {
           </div>
         )}
       </div>
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete &quot;{pendingDelete}&quot;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &quot;{pendingDelete}&quot; and its poster will be permanently deleted from disk. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPendingDelete(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => { if (pendingDelete) deleteMutation.mutate(pendingDelete) }}
+            >
+              {deleteMutation.isPending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
