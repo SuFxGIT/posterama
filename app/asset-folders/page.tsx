@@ -51,7 +51,7 @@ export default function AssetFoldersPage() {
   const deleteMutation = usePersistentMutation({
     storageKey: "posterama:pendingDelete",
     mutationFn: (id) => deleteFolder(id),
-    onSuccess: (_data, _id) => {
+    onSuccess: () => {
       toast.success("Folder deleted")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
       setDeleteTarget(null)
