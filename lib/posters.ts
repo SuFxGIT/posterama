@@ -17,6 +17,13 @@ export const CARD_GAP = 12 // px — gap between cards (matches gap-3)
 export const GRID_PADDING = 16 // px each side — passed to virtualizer paddingStart/End
 export const MIN_CARD_WIDTH = 120 // enforces 2-col minimum on narrow screens
 
+export type CardSize = "sm" | "md" | "lg"
+export const CARD_SIZE_MIN_WIDTH: Record<CardSize, number> = {
+  sm: 120,
+  md: 180,
+  lg: 260,
+}
+
 // Height of the metadata area below the poster image:
 // 8px (gap) + 20px (title, text-sm leading-5) + 4px (gap) + 24px (badge) = 56px
 export const CARD_META_HEIGHT = 56

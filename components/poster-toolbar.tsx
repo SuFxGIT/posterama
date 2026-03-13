@@ -1,10 +1,23 @@
 "use client"
 
 import * as React from "react"
-import { Search } from "lucide-react"
+import {
+  Search, ChevronDown,
+  ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
+  LayoutList, Image, ImageOff,
+  Grid3x3, LayoutGrid, Columns2,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { SortKey, PosterFilter } from "@/hooks/use-poster-filters"
+import type { CardSize } from "@/lib/posters"
 
 type PosterToolbarProps = {
   searchQuery: string
@@ -13,18 +26,44 @@ type PosterToolbarProps = {
   onSortChange: (value: SortKey) => void
   posterFilter: PosterFilter
   onFilterChange: (value: PosterFilter) => void
+  cardSize: CardSize
+  onSizeChange: (value: CardSize) => void
   total: number
   displayed: number
   disabled?: boolean
+}
+
+const SORT_OPTIONS = [
+  { value: "asc" as SortKey, icon: ArrowUpAZ, label: "A → Z" },
+  { value: "desc" as SortKey, icon: ArrowDownAZ, label: "Z → A" },
+  { value: "newest" as SortKey, icon: ArrowDown10, label: "Newest first" },
+  { value: "oldest" as SortKey, icon: ArrowUp01, label: "Oldest first" },
+]
+
+function IconToggleItem({ value, label, children }: { value: string; label: string; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <ToggleGroupItem value={value} aria-label={label}>
+          {children}
+        </ToggleGroupItem>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function PosterToolbar({
   searchQuery, onSearchChange,
   sortKey, onSortChange,
   posterFilter, onFilterChange,
+  cardSize, onSizeChange,
   total, displayed,
   disabled = false,
 }: PosterToolbarProps) {
+  const activeSort = SORT_OPTIONS.find((o) => o.value === sortKey)!
+  const SortIcon = activeSort.icon
+
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b shrink-0">
       <div className="relative flex-1 min-w-40">
@@ -42,18 +81,32 @@ export function PosterToolbar({
         />
       </div>
 
-      <ToggleGroup
-        type="single"
-        value={sortKey}
-        onValueChange={(v) => { if (v) onSortChange(v as SortKey) }}
-        aria-label="Sort order"
-        disabled={disabled}
-      >
-        <ToggleGroupItem value="asc">A→Z</ToggleGroupItem>
-        <ToggleGroupItem value="desc">Z→A</ToggleGroupItem>
-        <ToggleGroupItem value="newest">Newest</ToggleGroupItem>
-        <ToggleGroupItem value="oldest">Oldest</ToggleGroupItem>
-      </ToggleGroup>
+      <Separator orientation="vertical" className="h-6" />
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" disabled={disabled}>
+            <SortIcon data-icon="inline-start" />
+            {activeSort.label}
+            <ChevronDown data-icon="inline-end" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuRadioGroup
+            value={sortKey}
+            onValueChange={(v) => onSortChange(v as SortKey)}
+          >
+            {SORT_OPTIONS.map(({ value, icon: Icon, label }) => (
+              <DropdownMenuRadioItem key={value} value={value}>
+                <Icon />
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Separator orientation="vertical" className="h-6" />
 
       <ToggleGroup
         type="single"
@@ -62,12 +115,28 @@ export function PosterToolbar({
         aria-label="Filter by poster"
         disabled={disabled}
       >
-        <ToggleGroupItem value="all">All</ToggleGroupItem>
-        <ToggleGroupItem value="has-poster">Has Poster</ToggleGroupItem>
-        <ToggleGroupItem value="missing">Missing</ToggleGroupItem>
+        <IconToggleItem value="all" label="All"><LayoutList /></IconToggleItem>
+        <IconToggleItem value="has-poster" label="Has poster"><Image /></IconToggleItem>
+        <IconToggleItem value="missing" label="Missing poster"><ImageOff /></IconToggleItem>
       </ToggleGroup>
 
-      {displayed < total && (
+      <Separator orientation="vertical" className="h-6" />
+
+      <ToggleGroup
+        type="single"
+        value={cardSize}
+        onValueChange={(v) => { if (v) onSizeChange(v as CardSize) }}
+        aria-label="Poster size"
+        disabled={disabled}
+      >
+        <IconToggleItem value="sm" label="Small"><Grid3x3 /></IconToggleItem>
+        <IconToggleItem value="md" label="Medium"><LayoutGrid /></IconToggleItem>
+        <IconToggleItem value="lg" label="Large"><Columns2 /></IconToggleItem>
+      </ToggleGroup>
+
+      <Separator orientation="vertical" className="h-6" />
+
+      {total > 0 && (
         <span className="text-xs text-muted-foreground ml-auto">
           {displayed} of {total}
         </span>

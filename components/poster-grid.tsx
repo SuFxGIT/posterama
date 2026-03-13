@@ -9,7 +9,8 @@ import { PosterCard } from "@/components/poster-card"
 import { PosterToolbar } from "@/components/poster-toolbar"
 import { usePosterFilters } from "@/hooks/use-poster-filters"
 import type { PosterItem } from "@/lib/posters"
-import { CARD_GAP, CARD_META_HEIGHT, GRID_PADDING, MIN_CARD_WIDTH } from "@/lib/posters"
+import { CARD_GAP, CARD_META_HEIGHT, GRID_PADDING, CARD_SIZE_MIN_WIDTH } from "@/lib/posters"
+import type { CardSize } from "@/lib/posters"
 
 type PosterGridProps = {
   folderId: string
@@ -24,6 +25,7 @@ async function fetchPosters(folderId: string, signal: AbortSignal): Promise<Post
 export function PosterGrid({ folderId }: PosterGridProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
+  const [cardSize, setCardSize] = React.useState<CardSize>("sm")
 
   const { data: posters = [], isLoading, isError } = useQuery({
     queryKey: ["posters", folderId],
@@ -57,13 +59,14 @@ export function PosterGrid({ folderId }: PosterGridProps) {
     }
   }, [])
 
+  const minCardWidth = CARD_SIZE_MIN_WIDTH[cardSize]
   const available = containerWidth - GRID_PADDING * 2
   const colCount = containerWidth > 0
-    ? Math.max(2, Math.floor((available + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP)))
+    ? Math.max(2, Math.floor((available + CARD_GAP) / (minCardWidth + CARD_GAP)))
     : 4
   const cardWidth = containerWidth > 0
     ? Math.floor((available - CARD_GAP * (colCount - 1)) / colCount)
-    : MIN_CARD_WIDTH
+    : minCardWidth
   const cardHeight = Math.round(cardWidth * 1.5) + CARD_META_HEIGHT
 
   const virtualizer = useVirtualizer({
@@ -87,6 +90,8 @@ export function PosterGrid({ folderId }: PosterGridProps) {
         onSortChange={setSortKey}
         posterFilter={posterFilter}
         onFilterChange={setPosterFilter}
+        cardSize={cardSize}
+        onSizeChange={setCardSize}
         total={posters.length}
         displayed={displayPosters.length}
         disabled={isLoading || isError || posters.length === 0}
