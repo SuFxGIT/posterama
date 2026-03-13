@@ -6,6 +6,7 @@ export const assetFolders = sqliteTable("asset_folders", {
   label: text("label").notNull(),
   type: text("type", { enum: ["movie", "tv"] }).notNull(),
   path: text("path").notNull().unique(),
+  plexLibraryKeys: text("plex_library_keys"),
   createdAt: integer("created_at").notNull().default(sql`(unixepoch() * 1000)`),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
 })
@@ -17,6 +18,8 @@ export const settings = sqliteTable("settings", {
   id: integer("id").primaryKey(),
   tmdbApiKey: text("tmdb_api_key"),
   fanartApiKey: text("fanart_api_key"),
+  plexUrl: text("plex_url"),
+  plexToken: text("plex_token"),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
 })
 

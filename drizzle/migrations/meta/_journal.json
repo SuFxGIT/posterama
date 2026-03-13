@@ -15,6 +15,20 @@
       "when": 1773291481327,
       "tag": "0001_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1741824000000,
+      "tag": "0002_plex_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1741824001000,
+      "tag": "0003_asset_folder_plex",
+      "breakpoints": true
     }
   ]
 }
