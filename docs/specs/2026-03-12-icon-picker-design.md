@@ -103,7 +103,6 @@ No Popover, no Command, no custom components, no lazy loading.
 ## Out of Scope
 
 - Color picker for icons
-- Icon preview in the folder detail poster grid
 - Searching/filtering icons
 
 ---
