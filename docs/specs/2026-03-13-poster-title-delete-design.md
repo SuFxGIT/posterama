@@ -48,6 +48,13 @@ Allow users to hard-delete a title directory (e.g. `Inception (2010)/`) directly
 
 **Error handling:** Wrap steps 5–7 in a try/catch; return `500` on unexpected errors.
 
+**Imports for this file:**
+- `rmSync`, `existsSync` from `"fs"`
+- `join`, `sep` from `"path"`
+- `createHash` from `"crypto"`
+- `NextResponse` from `"next/server"`
+- `getAssetFolderById` from `"@/lib/db"`
+
 ---
 
 ## `components/poster-grid.tsx` Changes
@@ -60,17 +67,23 @@ const [pendingDelete, setPendingDelete] = React.useState<string | null>(null)
 
 ### Mutation
 
+Extracted fetch function (matches style of `asset-folders/page.tsx`):
+
+```ts
+async function deletePosterTitle(folderId: string, title: string): Promise<void> {
+  const res = await fetch(
+    `/api/asset-folders/${folderId}/posters/${encodeURIComponent(title)}`,
+    { method: "DELETE" }
+  )
+  if (!res.ok) throw new Error("Failed to delete title")
+}
+```
+
 ```ts
 const qc = useQueryClient()
 
 const deleteMutation = useMutation({
-  mutationFn: async (title: string) => {
-    const res = await fetch(
-      `/api/asset-folders/${folderId}/posters/${encodeURIComponent(title)}`,
-      { method: "DELETE" }
-    )
-    if (!res.ok) throw new Error("Failed to delete title")
-  },
+  mutationFn: (title: string) => deletePosterTitle(folderId, title),
   onSuccess: () => {
     void qc.invalidateQueries({ queryKey: ["posters", folderId] })
     setPendingDelete(null)
@@ -81,14 +94,25 @@ const deleteMutation = useMutation({
 })
 ```
 
+**`onError` behaviour (intentional deviation):** Closes the dialog on failure. This differs from asset-folders page (which has no `onError`). The rationale: the title grid refetches on the next query stale time anyway, and keeping the dialog open on a failed delete with no error display would be confusing. A future iteration could add a toast notification.
+
 ### AlertDialog (hoisted at grid level)
 
-One `AlertDialog` component at the bottom of the grid's return JSX, controlled by `pendingDelete !== null`.
+One `AlertDialog` component at the bottom of the grid's return JSX.
 
-- **Title:** `"Delete folder?"`
-- **Description:** `"\"${pendingDelete}\" and its poster will be permanently deleted from disk. This cannot be undone."`
+```tsx
+<AlertDialog
+  open={pendingDelete !== null}
+  onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
+>
+```
+
+- **Title:** `Delete "${pendingDelete}"?` — matches the pattern in `asset-folders/page.tsx` which embeds the item name in the title.
+- **Description:** `"${pendingDelete}" and its poster will be permanently deleted from disk. This cannot be undone.`
 - **Cancel:** closes dialog (`setPendingDelete(null)`), no mutation
-- **Confirm button:** `variant="destructive"`, label `"Delete"` (or `"Deleting…"` while `deleteMutation.isPending`), disabled while pending. On click: calls `deleteMutation.mutate(pendingDelete!)`.
+- **Confirm button:** `variant="destructive"`, label `"Delete"` (or `"Deleting…"` while `deleteMutation.isPending`), `disabled={deleteMutation.isPending}` (intentional improvement — prevents double-submit; `asset-folders/page.tsx` omits `disabled`). On click: calls `deleteMutation.mutate(pendingDelete!)`.
+
+`onOpenChange` is required so that pressing Escape also clears `pendingDelete` — without it the dialog would reopen immediately since `open` is still driven by state.
 
 ### Card wiring
 
@@ -110,7 +134,7 @@ Pass `onDeleteFolder={() => setPendingDelete(item.title)}` to each `<PosterCard>
 | `app/api/asset-folders/[id]/posters/[title]/route.ts` | **Create** — DELETE handler |
 | `components/poster-grid.tsx` | **Modify** — add mutation, AlertDialog, wire `onDeleteFolder` |
 
-No other files change.
+`components/poster-card.tsx` is **not changed** — it already exposes `onDeleteFolder?: () => void`, wires it to the "Delete Folder" `DropdownMenuItem`, and renders `variant="destructive"` on that item. No further changes needed.
 
 ---
 
