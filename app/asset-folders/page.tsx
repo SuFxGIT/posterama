@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
 import { FolderOpen, FolderX, Loader2, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -22,31 +23,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { AssetFolderDialog } from "@/components/asset-folder-dialog"
 import type { AssetFolder } from "@/lib/schema"
 
-const PENDING_CLEAN_KEY = "posterama:pendingClean"
-const PENDING_DELETE_KEY = "posterama:pendingDelete"
-
-function addPending(key: string, id: string) {
-  try {
-    const arr = JSON.parse(localStorage.getItem(key) ?? "[]") as string[]
-    localStorage.setItem(key, JSON.stringify([...new Set([...arr, id])]))
-  } catch { /* storage unavailable */ }
-}
-
-function removePending(key: string, id: string) {
-  try {
-    const arr = JSON.parse(localStorage.getItem(key) ?? "[]") as string[]
-    localStorage.setItem(key, JSON.stringify(arr.filter((x) => x !== id)))
-  } catch { /* storage unavailable */ }
-}
-
-function getPending(key: string): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "[]") as string[]
-  } catch {
-    return []
-  }
-}
-
 async function fetchFolders(): Promise<AssetFolder[]> {
   const res = await fetch("/api/asset-folders")
   if (!res.ok) throw new Error("Failed to load asset folders")
@@ -65,43 +41,31 @@ export default function AssetFoldersPage() {
   const [editFolder, setEditFolder] = React.useState<AssetFolder | null>(null)
   const [deleteTarget, setDeleteTarget] = React.useState<AssetFolder | null>(null)
   const [cleanTarget, setCleanTarget] = React.useState<AssetFolder | null>(null)
-  const [pendingCleanIds, setPendingCleanIds] = React.useState<Set<string>>(
-    () => new Set(getPending(PENDING_CLEAN_KEY))
-  )
-  const [pendingDeleteIds, setPendingDeleteIds] = React.useState<Set<string>>(
-    () => new Set(getPending(PENDING_DELETE_KEY))
-  )
 
   const { data: folders = [], isLoading } = useQuery({
     queryKey: ["asset-folders"],
     queryFn: fetchFolders,
   })
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteFolder(id),
-    onSuccess: (_data, id) => {
-      removePending(PENDING_DELETE_KEY, id)
-      setPendingDeleteIds((prev) => { const s = new Set(prev); s.delete(id); return s })
+  const deleteMutation = usePersistentMutation({
+    storageKey: "posterama:pendingDelete",
+    mutationFn: (id) => deleteFolder(id),
+    onSuccess: (_data, _id) => {
       toast.success("Folder deleted")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
       setDeleteTarget(null)
     },
-    onError: (_err, id) => {
-      removePending(PENDING_DELETE_KEY, id)
-      setPendingDeleteIds((prev) => { const s = new Set(prev); s.delete(id); return s })
-      toast.error("Failed to delete folder")
-    },
+    onError: () => { toast.error("Failed to delete folder") },
   })
 
-  const cleanMutation = useMutation({
-    mutationFn: async (id: string) => {
+  const cleanMutation = usePersistentMutation<{ deleted: number }>({
+    storageKey: "posterama:pendingClean",
+    mutationFn: async (id) => {
       const res = await fetch(`/api/asset-folders/${id}/clean-empty`, { method: "POST" })
       if (!res.ok) throw new Error("Failed to clean empty folders")
       return res.json() as Promise<{ deleted: number }>
     },
     onSuccess: ({ deleted }, id) => {
-      removePending(PENDING_CLEAN_KEY, id)
-      setPendingCleanIds((prev) => { const s = new Set(prev); s.delete(id); return s })
       toast.success(
         deleted > 0
           ? `Deleted ${deleted} empty folder${deleted === 1 ? "" : "s"}`
@@ -110,22 +74,8 @@ export default function AssetFoldersPage() {
       void qc.invalidateQueries({ queryKey: ["posters", id] })
       setCleanTarget(null)
     },
-    onError: (_err, id) => {
-      removePending(PENDING_CLEAN_KEY, id)
-      setPendingCleanIds((prev) => { const s = new Set(prev); s.delete(id); return s })
-      toast.error("Failed to clean empty folders")
-    },
+    onError: () => { toast.error("Failed to clean empty folders") },
   })
-
-  // On mount, re-fire any mutations that were in-flight when the page was last closed/refreshed.
-  const didRetryRef = React.useRef(false)
-  React.useEffect(() => {
-    if (didRetryRef.current) return
-    didRetryRef.current = true
-    getPending(PENDING_CLEAN_KEY).forEach((id) => cleanMutation.mutate(id))
-    getPending(PENDING_DELETE_KEY).forEach((id) => deleteMutation.mutate(id))
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   function openAdd() {
     setEditFolder(null)
@@ -222,9 +172,9 @@ export default function AssetFoldersPage() {
                         aria-label={`Delete empty folders in "${folder.label}"`}
                         onClick={() => setCleanTarget(folder)}
                         className="size-8"
-                        disabled={pendingCleanIds.has(folder.id)}
+                        disabled={cleanMutation.isPendingFor(folder.id)}
                       >
-                        {pendingCleanIds.has(folder.id)
+                        {cleanMutation.isPendingFor(folder.id)
                           ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                           : <FolderX className="size-4" aria-hidden="true" />}
                       </Button>
@@ -239,9 +189,9 @@ export default function AssetFoldersPage() {
                         aria-label={`Delete ${folder.label}`}
                         onClick={() => setDeleteTarget(folder)}
                         className="size-8 text-destructive hover:text-destructive"
-                        disabled={pendingDeleteIds.has(folder.id)}
+                        disabled={deleteMutation.isPendingFor(folder.id)}
                       >
-                        {pendingDeleteIds.has(folder.id)
+                        {deleteMutation.isPendingFor(folder.id)
                           ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                           : <Trash2 className="size-4" aria-hidden="true" />}
                       </Button>
@@ -283,15 +233,10 @@ export default function AssetFoldersPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (!cleanTarget) return
-                addPending(PENDING_CLEAN_KEY, cleanTarget.id)
-                setPendingCleanIds((prev) => new Set([...prev, cleanTarget.id]))
-                cleanMutation.mutate(cleanTarget.id)
-              }}
+              onClick={() => cleanTarget && cleanMutation.mutate(cleanTarget.id)}
               variant="destructive"
             >
-              {cleanMutation.isPending ? "Deleting…" : "Delete Empty Folders"}
+              {cleanMutation.isPendingFor(cleanTarget?.id ?? "") ? "Deleting…" : "Delete Empty Folders"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -309,15 +254,10 @@ export default function AssetFoldersPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (!deleteTarget) return
-                addPending(PENDING_DELETE_KEY, deleteTarget.id)
-                setPendingDeleteIds((prev) => new Set([...prev, deleteTarget.id]))
-                deleteMutation.mutate(deleteTarget.id)
-              }}
+              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
               variant="destructive"
             >
-              {deleteMutation.isPending ? "Deleting…" : "Delete"}
+              {deleteMutation.isPendingFor(deleteTarget?.id ?? "") ? "Deleting…" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
