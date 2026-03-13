@@ -240,6 +240,9 @@ export default function AssetFoldersPage() {
           mode="add"
           open={dialogOpen}
           onOpenChange={setDialogOpen}
+          onFolderAdded={(folder, shouldCreate) => {
+            if (shouldCreate) createMutation.mutate(folder.id)
+          }}
         />
       )}
 

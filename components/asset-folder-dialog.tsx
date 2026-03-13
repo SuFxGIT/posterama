@@ -45,6 +45,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { Checkbox } from "@/components/ui/checkbox"
 import type { AssetFolder } from "@/lib/schema"
 import { createAssetFolderSchema, updateAssetFolderSchema } from "@/lib/validators"
 
@@ -172,6 +173,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
             }
           : { label: "", type: "movie", path: "", plexLibraryKeys: [] }
       )
+      setCreateNow(false)
     }
   }, [open, isEdit, folder, form])
 
@@ -180,9 +182,12 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
       isEdit
         ? updateFolder(folder!.id, values as EditFormValues)
         : createFolder(values as AddFormValues),
-    onSuccess: () => {
+    onSuccess: (savedFolder) => {
       toast.success(isEdit ? "Folder updated" : "Folder added")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
+      if (!isEdit) {
+        onFolderAdded?.(savedFolder, createNow)
+      }
       onOpenChange(false)
     },
     onError: (err) => {
@@ -197,6 +202,11 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
   const typeValue = form.watch("type")
   const [libraryPopoverOpen, setLibraryPopoverOpen] = React.useState(false)
   const selectedKeys = (form.watch("plexLibraryKeys") ?? []) as string[]
+  const [createNow, setCreateNow] = React.useState(false)
+
+  React.useEffect(() => {
+    if (selectedKeys.length === 0) setCreateNow(false)
+  }, [selectedKeys.length])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -349,6 +359,17 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
               </Popover>
             )}
           </Field>
+
+          {!isEdit && selectedKeys.length > 0 && (
+            <Field orientation="horizontal">
+              <Checkbox
+                id="af-create-now"
+                checked={createNow}
+                onCheckedChange={(checked) => setCreateNow(checked === true)}
+              />
+              <FieldLabel htmlFor="af-create-now">Create empty folders now</FieldLabel>
+            </Field>
+          )}
 
           {mutation.isError && (
             <p className="text-xs text-destructive" role="alert">
