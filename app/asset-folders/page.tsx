@@ -3,11 +3,15 @@
 import * as React from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
-import { FolderOpen, FolderX, FolderPlus, Loader2, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
+import { FolderOpen, FolderX, FolderPlus, Loader2, MoreHorizontal, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup,
+  DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +23,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { toast } from "sonner"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AssetFolderDialog } from "@/components/asset-folder-dialog"
 import type { AssetFolder } from "@/lib/schema"
 
@@ -177,79 +180,46 @@ export default function AssetFoldersPage() {
                   {folder.type === "movie" ? "Movie" : "TV Show"}
                 </Badge>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Edit ${folder.label}`}
-                        onClick={() => openEdit(folder)}
-                        className="size-8"
-                      >
-                        <Pencil className="size-4" aria-hidden="true" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Edit</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Create folders from Plex in "${folder.label}"`}
-                        onClick={() => setCreateTarget(folder)}
-                        className="size-8"
-                        disabled={
-                          createMutation.isPendingFor(folder.id) ||
-                          parsePlexKeys(folder.plexLibraryKeys).length === 0
-                        }
-                      >
-                        {createMutation.isPendingFor(folder.id)
-                          ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                          : <FolderPlus className="size-4" aria-hidden="true" />}
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {parsePlexKeys(folder.plexLibraryKeys).length === 0
-                        ? "No Plex libraries assigned"
-                        : "Create Empty Folders from Plex"}
-                    </TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Delete empty folders in "${folder.label}"`}
-                        onClick={() => setCleanTarget(folder)}
-                        className="size-8"
-                        disabled={cleanMutation.isPendingFor(folder.id)}
-                      >
-                        {cleanMutation.isPendingFor(folder.id)
-                          ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                          : <FolderX className="size-4" aria-hidden="true" />}
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Delete Empty Folders</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Delete ${folder.label}`}
-                        onClick={() => setDeleteTarget(folder)}
-                        className="size-8 text-destructive hover:text-destructive"
-                        disabled={deleteMutation.isPendingFor(folder.id)}
-                      >
-                        {deleteMutation.isPendingFor(folder.id)
-                          ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                          : <Trash2 className="size-4" aria-hidden="true" />}
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Delete Folder</TooltipContent>
-                  </Tooltip>
+                <div className="shrink-0">
+                  {(deleteMutation.isPendingFor(folder.id) || cleanMutation.isPendingFor(folder.id) || createMutation.isPendingFor(folder.id)) ? (
+                    <div className="flex size-8 items-center justify-center">
+                      <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+                    </div>
+                  ) : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Options for ${folder.label}`}>
+                          <MoreHorizontal className="size-4" aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem onSelect={() => openEdit(folder)}>
+                            <Pencil />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => setCreateTarget(folder)}
+                            disabled={parsePlexKeys(folder.plexLibraryKeys).length === 0}
+                          >
+                            <FolderPlus />
+                            Create from Plex
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setCleanTarget(folder)}>
+                            <FolderX />
+                            Delete Empty Folders
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(folder)}>
+                            <Trash2 />
+                            Remove
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
               </div>
             ))}
