@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { FolderOpen, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
+import { FolderOpen, FolderX, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
@@ -37,6 +37,7 @@ export default function AssetFoldersPage() {
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [editFolder, setEditFolder] = React.useState<AssetFolder | null>(null)
   const [deleteTarget, setDeleteTarget] = React.useState<AssetFolder | null>(null)
+  const [cleanTarget, setCleanTarget] = React.useState<AssetFolder | null>(null)
 
   const { data: folders = [], isLoading } = useQuery({
     queryKey: ["asset-folders"],
@@ -52,6 +53,26 @@ export default function AssetFoldersPage() {
     },
     onError: () => {
       toast.error("Failed to delete folder")
+    },
+  })
+
+  const cleanMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/asset-folders/${id}/clean-empty`, { method: "POST" })
+      if (!res.ok) throw new Error("Failed to clean empty folders")
+      return res.json() as Promise<{ deleted: number }>
+    },
+    onSuccess: ({ deleted }, id) => {
+      toast.success(
+        deleted > 0
+          ? `Deleted ${deleted} empty folder${deleted === 1 ? "" : "s"}`
+          : "No empty folders found"
+      )
+      void qc.invalidateQueries({ queryKey: ["posters", id] })
+      setCleanTarget(null)
+    },
+    onError: () => {
+      toast.error("Failed to clean empty folders")
     },
   })
 
@@ -140,6 +161,15 @@ export default function AssetFoldersPage() {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={`Delete empty folders in "${folder.label}"`}
+                    onClick={() => setCleanTarget(folder)}
+                    className="size-8"
+                  >
+                    <FolderX className="size-4" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     aria-label={`Delete ${folder.label}`}
                     onClick={() => setDeleteTarget(folder)}
                     className="size-8 text-destructive hover:text-destructive"
@@ -168,6 +198,27 @@ export default function AssetFoldersPage() {
           onOpenChange={setDialogOpen}
         />
       )}
+
+      {/* Delete empty folders confirmation */}
+      <AlertDialog open={!!cleanTarget} onOpenChange={(o) => { if (!o) setCleanTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete empty folders in &ldquo;{cleanTarget?.label}&rdquo;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              All title subdirectories with no poster file will be permanently deleted from disk. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => cleanTarget && cleanMutation.mutate(cleanTarget.id)}
+              variant="destructive"
+            >
+              {cleanMutation.isPending ? "Deleting…" : "Delete Empty Folders"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete confirmation */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null) }}>
