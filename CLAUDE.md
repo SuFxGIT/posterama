@@ -21,14 +21,23 @@ Posterama is a self-hosted media poster browser. Users register asset folders (m
 
 ---
 
-## Principles
+## ⛔ HARD RULES — NON-NEGOTIABLE, NO EXCEPTIONS
 
-- **Always use relevant skills.** Before implementing anything, check the Skills table and load the appropriate skill(s). If no relevant skill is listed, use `find-skills` to find one before proceeding.
-- **Always brainstorm before building.** Use the `brainstorming` skill when planning features, designing components, or making architectural decisions.
-- **No DRY violations.** Extract shared logic before duplicating.
-- **Cleanest implementation.** Fewest moving parts. No future-proofing.
-- **Consistency.** New code must match existing conventions — data fetching, error handling, naming, structure.
-- **Follow the shadcn radix-lyra preset.** All UI must be consistent with the preset's conventions. When in doubt, read the `shadcn` skill.
+These are absolute constraints. They are **not suggestions**. They cannot be skipped because a task seems simple, because requirements appear obvious, or because context has already been gathered. Violating any of these rules is always wrong.
+
+1. **Load relevant skills before any implementation.** Check the Skills table first. Load every skill that applies using `read_file`. If no skill matches, use `find-skills` before proceeding. Reading a skill partially does not count — read it in full.
+
+2. **Always run the full `brainstorming` skill process before writing any code.** This means: explore context → ask clarifying questions → propose approaches → present design → get user approval → write spec doc → spec review loop → user approves spec → invoke `writing-plans`. Every step is mandatory. Receiving a single answer to one question does not satisfy this. There are no exceptions for "simple" tasks.
+
+3. **Never write implementation code until `writing-plans` has produced an approved plan.** The brainstorming skill terminates by invoking `writing-plans`. Implementation only begins after that plan is approved.
+
+4. **No DRY violations.** Extract shared logic before duplicating.
+
+5. **Cleanest implementation.** Fewest moving parts. No future-proofing.
+
+6. **Consistency.** New code must match existing conventions — data fetching, error handling, naming, structure.
+
+7. **Follow the shadcn radix-lyra preset.** All UI must be consistent with the preset's conventions. When in doubt, read the `shadcn` skill.
 
 ---
 
