@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { toast } from "sonner"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AssetFolderDialog } from "@/components/asset-folder-dialog"
 import type { AssetFolder } from "@/lib/schema"
 
@@ -149,33 +150,48 @@ export default function AssetFoldersPage() {
                 </Badge>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Edit ${folder.label}`}
-                    onClick={() => openEdit(folder)}
-                    className="size-8"
-                  >
-                    <Pencil className="size-4" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Delete empty folders in "${folder.label}"`}
-                    onClick={() => setCleanTarget(folder)}
-                    className="size-8"
-                  >
-                    <FolderX className="size-4" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Delete ${folder.label}`}
-                    onClick={() => setDeleteTarget(folder)}
-                    className="size-8 text-destructive hover:text-destructive"
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Edit ${folder.label}`}
+                        onClick={() => openEdit(folder)}
+                        className="size-8"
+                      >
+                        <Pencil className="size-4" aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Edit</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete empty folders in "${folder.label}"`}
+                        onClick={() => setCleanTarget(folder)}
+                        className="size-8"
+                      >
+                        <FolderX className="size-4" aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Delete Empty Folders</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${folder.label}`}
+                        onClick={() => setDeleteTarget(folder)}
+                        className="size-8 text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Delete Folder</TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
             ))}
