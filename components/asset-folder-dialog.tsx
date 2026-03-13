@@ -4,7 +4,7 @@ import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Film, Tv } from "lucide-react"
+import { Film, Tv, Check, ChevronsUpDown } from "lucide-react"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
@@ -34,12 +34,24 @@ import {
   ToggleGroupItem,
 } from "@/components/ui/toggle-group"
 import { toast } from "sonner"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
 import type { AssetFolder } from "@/lib/schema"
 import { createAssetFolderSchema, updateAssetFolderSchema } from "@/lib/validators"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Subdir = { name: string; path: string }
+type PlexLibrary = { key: string; title: string; type: string }
 
 type AddMode = { mode: "add"; folder?: never }
 type EditMode = { mode: "edit"; folder: AssetFolder }
@@ -55,6 +67,7 @@ const addSchema = createAssetFolderSchema
 const editSchema = updateAssetFolderSchema.extend({
   label: z.string().min(1, "Label is required"),
   type: z.enum(["movie", "tv"]),
+  plexLibraryKeys: z.array(z.string()).optional(),
 })
 
 type AddFormValues = z.infer<typeof addSchema>
@@ -66,6 +79,18 @@ async function fetchSubdirs(signal: AbortSignal): Promise<Subdir[]> {
   const res = await fetch("/api/asset-folders/subdirs", { signal })
   if (!res.ok) throw new Error("Failed to load subdirectories")
   return res.json() as Promise<Subdir[]>
+}
+
+async function fetchPlexLibraries(): Promise<PlexLibrary[]> {
+  const res = await fetch("/api/integrations/plex/libraries")
+  if (!res.ok) return []
+  return res.json() as Promise<PlexLibrary[]>
+}
+
+async function fetchSettingsForDialog(): Promise<{ plexUrl: string | null; plexToken: string | null }> {
+  const res = await fetch("/api/settings")
+  if (!res.ok) return { plexUrl: null, plexToken: null }
+  return res.json() as Promise<{ plexUrl: string | null; plexToken: string | null }>
 }
 
 async function createFolder(data: AddFormValues): Promise<AssetFolder> {
@@ -106,11 +131,29 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
     enabled: open && !isEdit,
   })
 
+  const { data: settingsForPlex } = useQuery({
+    queryKey: ["settings-plex-check"],
+    queryFn: fetchSettingsForDialog,
+    enabled: open,
+  })
+
+  const plexConfigured = !!(settingsForPlex?.plexUrl && settingsForPlex.plexToken)
+
+  const { data: plexLibraries = [] } = useQuery({
+    queryKey: ["plex-libraries"],
+    queryFn: fetchPlexLibraries,
+    enabled: open && plexConfigured,
+  })
+
   const form = useForm<AddFormValues | EditFormValues>({
     resolver: zodResolver(isEdit ? editSchema : addSchema),
     defaultValues: isEdit
-      ? { label: folder.label, type: folder.type }
-      : { label: "", type: "movie", path: "" },
+      ? {
+          label: folder.label,
+          type: folder.type,
+          plexLibraryKeys: JSON.parse(folder.plexLibraryKeys ?? "[]") as string[],
+        }
+      : { label: "", type: "movie", path: "", plexLibraryKeys: [] },
   })
 
   // Reset form when dialog opens/closes or folder changes
@@ -118,8 +161,12 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
     if (open) {
       form.reset(
         isEdit
-          ? { label: folder.label, type: folder.type }
-          : { label: "", type: "movie", path: "" }
+          ? {
+              label: folder.label,
+              type: folder.type,
+              plexLibraryKeys: JSON.parse(folder.plexLibraryKeys ?? "[]") as string[],
+            }
+          : { label: "", type: "movie", path: "", plexLibraryKeys: [] }
       )
     }
   }, [open, isEdit, folder, form])
@@ -144,6 +191,8 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
   const onSubmit = form.handleSubmit((values) => mutation.mutate(values))
 
   const typeValue = form.watch("type")
+  const [libraryPopoverOpen, setLibraryPopoverOpen] = React.useState(false)
+  const selectedKeys = (form.watch("plexLibraryKeys") ?? []) as string[]
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -226,6 +275,76 @@ export function AssetFolderDialog({ mode, folder, open, onOpenChange }: AssetFol
             })()}
 
           </FieldGroup>
+
+          {/* Plex Libraries */}
+          <Field>
+            <FieldLabel>Plex Libraries</FieldLabel>
+            {!plexConfigured ? (
+              <p className="text-xs text-muted-foreground">
+                Configure Plex in Settings to assign libraries.
+              </p>
+            ) : (
+              <Popover open={libraryPopoverOpen} onOpenChange={setLibraryPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={libraryPopoverOpen}
+                    className="w-full justify-between font-normal"
+                  >
+                    {selectedKeys.length === 0 ? (
+                      <span className="text-muted-foreground">Select libraries…</span>
+                    ) : (
+                      <span className="flex flex-wrap gap-1">
+                        {selectedKeys.map((key) => {
+                          const lib = plexLibraries.find((l) => l.key === key)
+                          return (
+                            <Badge key={key} variant="secondary" className="text-xs">
+                              {lib?.title ?? key}
+                            </Badge>
+                          )
+                        })}
+                      </span>
+                    )}
+                    <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" aria-hidden="true" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[300px] p-0">
+                  <Command>
+                    <CommandInput placeholder="Search libraries…" />
+                    <CommandList>
+                      <CommandEmpty>No libraries found.</CommandEmpty>
+                      <CommandGroup>
+                        {plexLibraries.map((lib) => (
+                          <CommandItem
+                            key={lib.key}
+                            value={lib.key}
+                            onSelect={() => {
+                              const current = (form.getValues("plexLibraryKeys") ?? []) as string[]
+                              const next = current.includes(lib.key)
+                                ? current.filter((k) => k !== lib.key)
+                                : [...current, lib.key]
+                              form.setValue("plexLibraryKeys", next, { shouldDirty: true })
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 size-4",
+                                selectedKeys.includes(lib.key) ? "opacity-100" : "opacity-0"
+                              )}
+                              aria-hidden="true"
+                            />
+                            {lib.title}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            )}
+          </Field>
 
           {mutation.isError && (
             <p className="text-xs text-destructive" role="alert">
