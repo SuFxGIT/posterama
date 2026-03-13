@@ -347,6 +347,23 @@ CREATE TABLE IF NOT EXISTS "users" (
 );
 ```
 
+### ⚠️ better-sqlite3: Multi-Statement Migrations
+
+`better-sqlite3` does **not** support multiple SQL statements in a single `db.exec()` call. Drizzle's migrator runs each `.sql` file as one call, so any migration with more than one statement **must** use the `-->statement-breakpoint` delimiter between them:
+
+```sql
+-- WRONG — causes: "The supplied SQL string contains more than one statement"
+ALTER TABLE `settings` ADD `plex_url` text;
+ALTER TABLE `settings` ADD `plex_token` text;
+
+-- CORRECT
+ALTER TABLE `settings` ADD `plex_url` text;
+--> statement-breakpoint
+ALTER TABLE `settings` ADD `plex_token` text;
+```
+
+`drizzle-kit generate` emits these automatically. **Only hand-written migrations need this added manually.**
+
 ## Navigation
 
 ### Detailed References
