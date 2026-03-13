@@ -91,7 +91,7 @@ export async function POST(
     // Collect all names from all assigned libraries
     const allNames: string[] = []
     for (const key of libraryKeys) {
-      const names = await fetchAllItems(settings.plexUrl, settings.plexToken, key)
+      const names = await fetchAllItems(settings.plexUrl.replace(/\/+$/, ""), settings.plexToken, key)
       allNames.push(...names)
     }
 

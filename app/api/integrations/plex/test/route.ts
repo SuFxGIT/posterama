@@ -16,7 +16,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "url and token are required" }, { status: 400 })
     }
 
-    const { url, token } = parsed.data
+    const { url: rawUrl, token } = parsed.data
+    const url = rawUrl.replace(/\/+$/, "")
 
     const res = await fetch(`${url}/identity`, {
       headers: {

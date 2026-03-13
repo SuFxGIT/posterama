@@ -22,7 +22,8 @@ export async function GET() {
       return NextResponse.json({ error: "Plex not configured" }, { status: 400 })
     }
 
-    const res = await fetch(`${settings.plexUrl}/library/sections`, {
+    const plexUrl = settings.plexUrl.replace(/\/+$/, "")
+    const res = await fetch(`${plexUrl}/library/sections`, {
       headers: {
         "X-Plex-Token": settings.plexToken,
         Accept: "application/json",
