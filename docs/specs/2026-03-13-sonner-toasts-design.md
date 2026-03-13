@@ -15,14 +15,14 @@ Add sonner toast notifications across all user-facing mutations in Posterama, pr
 
 Approach A — inline `toast()` calls in each `useMutation`'s `onSuccess` and `onError` callbacks. No shared abstraction.
 
-Rationale: Each mutation already has unique `onSuccess` side-effects (closing dialogs, invalidating different queries, updating local state). Adding inline toast calls is the minimum change needed. A shared wrapper would obscure intent and create unnecessary indirection across six mutations.
+Rationale: Each mutation already has unique `onSuccess` side-effects (closing dialogs, invalidating different queries, updating local state). Adding inline toast calls is the minimum change needed. A shared wrapper would obscure intent and create unnecessary indirection across five mutations.
 
 ---
 
 ## Infrastructure
 
 - **Install shadcn `sonner` component** via CLI (adds `sonner` npm package + `components/ui/sonner.tsx`).
-- **Add `<Toaster />`** once in `app/layout.tsx` as a sibling of `<Providers>` and `{children}`. No custom config — the radix-lyra preset handles theming automatically.
+- **Add `<Toaster />`** once in `app/layout.tsx`. See File Changes section for exact placement — it must be inside `<ThemeProvider>` so it inherits the active theme via `useTheme()`.
 
 ---
 
@@ -52,7 +52,18 @@ Adding a toast here would duplicate this feedback. It is excluded from this feat
 
 ### `app/layout.tsx`
 - Import `Toaster` from `@/components/ui/sonner`
-- Render `<Toaster />` inside the body, after `<Providers>` wrapping — once, at the root level
+- Render `<Toaster />` as a sibling of `<TooltipProvider>` inside `<ThemeProvider>` (so it inherits the active theme via `useTheme()`):
+
+```tsx
+<ThemeProvider>
+  <TooltipProvider>
+    <SidebarProvider ...>
+      ...
+    </SidebarProvider>
+  </TooltipProvider>
+  <Toaster />
+</ThemeProvider>
+```
 
 ### `components/asset-folder-dialog.tsx`
 - Import `toast` from `sonner`
@@ -67,11 +78,16 @@ Adding a toast here would duplicate this feedback. It is excluded from this feat
 
 ### `app/settings/page.tsx`
 - Import `toast` from `sonner`
+
+**`IntegrationSection` component** (contains `saveMutation`):
 - In `saveMutation.onSuccess`: `toast.success("API key saved")`
 - In `saveMutation.onError`: `toast.error("Failed to save API key")`
+- Existing inline button-state feedback (✓ Saved, 3-second timer, `isSuccess` logic) remains untouched
+
+**`SettingsPage` component** (contains `clearMutation`):
 - In `clearMutation.onSuccess`: `toast.success(\`Cleared ${data.deleted} thumbnail${data.deleted === 1 ? "" : "s"}\`)`
 - In `clearMutation.onError`: `toast.error("Failed to clear cache")`
-- Existing inline feedback (button state timer, "Deleted N files" text) remains untouched
+- Remove the `clearResult` state variable and its inline "Deleted N files." paragraph — the toast replaces this feedback. The inline text is plain, session-only text with no advantage over the toast.
 
 ### `components/poster-grid.tsx`
 - Import `toast` from `sonner`
@@ -82,7 +98,8 @@ Adding a toast here would duplicate this feedback. It is excluded from this feat
 
 ## Constraints
 
-- No changes to existing inline feedback patterns on Settings page
+- No changes to `saveMutation` inline button-state feedback (✓ Saved, 3-second timer) on Settings page
+- `clearResult` inline text is removed (replaced by toast — the count is surfaced there instead)
 - No new hooks, helpers, or abstractions
 - `toast()` import is from `sonner` directly (not re-exported), as is convention with this preset
 - Error toasts do not include `err.message` as description unless the message is user-meaningful (only asset folder create/edit qualify, since the API returns structured error strings)
