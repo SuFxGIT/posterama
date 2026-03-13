@@ -24,6 +24,10 @@ function writeIds(key: string, ids: Set<string>): void {
  * was unloaded are automatically retried, so loading indicators survive
  * a hard refresh.
  *
+ * - `mutationKey` is set to `[storageKey]` for DevTools visibility.
+ * - `onMutate` handles the localStorage write — the idiomatic TanStack pattern
+ *   for side-effects that run before the mutationFn fires.
+ *
  * Usage:
  * ```ts
  * const { mutate, isPendingFor } = usePersistentMutation({
@@ -49,6 +53,15 @@ export function usePersistentMutation<TData = unknown>({
     () => new Set(readIds(storageKey))
   )
 
+  const addPending = React.useCallback((id: string) => {
+    setPendingIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      writeIds(storageKey, next)
+      return next
+    })
+  }, [storageKey])
+
   const removePending = React.useCallback((id: string) => {
     setPendingIds((prev) => {
       const next = new Set(prev)
@@ -59,7 +72,10 @@ export function usePersistentMutation<TData = unknown>({
   }, [storageKey])
 
   const mutation = useMutation<TData, Error, string>({
+    mutationKey: [storageKey],
     mutationFn,
+    // onMutate is the idiomatic TanStack hook for side-effects before mutationFn fires.
+    onMutate: addPending,
     onSuccess: (data, id) => {
       removePending(id)
       onSuccess?.(data, id)
@@ -70,31 +86,19 @@ export function usePersistentMutation<TData = unknown>({
     },
   })
 
-  // Use a ref so the `mutate` callback stays stable without listing `mutation` as a dep.
-  const mutationRef = React.useRef(mutation)
-  mutationRef.current = mutation
-
-  const mutate = React.useCallback((id: string) => {
-    setPendingIds((prev) => {
-      const next = new Set(prev)
-      next.add(id)
-      writeIds(storageKey, next)
-      return next
-    })
-    mutationRef.current.mutate(id)
-  }, [storageKey])
-
   // On mount, re-fire any IDs that were pending when the page was closed/refreshed.
+  // IDs are already in `pendingIds` from the lazy initializer, so the spinner
+  // shows immediately. onMutate will attempt to add them again (no-op: Set deduplicates).
   const didRetryRef = React.useRef(false)
   React.useEffect(() => {
     if (didRetryRef.current) return
     didRetryRef.current = true
-    readIds(storageKey).forEach((id) => mutationRef.current.mutate(id))
+    readIds(storageKey).forEach((id) => mutation.mutate(id))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return {
-    mutate,
+    mutate: mutation.mutate,
     isPendingFor: (id: string) => pendingIds.has(id),
   }
 }
