@@ -12,3 +12,12 @@ export const assetFolders = sqliteTable("asset_folders", {
 
 export type AssetFolder = typeof assetFolders.$inferSelect
 export type NewAssetFolder = typeof assetFolders.$inferInsert
+
+export const settings = sqliteTable("settings", {
+  id: integer("id").primaryKey(),
+  tmdbApiKey: text("tmdb_api_key"),
+  fanartApiKey: text("fanart_api_key"),
+  updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+})
+
+export type Settings = typeof settings.$inferSelect

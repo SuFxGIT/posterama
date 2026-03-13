@@ -15,3 +15,10 @@ export const updateAssetFolderSchema = z.object({
 
 export type CreateAssetFolderInput = z.infer<typeof createAssetFolderSchema>
 export type UpdateAssetFolderInput = z.infer<typeof updateAssetFolderSchema>
+
+export const updateSettingsSchema = z.object({
+  tmdbApiKey: z.string().optional(),
+  fanartApiKey: z.string().optional(),
+})
+
+export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>

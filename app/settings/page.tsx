@@ -1,8 +1,198 @@
-import { Settings } from "lucide-react"
-import { SidebarTrigger } from "@/components/ui/sidebar"
+"use client"
+
+import * as React from "react"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Check, XCircle, KeyRound, RefreshCw, Trash2 } from "lucide-react"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle,
+} from "@/components/ui/card"
+import { Field, FieldError, FieldGroup } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
+import { SidebarTrigger } from "@/components/ui/sidebar"
+
+// ---------- types & fetch helpers ----------
+
+type SettingsData = { tmdbApiKey: string | null; fanartApiKey: string | null }
+type TestResult = { ok: boolean; message?: string }
+
+async function fetchSettings(): Promise<SettingsData> {
+  const res = await fetch("/api/settings")
+  if (!res.ok) throw new Error("Failed to load settings")
+  return res.json() as Promise<SettingsData>
+}
+
+async function clearCache(): Promise<{ deleted: number }> {
+  const res = await fetch("/api/maintenance/clear-cache", { method: "POST" })
+  if (!res.ok) throw new Error("Failed to clear cache")
+  return res.json() as Promise<{ deleted: number }>
+}
+
+// ---------- per-integration form schema ----------
+
+const integrationSchema = z.object({ key: z.string() })
+type IntegrationForm = z.infer<typeof integrationSchema>
+
+// ---------- IntegrationSection ----------
+
+type IntegrationSectionProps = {
+  apiName: "tmdb" | "fanart"
+  label: string
+  description: string
+  initialKey: string
+}
+
+function IntegrationSection({ apiName, label, description, initialKey }: IntegrationSectionProps) {
+  const qc = useQueryClient()
+  const settingsField = apiName === "tmdb" ? "tmdbApiKey" : "fanartApiKey"
+  const [lastTestedKey, setLastTestedKey] = React.useState("")
+
+  const { register, handleSubmit, watch, formState: { errors }, reset } =
+    useForm<IntegrationForm>({
+      resolver: zodResolver(integrationSchema),
+      defaultValues: { key: initialKey },
+    })
+
+  React.useEffect(() => {
+    reset({ key: initialKey })
+  }, [initialKey, reset])
+
+  const currentKey = watch("key")
+
+  const saveMutation = useMutation({
+    mutationFn: async (key: string) => {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [settingsField]: key }),
+      })
+      if (!res.ok) throw new Error("Failed to save")
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["settings"] }),
+  })
+
+  const testMutation = useMutation<TestResult, Error, string>({
+    mutationFn: async (key: string) => {
+      const res = await fetch(`/api/integrations/${apiName}/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }),
+      })
+      if (!res.ok) throw new Error("Test request failed")
+      return res.json() as Promise<TestResult>
+    },
+    onMutate: (key) => { setLastTestedKey(key) },
+  })
+
+  const isPending = saveMutation.isPending || testMutation.isPending
+  const showTestResult = currentKey === lastTestedKey && testMutation.status !== "idle"
+
+  React.useEffect(() => {
+    if (!saveMutation.isSuccess) return
+    const t = setTimeout(() => saveMutation.reset(), 3000)
+    return () => clearTimeout(t)
+  }, [saveMutation.isSuccess]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  React.useEffect(() => {
+    if (!testMutation.isSuccess && !testMutation.isError) return
+    const t = setTimeout(() => testMutation.reset(), 3000)
+    return () => clearTimeout(t)
+  }, [testMutation.isSuccess, testMutation.isError]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        <p className="text-xs font-medium">{label}</p>
+        <p className="text-xs text-muted-foreground">{description}</p>
+      </div>
+
+      <form onSubmit={handleSubmit((v) => saveMutation.mutate(v.key))}>
+        <FieldGroup>
+          <Field data-invalid={!!errors.key}>
+            <div className="flex gap-2">
+              <Input
+                id={`${apiName}-key`}
+                type="password"
+                autoComplete="off"
+                placeholder="Paste your API key…"
+                className="flex-1"
+                aria-invalid={!!errors.key}
+                {...register("key")}
+              />
+              <Button
+                type="submit"
+                variant={saveMutation.isSuccess ? "success" : "outline"}
+                size="sm"
+                disabled={isPending || saveMutation.isSuccess}
+              >
+                {saveMutation.isPending ? "Saving…" : saveMutation.isSuccess ? (
+                  <><Check data-icon="inline-start" />Saved</>
+                ) : "Save"}
+              </Button>
+              <Button
+                type="button"
+                variant={showTestResult && testMutation.isSuccess && testMutation.data?.ok ? "success" : showTestResult && (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok)) ? "destructive" : "outline"}
+                size="sm"
+                disabled={isPending || !currentKey || showTestResult}
+                onClick={() => testMutation.mutate(currentKey)}
+              >
+                {testMutation.isPending ? "Testing…" : showTestResult && testMutation.isSuccess && testMutation.data?.ok ? (
+                  <><Check data-icon="inline-start" />Connected</>
+                ) : showTestResult && (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok)) ? (
+                  <><XCircle data-icon="inline-start" />Failed</>
+                ) : "Test"}
+              </Button>
+            </div>
+            <FieldError errors={[errors.key]} />
+          </Field>
+        </FieldGroup>
+      </form>
+
+      {showTestResult && (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok)) && (
+        <p className="text-xs text-destructive">
+          {testMutation.isSuccess
+            ? (testMutation.data?.message ?? "Connection failed")
+            : (testMutation.error?.message ?? "Connection failed")}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// ---------- Page ----------
 
 export default function SettingsPage() {
+  const qc = useQueryClient()
+  const [confirmClearOpen, setConfirmClearOpen] = React.useState(false)
+  const [clearResult, setClearResult] = React.useState<number | null>(null)
+
+  const { data: settingsData, isLoading } = useQuery({
+    queryKey: ["settings"],
+    queryFn: fetchSettings,
+  })
+
+  const clearMutation = useMutation({
+    mutationFn: clearCache,
+    onSuccess: (data) => {
+      setClearResult(data.deleted)
+      setConfirmClearOpen(false)
+      // Poster thumbnails are gone — invalidate so grids refetch
+      void qc.invalidateQueries({ queryKey: ["posters"] })
+    },
+  })
+
+  const tmdbKey = settingsData?.tmdbApiKey ?? ""
+  const fanartKey = settingsData?.fanartApiKey ?? ""
+
   return (
     <div className="flex flex-1 flex-col min-h-svh">
       <header className="flex h-14 items-center gap-2 px-4 border-b shrink-0">
@@ -11,20 +201,132 @@ export default function SettingsPage() {
         <h1 className="text-sm font-medium">Settings</h1>
       </header>
 
-      <main id="main-content" className="flex flex-1 flex-col items-center justify-center gap-6 p-8 text-center">
-        <div className="flex size-20 items-center justify-center rounded-none border-2 border-dashed border-border bg-muted/30">
-          <Settings className="size-9 text-muted-foreground" aria-hidden="true" />
-        </div>
+      <main id="main-content" className="flex-1 p-6">
+        <div className="flex flex-col gap-6 max-w-2xl">
 
-        <div className="flex flex-col gap-2 max-w-sm min-w-0">
-          <h2 className="text-xl font-semibold" style={{ textWrap: "balance" }}>
-            Settings
-          </h2>
-          <p className="text-sm text-muted-foreground" style={{ textWrap: "balance" }}>
-            Configure Posterama — TMDB API keys, ImageMagick paths, and general preferences.
-          </p>
+          {/* Integrations */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <KeyRound className="size-4" aria-hidden="true" />
+                Integrations
+              </CardTitle>
+              <CardDescription>
+                API keys for external metadata services. Keys are stored locally and never shared.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : (
+                <div className="flex flex-col gap-6">
+                  <IntegrationSection
+                    apiName="tmdb"
+                    label="TMDB API Key"
+                    description="Used to fetch movie and TV show metadata from The Movie Database."
+                    initialKey={tmdbKey}
+                  />
+                  <Separator />
+                  <IntegrationSection
+                    apiName="fanart"
+                    label="Fanart.tv API Key"
+                    description="Used to fetch high-quality artwork from Fanart.tv."
+                    initialKey={fanartKey}
+                  />
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Library Sync */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <RefreshCw className="size-4" aria-hidden="true" />
+                Library Sync
+              </CardTitle>
+              <CardDescription>
+                Automatically fetch metadata from TMDB for each movie and TV show in your library on a scheduled basis.
+              </CardDescription>
+              <CardAction>
+                <Badge variant="secondary">Coming soon</Badge>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <Button variant="outline" size="sm" disabled>
+                Configure Schedule
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Maintenance */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Trash2 className="size-4" aria-hidden="true" />
+                Maintenance
+              </CardTitle>
+              <CardDescription>
+                Manage cached data. Thumbnails are regenerated automatically on next view.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center gap-3">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={clearMutation.isPending}
+                    onClick={() => { setClearResult(null); setConfirmClearOpen(true) }}
+                  >
+                    Clear Thumbnail Cache
+                  </Button>
+                  {clearResult !== null && (
+                    <p className="text-xs text-muted-foreground">
+                      Deleted {clearResult} {clearResult === 1 ? "file" : "files"}.
+                    </p>
+                  )}
+                </div>
+
+                <Separator />
+
+                <div className="flex flex-col gap-1.5">
+                  <div>
+                    <Button variant="destructive" size="sm" disabled>
+                      Clear Synced Data
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Remove all TMDB metadata stored for your library. Available once Library Sync is configured.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
         </div>
       </main>
+
+      <AlertDialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear thumbnail cache?</AlertDialogTitle>
+            <AlertDialogDescription>
+              All cached WebP thumbnails will be deleted. They will be regenerated automatically the next time each poster is viewed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={clearMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => clearMutation.mutate()}
+              disabled={clearMutation.isPending}
+              variant="destructive"
+            >
+              {clearMutation.isPending ? "Clearing…" : "Clear Cache"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

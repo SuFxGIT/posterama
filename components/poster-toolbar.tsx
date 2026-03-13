@@ -4,7 +4,7 @@ import * as React from "react"
 import {
   Search, ChevronDown,
   ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
-  LayoutList, Image, ImageOff,
+  LayoutList, Image as ImageIcon, ImageOff,
   Grid3x3, LayoutGrid, Columns2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -116,7 +116,7 @@ export function PosterToolbar({
         disabled={disabled}
       >
         <IconToggleItem value="all" label="All"><LayoutList /></IconToggleItem>
-        <IconToggleItem value="has-poster" label="Has poster"><Image /></IconToggleItem>
+        <IconToggleItem value="has-poster" label="Has poster"><ImageIcon /></IconToggleItem>
         <IconToggleItem value="missing" label="Missing poster"><ImageOff /></IconToggleItem>
       </ToggleGroup>
 

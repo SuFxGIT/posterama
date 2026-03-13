@@ -4,7 +4,8 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator"
 import { eq } from "drizzle-orm"
 import path from "path"
 import * as schema from "./schema"
-import { assetFolders } from "./schema"
+import { assetFolders, settings } from "./schema"
+import type { UpdateSettingsInput } from "./validators"
 
 const DB_PATH = process.env.DB_PATH ?? "/config/posterama.db"
 
@@ -20,4 +21,20 @@ migrate(db, {
 
 export function getAssetFolderById(id: string) {
   return db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()
+}
+
+export function getSettings() {
+  return db.select().from(settings).where(eq(settings.id, 1)).get() ?? null
+}
+
+export function upsertSettings(data: UpdateSettingsInput) {
+  return db
+    .insert(settings)
+    .values({ id: 1, ...data, updatedAt: Date.now() })
+    .onConflictDoUpdate({
+      target: settings.id,
+      set: { ...data, updatedAt: Date.now() },
+    })
+    .returning()
+    .get()
 }
