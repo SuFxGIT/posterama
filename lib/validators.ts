@@ -6,11 +6,13 @@ export const createAssetFolderSchema = z.object({
   label: z.string().min(1, "Label is required"),
   type: assetFolderTypeSchema,
   path: z.string().min(1, "Path is required"),
+  plexLibraryKeys: z.array(z.string()).optional(),
 })
 
 export const updateAssetFolderSchema = z.object({
   label: z.string().min(1, "Label is required").optional(),
   type: assetFolderTypeSchema.optional(),
+  plexLibraryKeys: z.array(z.string()).optional(),
 })
 
 export type CreateAssetFolderInput = z.infer<typeof createAssetFolderSchema>
@@ -19,6 +21,8 @@ export type UpdateAssetFolderInput = z.infer<typeof updateAssetFolderSchema>
 export const updateSettingsSchema = z.object({
   tmdbApiKey: z.string().optional(),
   fanartApiKey: z.string().optional(),
+  plexUrl: z.string().optional(),
+  plexToken: z.string().optional(),
 })
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>

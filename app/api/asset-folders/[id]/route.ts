@@ -18,9 +18,17 @@ export async function PATCH(
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
 
+    const { plexLibraryKeys, ...rest } = parsed.data
+
     const [folder] = db
       .update(assetFolders)
-      .set({ ...parsed.data, updatedAt: Date.now() })
+      .set({
+        ...rest,
+        ...(plexLibraryKeys !== undefined
+          ? { plexLibraryKeys: JSON.stringify(plexLibraryKeys) }
+          : {}),
+        updatedAt: Date.now(),
+      })
       .where(eq(assetFolders.id, id))
       .returning()
       .all()

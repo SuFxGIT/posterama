@@ -23,12 +23,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
 
-    const { label, type, path } = parsed.data
+    const { label, type, path, plexLibraryKeys } = parsed.data
     const now = Date.now()
 
     const [folder] = db
       .insert(assetFolders)
-      .values({ id: nanoid(), label, type, path, createdAt: now, updatedAt: now })
+      .values({
+        id: nanoid(),
+        label,
+        type,
+        path,
+        plexLibraryKeys: plexLibraryKeys ? JSON.stringify(plexLibraryKeys) : null,
+        createdAt: now,
+        updatedAt: now,
+      })
       .returning()
       .all()
 
