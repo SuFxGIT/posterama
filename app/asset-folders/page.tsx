@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { FolderOpen, FolderX, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
+import { FolderOpen, FolderX, Loader2, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
@@ -172,8 +172,11 @@ export default function AssetFoldersPage() {
                         aria-label={`Delete empty folders in "${folder.label}"`}
                         onClick={() => setCleanTarget(folder)}
                         className="size-8"
+                        disabled={cleanMutation.isPending && cleanTarget?.id === folder.id}
                       >
-                        <FolderX className="size-4" aria-hidden="true" />
+                        {cleanMutation.isPending && cleanTarget?.id === folder.id
+                          ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          : <FolderX className="size-4" aria-hidden="true" />}
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>Delete Empty Folders</TooltipContent>
@@ -186,8 +189,11 @@ export default function AssetFoldersPage() {
                         aria-label={`Delete ${folder.label}`}
                         onClick={() => setDeleteTarget(folder)}
                         className="size-8 text-destructive hover:text-destructive"
+                        disabled={deleteMutation.isPending && deleteTarget?.id === folder.id}
                       >
-                        <Trash2 className="size-4" aria-hidden="true" />
+                        {deleteMutation.isPending && deleteTarget?.id === folder.id
+                          ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          : <Trash2 className="size-4" aria-hidden="true" />}
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>Delete Folder</TooltipContent>
