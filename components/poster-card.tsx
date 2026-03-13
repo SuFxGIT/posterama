@@ -1,8 +1,17 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff } from "lucide-react"
+import { ImageOff, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -25,6 +34,8 @@ type PosterCardProps = {
   thumbUrl: string
   cardWidth: number
   hasPoster: boolean
+  onDeleteFolder?: () => void
+  onEditPoster?: () => void
 }
 
 const YEAR_RE = /\((\d{4})\)$/
@@ -35,8 +46,9 @@ function parsePosterTitle(title: string): { displayTitle: string; year: string |
   return { displayTitle: title.slice(0, -match[0].length).trimEnd(), year: match[1] }
 }
 
-export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCardProps) {
+export function PosterCard({ title, thumbUrl, cardWidth, hasPoster, onDeleteFolder, onEditPoster }: PosterCardProps) {
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
+  const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
   const { displayTitle, year } = parsePosterTitle(title)
 
@@ -47,7 +59,7 @@ export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCard
   }, [hasPoster])
 
   return (
-    <div style={{ width: cardWidth }} className="flex flex-col shrink-0">
+    <div style={{ width: cardWidth }} className="group flex flex-col shrink-0">
       {/* Poster image */}
       <div
         style={{ height: imgHeight }}
@@ -76,6 +88,7 @@ export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCard
             <ImageOff className="size-5 text-muted-foreground" aria-hidden="true" />
           </div>
         )}
+
       </div>
 
       {/* Metadata */}
@@ -83,11 +96,43 @@ export function PosterCard({ title, thumbUrl, cardWidth, hasPoster }: PosterCard
         <p className="truncate text-sm leading-5 font-medium" title={displayTitle}>
           {displayTitle}
         </p>
-        {year ? (
-          <Badge variant="secondary">{year}</Badge>
-        ) : (
-          <Badge variant="outline">Collection</Badge>
-        )}
+        <div className="flex items-center gap-1">
+          {year ? (
+            <Badge variant="secondary">{year}</Badge>
+          ) : (
+            <Badge variant="outline">Collection</Badge>
+          )}
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  "ml-auto size-6 transition-opacity",
+                  menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                )}
+                aria-label="Poster options"
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuItem disabled onSelect={onEditPoster}>
+                  <Pencil />
+                  Edit Poster
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem variant="destructive" onSelect={onDeleteFolder}>
+                  <Trash2 />
+                  Delete Folder
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </div>
   )
