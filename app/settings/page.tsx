@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, XCircle, KeyRound, RefreshCw, Trash2 } from "lucide-react"
+import { Check, XCircle, KeyRound, RefreshCw, Trash2, Server } from "lucide-react"
 import { toast } from "sonner"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -16,14 +16,14 @@ import { Button } from "@/components/ui/button"
 import {
   Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card"
-import { Field, FieldError, FieldGroup } from "@/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 
 // ---------- types & fetch helpers ----------
 
-type SettingsData = { tmdbApiKey: string | null; fanartApiKey: string | null }
+type SettingsData = { tmdbApiKey: string | null; fanartApiKey: string | null; plexUrl: string | null; plexToken: string | null }
 type TestResult = { ok: boolean; message?: string }
 
 async function fetchSettings(): Promise<SettingsData> {
@@ -175,6 +175,170 @@ function IntegrationSection({ apiName, label, description, initialKey }: Integra
   )
 }
 
+// ---------- PlexSection ----------
+
+type PlexForm = { url: string; token: string }
+const plexSchema = z.object({
+  url: z.string(),
+  token: z.string(),
+})
+
+type PlexSectionProps = { initialUrl: string; initialToken: string }
+
+function PlexSection({ initialUrl, initialToken }: PlexSectionProps) {
+  const qc = useQueryClient()
+  const [lastTestedUrl, setLastTestedUrl] = React.useState("")
+  const [lastTestedToken, setLastTestedToken] = React.useState("")
+
+  const { register, handleSubmit, watch, formState: { errors }, reset } =
+    useForm<PlexForm>({
+      resolver: zodResolver(plexSchema),
+      defaultValues: { url: initialUrl, token: initialToken },
+    })
+
+  React.useEffect(() => {
+    reset({ url: initialUrl, token: initialToken })
+  }, [initialUrl, initialToken, reset])
+
+  const currentUrl = watch("url")
+  const currentToken = watch("token")
+
+  const saveMutation = useMutation({
+    mutationFn: async (values: PlexForm) => {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plexUrl: values.url, plexToken: values.token }),
+      })
+      if (!res.ok) throw new Error("Failed to save")
+    },
+    onSuccess: () => {
+      toast.success("Plex settings saved")
+      void qc.invalidateQueries({ queryKey: ["settings"] })
+    },
+    onError: () => { toast.error("Failed to save Plex settings") },
+  })
+
+  const testMutation = useMutation<TestResult, Error, PlexForm>({
+    mutationFn: async (values) => {
+      const res = await fetch("/api/integrations/plex/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: values.url, token: values.token }),
+      })
+      if (!res.ok) throw new Error("Test request failed")
+      return res.json() as Promise<TestResult>
+    },
+    onMutate: (values) => {
+      setLastTestedUrl(values.url)
+      setLastTestedToken(values.token)
+    },
+  })
+
+  const isPending = saveMutation.isPending || testMutation.isPending
+  const isCurrentlyTested =
+    currentUrl === lastTestedUrl && currentToken === lastTestedToken
+  const showTestResult = isCurrentlyTested && testMutation.status !== "idle"
+
+  React.useEffect(() => {
+    if (!saveMutation.isSuccess) return
+    const t = setTimeout(() => saveMutation.reset(), 3000)
+    return () => clearTimeout(t)
+  }, [saveMutation.isSuccess]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  React.useEffect(() => {
+    if (!testMutation.isSuccess && !testMutation.isError) return
+    const t = setTimeout(() => testMutation.reset(), 3000)
+    return () => clearTimeout(t)
+  }, [testMutation.isSuccess, testMutation.isError]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const testOk =
+    showTestResult && testMutation.isSuccess && testMutation.data?.ok === true
+  const testFailed =
+    showTestResult &&
+    (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok))
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        <p className="text-xs font-medium">Plex Media Server</p>
+        <p className="text-xs text-muted-foreground">
+          Connect to your Plex server to create poster-folder stubs from your library.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit((v) => saveMutation.mutate(v))}>
+        <FieldGroup>
+          <Field data-invalid={!!errors.url}>
+            <FieldLabel htmlFor="plex-url">Server URL</FieldLabel>
+            <Input
+              id="plex-url"
+              type="url"
+              autoComplete="off"
+              placeholder="http://192.168.1.10:32400"
+              aria-invalid={!!errors.url}
+              {...register("url")}
+            />
+            <FieldError errors={[errors.url]} />
+          </Field>
+          <Field data-invalid={!!errors.token}>
+            <FieldLabel htmlFor="plex-token">Token</FieldLabel>
+            <div className="flex gap-2">
+              <Input
+                id="plex-token"
+                type="password"
+                autoComplete="off"
+                placeholder="Your Plex token"
+                className="flex-1"
+                aria-invalid={!!errors.token}
+                {...register("token")}
+              />
+              <Button
+                type="submit"
+                variant={saveMutation.isSuccess ? "success" : "outline"}
+                size="sm"
+                disabled={isPending || saveMutation.isSuccess}
+              >
+                {saveMutation.isPending
+                  ? "Saving…"
+                  : saveMutation.isSuccess
+                  ? <><Check data-icon="inline-start" />Saved</>
+                  : "Save"}
+              </Button>
+              <Button
+                type="button"
+                variant={
+                  testOk ? "success" : testFailed ? "destructive" : "outline"
+                }
+                size="sm"
+                disabled={isPending || !currentUrl || !currentToken || showTestResult}
+                onClick={() => testMutation.mutate({ url: currentUrl, token: currentToken })}
+              >
+                {testMutation.isPending
+                  ? "Testing…"
+                  : testOk
+                  ? <><Check data-icon="inline-start" />Connected</>
+                  : testFailed
+                  ? <><XCircle data-icon="inline-start" />Failed</>
+                  : "Test"}
+              </Button>
+            </div>
+            <FieldError errors={[errors.token]} />
+          </Field>
+        </FieldGroup>
+      </form>
+
+      {testFailed && (
+        <p className="text-xs text-destructive">
+          {testMutation.isSuccess
+            ? (testMutation.data?.message ?? "Connection failed")
+            : (testMutation.error?.message ?? "Connection failed")}
+        </p>
+      )}
+    </div>
+  )
+}
+
 // ---------- Page ----------
 
 export default function SettingsPage() {
@@ -201,6 +365,8 @@ export default function SettingsPage() {
 
   const tmdbKey = settingsData?.tmdbApiKey ?? ""
   const fanartKey = settingsData?.fanartApiKey ?? ""
+  const plexUrl = settingsData?.plexUrl ?? ""
+  const plexToken = settingsData?.plexToken ?? ""
 
   return (
     <div className="flex flex-1 flex-col min-h-svh">
@@ -243,6 +409,26 @@ export default function SettingsPage() {
                     initialKey={fanartKey}
                   />
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Plex */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Server className="size-4" aria-hidden="true" />
+                Plex
+              </CardTitle>
+              <CardDescription>
+                Connect to your Plex Media Server to create poster-folder stubs from your libraries.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : (
+                <PlexSection initialUrl={plexUrl} initialToken={plexToken} />
               )}
             </CardContent>
           </Card>
