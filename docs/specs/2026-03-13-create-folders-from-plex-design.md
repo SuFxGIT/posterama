@@ -70,10 +70,14 @@ Accept and persist two new optional fields: `plexUrl`, `plexToken`.
 
 Test the Plex connection using provided (not necessarily saved) credentials.
 
+**Route file:** `app/api/integrations/plex/test/route.ts` (static route — takes priority over the existing `app/api/integrations/[name]/test/route.ts` dynamic route in Next.js App Router).
+
 **Request body:**
 ```json
 { "url": "http://...", "token": "..." }
 ```
+
+This is a different body shape from the existing dynamic `[name]/test` handler (`{ key: string }`), so extending the dynamic handler is not appropriate.
 
 **Logic:**
 1. Validate body (both fields required, non-empty)
@@ -89,13 +93,14 @@ Test the Plex connection using provided (not necessarily saved) credentials.
 
 ### New: `GET /api/integrations/plex/libraries`
 
-Return all Plex library sections from the configured server.
+Return all Plex library sections from the configured server. Only returns libraries with `type: "movie"` — TV show libraries (`type: "show"`) are filtered out because the folder-name extraction logic only works correctly for flat movie libraries (TV paths include a season subdirectory level that would produce wrong names).
 
 **Logic:**
 1. Load settings from DB; if `plexUrl` or `plexToken` missing → 400
 2. Fetch `GET {plexUrl}/library/sections` with `X-Plex-Token: {plexToken}`, `Accept: application/json`  
    (per Plex skill: returns `MediaContainer.Directory[]` with `key`, `type`, `title`)
-3. Return `[ { key: "1", title: "Movies", type: "movie" }, ... ]`
+3. Filter to only `type === "movie"` entries
+4. Return `[ { key: "1", title: "Movies", type: "movie" }, ... ]`
 
 **Skills used:** `nextjs-app-router-fundamentals`, `plex` skill
 
@@ -107,17 +112,20 @@ Create empty poster-stub folders for all titles in the assigned Plex libraries.
 
 **Logic:**
 1. Load asset folder by `id`; 404 if missing
-2. Parse `plexLibraryKeys` from JSON; if empty/null → 400 with message "No Plex libraries assigned"
+2. Parse `plexLibraryKeys` from JSON (the DB column is a raw JSON string); if null, or parsed array is empty → 400 "No Plex libraries assigned"
 3. Load settings; if `plexUrl`/`plexToken` missing → 400 "Plex not configured"
 4. For each library key (sequentially):
-   - Paginate through `GET {plexUrl}/library/sections/{key}/all?X-Plex-Container-Start={offset}&X-Plex-Container-Size=200` until all items fetched  
+   - Paginate through `GET {plexUrl}/library/sections/{key}/all` using **query parameters** `X-Plex-Container-Start={offset}&X-Plex-Container-Size=200` until accumulated count equals `MediaContainer.totalSize`  
      (per Plex skill & api-docs: `MediaContainer.Metadata[].Media[0].Part[0].file`)
-   - Extract parent directory basename from `file` path for each item
+   - For each item: skip if `Media` is absent/empty, or `Media[0].Part` is absent/empty, or `Part[0].file` is null/undefined
+   - Extract parent directory basename: `path.basename(path.dirname(file))`
 5. Deduplicate all names using a `Set`
 6. For each unique name:
    - `fs.mkdir(path.join(folder.path, name), { recursive: true })`
-   - Track `created` (dir was new) vs `skipped` (already existed — `EEXIST` code)
+   - Track `created` (dir was new) vs `skipped` (already existed — catch `EEXIST`)
 7. Return `{ created: N, skipped: N }`
+
+**Partial failure strategy:** If Plex becomes unreachable mid-pagination, the route returns a 500 with the error message. Folders already created on disk are **not rolled back** — `mkdir` is idempotent (re-running the action will skip them), so partial creation is safe. The client shows the standard error toast.
 
 **Skills used:** `nextjs-app-router-fundamentals`, `plex` skill
 
@@ -150,10 +158,12 @@ In `components/asset-folder-dialog.tsx`, add a **Plex Libraries** field to both 
   Each option shows: library title + type badge (movie / show)
 - Selected library keys are stored in form state; when saved, sent to `PATCH /api/asset-folders/{id}` (or `POST /api/asset-folders` for add)
 
-**Schema extension:**
-- Add `plexLibraryKeys: z.array(z.string()).optional()` to the Zod form schema
-- Extend `updateAssetFolderSchema` / `createAssetFolderSchema` in `lib/validators.ts` to accept `plexLibraryKeys`
-- `POST /api/asset-folders` and `PATCH /api/asset-folders/{id}` persist `JSON.stringify(plexLibraryKeys)` to the DB column
+**`plexLibraryKeys` data boundary:**
+- The DB column stores a raw JSON string (`text | null`). Drizzle returns it as `string | null`.
+- The API routes (`POST /api/asset-folders`, `PATCH /api/asset-folders/{id}`) accept `plexLibraryKeys: string[]` in the request body and persist `JSON.stringify(plexLibraryKeys)` to the column.
+- The asset folders list route (`GET /api/asset-folders`) returns raw rows — `plexLibraryKeys` is a `string | null` in the response. Parsing happens in the consumer (dialog and page).
+- The form schema uses `plexLibraryKeys: z.array(z.string()).default([])`. When the dialog loads, it parses the raw string: `JSON.parse(folder.plexLibraryKeys ?? "[]")` as the default value.
+- Extend `updateAssetFolderSchema` / `createAssetFolderSchema` in `lib/validators.ts` to accept `plexLibraryKeys: z.array(z.string()).optional()`.
 
 **Skills used:** `shadcn`, `tanstack-query`, `drizzle-orm`
 
@@ -167,8 +177,10 @@ In `app/asset-folders/page.tsx`, add a **"Create Empty Folders"** button on each
 
 **Icon:** `FolderPlus` from `lucide-react`
 
+**`plexLibraryKeys` in the UI:** `GET /api/asset-folders` returns raw DB rows where `plexLibraryKeys` is `string | null`. The button disabled check is: `!folder.plexLibraryKeys || JSON.parse(folder.plexLibraryKeys).length === 0`.
+
 **Disabled states:**
-- If `folder.plexLibraryKeys` is null/empty: disabled, tooltip "No Plex libraries assigned"
+- If `folder.plexLibraryKeys` is null or parses to an empty array: disabled, tooltip "No Plex libraries assigned"
 - If the mutation is in-progress for this folder: shows `Loader2` spinner (same pattern as `cleanMutation`)
 
 **Interaction:**
@@ -184,7 +196,7 @@ In `app/asset-folders/page.tsx`, add a **"Create Empty Folders"** button on each
 
 ## Plex API Usage Summary
 
-All Plex calls are made **server-side** (Next.js route handlers) — the Plex token never reaches the browser.
+All Plex **calls** are made server-side (Next.js route handlers). The Plex token is stored in the DB and sent to the browser via `GET /api/settings` as part of the settings form — this is acceptable for a self-hosted single-user application. No masking is required.
 
 | Endpoint | Purpose | Reference |
 |---|---|---|
@@ -194,7 +206,9 @@ All Plex calls are made **server-side** (Next.js route handlers) — the Plex to
 
 **Folder name extraction:** `path.basename(path.dirname(file))` where `file` = `Metadata[i].Media[0].Part[0].file`
 
-**Pagination:** Use `X-Plex-Container-Start` / `X-Plex-Container-Size=200` headers; stop when accumulated count equals `MediaContainer.totalSize`.
+**Pagination:** Use `X-Plex-Container-Start` and `X-Plex-Container-Size` as **query parameters** (not headers); stop when accumulated count equals `MediaContainer.totalSize`.
+
+**TV libraries:** Filtered out at `GET /api/integrations/plex/libraries` — only `type: "movie"` sections are returned.
 
 ---
 
