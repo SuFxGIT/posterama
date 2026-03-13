@@ -66,6 +66,9 @@ export function PosterCard({ title, thumbUrl, cardWidth, hasPoster, onDeleteFold
         className="relative overflow-hidden rounded-none"
       >
         {(imgState === "loading" || imgState === "loaded") && (
+          // Virtualiser controls exact px dimensions; next/image would
+          // conflict with our custom load-delay + error-state logic.
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={thumbUrl}
             alt={title}
