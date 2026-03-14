@@ -75,7 +75,6 @@ npm run format    # prettier --write
 | Planning / feature design | `brainstorming` |
 | UI implementation / shadcn components | `shadcn` |
 | UI quality review | `web-design-guidelines` |
-| TypeScript review | `reviewing-typescript-code` |
 | Next.js App Router | `nextjs-app-router-fundamentals` |
 | Next.js performance | `nextjs-performance` |
 | Image optimisation | `optimize-images` |

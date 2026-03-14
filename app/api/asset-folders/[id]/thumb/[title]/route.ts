@@ -1,12 +1,12 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { existsSync, mkdirSync, readFileSync, statSync } from "fs"
-import { join, sep } from "path"
+import { join } from "path"
 import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
 import { THUMB_W, THUMB_H, THUMB_QUALITY, POSTER_FILENAMES } from "@/lib/posters"
-
 import { THUMBS_DIR } from "@/lib/constants"
+import { sanitizeTitlePath } from "@/lib/api-utils"
 
 export async function GET(
   _request: Request,
@@ -20,23 +20,10 @@ export async function GET(
     return new NextResponse(null, { status: 404 })
   }
 
-  // 2. Decode and sanitise title
-  let decodedTitle: string
-  try {
-    decodedTitle = decodeURIComponent(title)
-  } catch {
-    return new NextResponse(null, { status: 400 })
-  }
-
-  if (decodedTitle.includes("..") || decodedTitle.includes("/") || decodedTitle.includes("\\")) {
-    return new NextResponse(null, { status: 400 })
-  }
-
-  // 3. Build and verify source path stays within folder.path
-  const titleDir = join(folder.path, decodedTitle)
-  if (!titleDir.startsWith(folder.path + sep)) {
-    return new NextResponse(null, { status: 403 })
-  }
+  // 2. Decode, sanitise, and resolve title path
+  const sanitized = sanitizeTitlePath(title, folder.path)
+  if (!sanitized.ok) return new NextResponse(null, { status: sanitized.status })
+  const { decodedTitle, titleDir } = sanitized
 
   const posterFilename = POSTER_FILENAMES.find((name) => existsSync(join(titleDir, name)))
   if (!posterFilename) {

@@ -38,6 +38,16 @@ async function clearCache(): Promise<{ deleted: number }> {
   return res.json() as Promise<{ deleted: number }>
 }
 
+// ---------- helpers ----------
+
+function useAutoReset(reset: () => void, active: boolean) {
+  React.useEffect(() => {
+    if (!active) return
+    const t = setTimeout(reset, 3000)
+    return () => clearTimeout(t)
+  }, [active, reset])
+}
+
 // ---------- per-integration form schema ----------
 
 const integrationSchema = z.object({ key: z.string() })
@@ -102,18 +112,11 @@ function IntegrationSection({ apiName, label, description, initialKey }: Integra
 
   const isPending = saveMutation.isPending || testMutation.isPending
   const showTestResult = currentKey === lastTestedKey && testMutation.status !== "idle"
+  const testOk = showTestResult && testMutation.isSuccess && testMutation.data?.ok === true
+  const testFailed = showTestResult && (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok))
 
-  React.useEffect(() => {
-    if (!saveMutation.isSuccess) return
-    const t = setTimeout(() => saveMutation.reset(), 3000)
-    return () => clearTimeout(t)
-  }, [saveMutation.isSuccess]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  React.useEffect(() => {
-    if (!testMutation.isSuccess && !testMutation.isError) return
-    const t = setTimeout(() => testMutation.reset(), 3000)
-    return () => clearTimeout(t)
-  }, [testMutation.isSuccess, testMutation.isError]) // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoReset(saveMutation.reset, saveMutation.isSuccess)
+  useAutoReset(testMutation.reset, testMutation.isSuccess || testMutation.isError)
 
   return (
     <div className="flex flex-col gap-3">
@@ -147,14 +150,14 @@ function IntegrationSection({ apiName, label, description, initialKey }: Integra
               </Button>
               <Button
                 type="button"
-                variant={showTestResult && testMutation.isSuccess && testMutation.data?.ok ? "success" : showTestResult && (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok)) ? "destructive" : "outline"}
+                variant={testOk ? "success" : testFailed ? "destructive" : "outline"}
                 size="sm"
                 disabled={isPending || !currentKey || showTestResult}
                 onClick={() => testMutation.mutate(currentKey)}
               >
-                {testMutation.isPending ? "Testing…" : showTestResult && testMutation.isSuccess && testMutation.data?.ok ? (
+                {testMutation.isPending ? "Testing…" : testOk ? (
                   <><Check data-icon="inline-start" />Connected</>
-                ) : showTestResult && (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok)) ? (
+                ) : testFailed ? (
                   <><XCircle data-icon="inline-start" />Failed</>
                 ) : "Test"}
               </Button>
@@ -164,7 +167,7 @@ function IntegrationSection({ apiName, label, description, initialKey }: Integra
         </FieldGroup>
       </form>
 
-      {showTestResult && (testMutation.isError || (testMutation.isSuccess && !testMutation.data?.ok)) && (
+      {testFailed && (
         <p className="text-xs text-destructive">
           {testMutation.isSuccess
             ? (testMutation.data?.message ?? "Connection failed")
@@ -240,17 +243,8 @@ function PlexSection({ initialUrl, initialToken }: PlexSectionProps) {
     currentUrl === lastTestedUrl && currentToken === lastTestedToken
   const showTestResult = isCurrentlyTested && testMutation.status !== "idle"
 
-  React.useEffect(() => {
-    if (!saveMutation.isSuccess) return
-    const t = setTimeout(() => saveMutation.reset(), 3000)
-    return () => clearTimeout(t)
-  }, [saveMutation.isSuccess]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  React.useEffect(() => {
-    if (!testMutation.isSuccess && !testMutation.isError) return
-    const t = setTimeout(() => testMutation.reset(), 3000)
-    return () => clearTimeout(t)
-  }, [testMutation.isSuccess, testMutation.isError]) // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoReset(saveMutation.reset, saveMutation.isSuccess)
+  useAutoReset(testMutation.reset, testMutation.isSuccess || testMutation.isError)
 
   const testOk =
     showTestResult && testMutation.isSuccess && testMutation.data?.ok === true

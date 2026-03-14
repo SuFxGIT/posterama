@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner"
 import { AssetFolderDialog } from "@/components/asset-folder-dialog"
 import type { AssetFolder } from "@/lib/schema"
+import { parsePlexKeys } from "@/lib/schema"
 
 async function fetchFolders(): Promise<AssetFolder[]> {
   const res = await fetch("/api/asset-folders")
@@ -111,11 +112,6 @@ export default function AssetFoldersPage() {
   function openEdit(folder: AssetFolder) {
     setEditFolder(folder)
     setDialogOpen(true)
-  }
-
-  function parsePlexKeys(raw: string | null): string[] {
-    if (!raw) return []
-    try { return JSON.parse(raw) as string[] } catch { return [] }
   }
 
   return (

@@ -1,9 +1,10 @@
 export const dynamic = "force-dynamic"
 
 import { NextResponse } from "next/server"
-import path from "path"
-import fs from "fs/promises"
+import { basename, dirname, join } from "path"
+import { mkdir } from "fs/promises"
 import { getAssetFolderById, getSettings } from "@/lib/db"
+import { parsePlexKeys } from "@/lib/schema"
 
 type PlexMetadata = {
   Media?: Array<{
@@ -55,7 +56,7 @@ async function fetchAllItems(
     for (const item of items) {
       const file = item.Media?.[0]?.Part?.[0]?.file
       if (!file) continue
-      names.push(path.basename(path.dirname(file)))
+      names.push(basename(dirname(file)))
     }
 
     offset += items.length
@@ -78,7 +79,7 @@ export async function POST(
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
 
-    const libraryKeys = JSON.parse(folder.plexLibraryKeys ?? "[]") as string[]
+    const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
     if (libraryKeys.length === 0) {
       return NextResponse.json({ error: "No Plex libraries assigned" }, { status: 400 })
     }
@@ -102,9 +103,9 @@ export async function POST(
     let skipped = 0
 
     for (const name of uniqueNames) {
-      const dirPath = path.join(folder.path, name)
+      const dirPath = join(folder.path, name)
       try {
-        await fs.mkdir(dirPath, { recursive: false })
+        await mkdir(dirPath, { recursive: false })
         created++
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code

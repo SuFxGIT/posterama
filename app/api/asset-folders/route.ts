@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { mkdir } from "fs/promises"
+import { mkdir, rm } from "fs/promises"
 import { join } from "path"
 import { nanoid } from "nanoid"
 import { db } from "@/lib/db"
@@ -18,6 +18,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  let createdDir: string | null = null
   try {
     const body: unknown = await request.json()
     const parsed = createAssetFolderSchema.safeParse(body)
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
       folderPath = join(ASSETS_ROOT, path)
       try {
         await mkdir(folderPath, { recursive: false })
+        createdDir = folderPath
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code
         if (code === "EEXIST") {
@@ -66,6 +68,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json(folder, { status: 201 })
   } catch (err) {
+    // Roll back the directory if the DB insert failed
+    if (createdDir) await rm(createdDir, { recursive: true, force: true }).catch(() => {})
     const message = err instanceof Error ? err.message : "Failed to create asset folder"
     if (message.includes("UNIQUE")) {
       return NextResponse.json({ error: "A folder with that path already exists" }, { status: 409 })

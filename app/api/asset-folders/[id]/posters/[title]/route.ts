@@ -1,11 +1,11 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { existsSync, rmSync } from "fs"
-import { join, sep } from "path"
+import { join } from "path"
 import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
-
 import { THUMBS_DIR } from "@/lib/constants"
+import { sanitizeTitlePath } from "@/lib/api-utils"
 
 export async function DELETE(
   _request: Request,
@@ -19,23 +19,10 @@ export async function DELETE(
     return new NextResponse(null, { status: 404 })
   }
 
-  // 2. Decode and sanitise title
-  let decodedTitle: string
-  try {
-    decodedTitle = decodeURIComponent(title)
-  } catch {
-    return new NextResponse(null, { status: 400 })
-  }
-
-  if (decodedTitle.includes("..") || decodedTitle.includes("/") || decodedTitle.includes("\\")) {
-    return new NextResponse(null, { status: 400 })
-  }
-
-  // 3. Build and verify source path stays within folder.path
-  const titleDir = join(folder.path, decodedTitle)
-  if (!titleDir.startsWith(folder.path + sep)) {
-    return new NextResponse(null, { status: 403 })
-  }
+  // 2. Decode, sanitise, and resolve title path
+  const sanitized = sanitizeTitlePath(title, folder.path)
+  if (!sanitized.ok) return new NextResponse(null, { status: sanitized.status })
+  const { decodedTitle, titleDir } = sanitized
 
   // 4. Delete title directory and thumb cache
   try {

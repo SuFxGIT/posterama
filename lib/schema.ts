@@ -24,3 +24,8 @@ export const settings = sqliteTable("settings", {
 })
 
 export type Settings = typeof settings.$inferSelect
+
+export function parsePlexKeys(raw: string | null | undefined): string[] {
+  if (!raw) return []
+  try { return JSON.parse(raw) as string[] } catch { return [] }
+}

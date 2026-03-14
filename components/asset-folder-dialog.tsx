@@ -48,6 +48,7 @@ import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { AssetFolder } from "@/lib/schema"
+import { parsePlexKeys } from "@/lib/schema"
 import { createAssetFolderSchema, updateAssetFolderSchema } from "@/lib/validators"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -157,7 +158,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
       ? {
           label: folder!.label,
           type: folder!.type,
-          plexLibraryKeys: JSON.parse(folder!.plexLibraryKeys ?? "[]") as string[],
+          plexLibraryKeys: parsePlexKeys(folder!.plexLibraryKeys),
         }
       : { label: "", type: "movie", path: "", plexLibraryKeys: [] },
   })
@@ -170,7 +171,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
           ? {
               label: folder!.label,
               type: folder!.type,
-              plexLibraryKeys: JSON.parse(folder!.plexLibraryKeys ?? "[]") as string[],
+              plexLibraryKeys: parsePlexKeys(folder!.plexLibraryKeys),
             }
           : { label: "", type: "movie", path: "", plexLibraryKeys: [] }
       )
