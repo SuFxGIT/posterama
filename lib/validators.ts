@@ -7,6 +7,7 @@ export const createAssetFolderSchema = z.object({
   type: assetFolderTypeSchema,
   path: z.string().min(1, "Path is required"),
   plexLibraryKeys: z.array(z.string()).optional(),
+  createDir: z.boolean().optional(),
 })
 
 export const updateAssetFolderSchema = z.object({
