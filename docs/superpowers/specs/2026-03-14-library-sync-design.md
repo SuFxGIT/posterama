@@ -100,11 +100,27 @@ Returns a `results` array with id, title, overview, release_date, poster_path, v
   - `content_ratings` → extracts US TV rating (TV-MA, TV-14, etc.)
   - `external_ids` → extracts `imdb_id`
 
+### 3c. IMDB ID resolution
+- `GET /3/find/{imdb_id}?external_source=imdb_id&api_key=<key>`
+  - Returns `movie_results[]` or `tv_results[]` depending on the `type` context
+  - The first match from the appropriate results array is used
+  - If no match found, returns a 400 to the frontend ("IMDB ID not found on TMDB")
+
 The TMDB API key is read from the `settings` table (`tmdbApiKey`). If no key is configured, the match endpoints return a 422 with a clear error.
 
 ---
 
 ## 4. API Endpoints
+
+### `GET /api/tmdb/find`
+
+Resolves an IMDB ID to a TMDB record. Does not write to the database.
+
+**Query params:** `imdb_id` (required, e.g. `tt0468569`), `type` (`movie` | `tv`, required)  
+**Returns:** Single object `{ tmdbId, mediaType, title, year, posterPath, voteAverage }` — the first matching result from TMDB's `/find` endpoint.  
+**Errors:** 400 if `imdb_id` or `type` is missing; 400 with `"IMDB ID not found on TMDB"` if the `/find` response returns no results; 422 if no TMDB API key configured; 502 if TMDB returns an error.
+
+---
 
 ### `GET /api/tmdb/search`
 
@@ -168,6 +184,7 @@ A new server-side module `lib/tmdb.ts` encapsulates all TMDB HTTP calls:
 lib/tmdb.ts
   searchMovies(query, year?, apiKey) → TmdbSearchResult[]
   searchTv(query, year?, apiKey) → TmdbSearchResult[]
+  findByImdbId(imdbId, mediaType, apiKey) → TmdbSearchResult  // uses /3/find endpoint
   getMovieDetails(tmdbId, apiKey) → TmdbMovieDetails
   getTvDetails(tmdbId, apiKey) → TmdbTvDetails
 ```
@@ -185,24 +202,34 @@ lib/tmdb.ts
 
 ### 6a. Poster card update
 
-Each card in the poster grid gains a small match indicator in the metadata strip below the poster image: a **link icon** (matched, filled) or a **link-off icon** (unmatched, muted). Clicking this icon opens the match dialog for that card. The icon always visible (not hover-only), keeping the affordance accessible without requiring hover discovery.
+Each card in the poster grid gets a small match indicator in the metadata strip below the poster image, **only if `parseDirectoryTitle` returns a strategy other than `'none'`**. Cards whose directory name has no year and no embedded ID show no indicator at all — they are silently ineligible for matching.
+
+For eligible cards: a **link icon** (matched, filled) or a **link-off icon** (unmatched, muted). Clicking this icon opens the match dialog for that card. The icon is always visible (not hover-only).
 
 ### 6b. Match dialog
 
-A modal triggered per poster card. The dialog has two visual states:
+A modal triggered per poster card. The opening behaviour depends on the `parseDirectoryTitle` strategy:
 
-**Unmatched state (no existing match):**
-1. Dialog opens with a search input pre-populated with the **parsed title only** (not the full directory name including year). For `"Dune (2021)"`, the input shows `"Dune"` and year `2021` is passed as the `year` param on the initial search. If the year parse fails, the full directory name is used as the query with no year param.
-2. Search fires automatically on open using the pre-populated query. Results appear as a scrollable list (first TMDB page, up to 20 results) showing a small TMDB poster thumbnail, title, year, and vote average.
-3. User can edit the search input; results update on a **250 ms debounce** after each keystroke (no explicit submit button). When the user edits the query, `year` is no longer passed (manual queries are not year-filtered). If the query returns 0 results, show an empty-state message ("No results found — try adjusting your search").
-4. Clicking a result calls `POST /api/asset-folders/[id]/matches`. On success, the dialog closes and the card indicator updates. On failure, a toast notification is shown (`sonner` — already used in the project) and the dialog remains open.
+**Strategy `tmdb-id` or `imdb-id` — Auto-confirm flow (no search list):**
+1. Dialog opens in a loading state while it auto-fetches TMDB details:
+   - `tmdb-id`: calls `GET /api/asset-folders/[id]/matches` details are fetched via `POST` confirmation path (see notes below)
+   - `imdb-id`: calls `GET /api/tmdb/find?imdb_id=<id>&type=<folder-type>` to resolve the TMDB record first
+2. Once fetched, the dialog shows a preview card: TMDB poster thumbnail, title, year, certification, and vote average.
+3. A **"Confirm match"** button calls `POST /api/asset-folders/[id]/matches` and closes on success. A **"Search instead"** button drops into the search flow (strategy `search`) so the user can override.
+4. On failure (TMDB ID not found, API error), show a toast and fall back to the search flow.
 
-**Matched state (existing match):**
+**Strategy `search` — Search flow:**
+1. Dialog opens with a search input pre-populated with the **parsed title only**. For `"Dune (2021)"`, the input shows `"Dune"` and year `2021` is passed as the `year` param on the initial auto-fired search.
+2. Results appear as a scrollable list (up to 20) showing TMDB poster thumbnail, title, year, and vote average.
+3. User can edit the search input; results update on a **250 ms debounce**. When the user edits the query, `year` is no longer passed. Zero results shows: "No results found — try adjusting your search".
+4. Clicking a result calls `POST /api/asset-folders/[id]/matches`. On success the dialog closes; on failure a toast is shown and the dialog stays open.
+
+**Matched state (existing match) — applies regardless of strategy:**
 1. Dialog opens showing the current match: TMDB poster thumbnail, title, year, and certification.
-2. Below the current match, an **"Change match"** button expands the search interface (same as unmatched state) so the user can re-match to a different result. Selecting a new result replaces the existing match via `POST`'s `INSERT OR REPLACE` logic — the old match entry is silently overwritten.
-3. An **"Remove match"** button calls `DELETE /api/asset-folders/[id]/matches?title=<encoded>` and closes the dialog on success.
+2. A **"Change match"** button expands the search flow (same as strategy `search`) so the user can re-match. Selecting a new result replaces the existing match via `INSERT OR REPLACE` — the old match is silently overwritten.
+3. A **"Remove match"** button calls `DELETE /api/asset-folders/[id]/matches?title=<encoded>` and closes on success.
 
-The TMDB poster thumbnail in search results and matched state is rendered using the TMDB image base URL `https://image.tmdb.org/t/p/w92` prefixed to the stored `poster_path`. If `poster_path` is null, a placeholder is shown.
+The TMDB poster thumbnail is rendered using `https://image.tmdb.org/t/p/w92` prefixed to `poster_path`. If `poster_path` is null, a placeholder is shown.
 
 ### 6c. Data fetching
 
@@ -235,7 +262,22 @@ Migration files are generated by running `npx drizzle-kit generate` after updati
 
 ## 9. Title Parsing
 
-Directory names follow the convention `<Title> (<Year>)` (e.g., `"Dune (2021)"`). A utility function `parseDirectoryTitle(name) → { title, year }` in `lib/utils.ts` will extract the components to pre-populate the TMDB search query. If the pattern doesn't match (no year), the full directory name is used as the search query.
+Directory names may include extra tokens after the year: `<Title> (<Year>) [tmdb-<id>|imdb-<id>] [extra stuff]`. A utility function `parseDirectoryTitle(name) → ParsedTitle` in `lib/utils.ts` applies the following priority logic:
+
+| Priority | Pattern matched | Result |
+|---|---|---|
+| 1 | `tmdb-<integer>` anywhere in name | `{ strategy: 'tmdb-id', tmdbId: number }` |
+| 2 | `imdb-tt<digits>` anywhere in name | `{ strategy: 'imdb-id', imdbId: string }` |
+| 3 | `(<4-digit year>)` present | `{ strategy: 'search', title: string, year: number }` — title is text before the `(Year)`, trimmed |
+| 4 | none of the above | `{ strategy: 'none' }` — matching is not possible |
+
+All text after (and including) the first token matched in priorities 1–3 is discarded (i.e., extra trailing tokens beyond the year are ignored). The returned `title` in strategy 3 is the substring before `(<Year>)`, whitespace-trimmed.
+
+Examples:
+- `"Dune (2021)"` → `{ strategy: 'search', title: 'Dune', year: 2021 }`
+- `"Oppenheimer (2023) tmdb-872585 extra stuff"` → `{ strategy: 'tmdb-id', tmdbId: 872585 }`
+- `"The Dark Knight (2008) imdb-tt0468569"` → `{ strategy: 'imdb-id', imdbId: 'tt0468569' }`
+- `"Misc Folder"` → `{ strategy: 'none' }`
 
 ---
 
