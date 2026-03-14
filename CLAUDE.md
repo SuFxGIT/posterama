@@ -80,4 +80,5 @@ npm run format    # prettier --write
 | Image optimisation | `optimize-images` |
 | TanStack Query | `tanstack-query` |
 | Drizzle ORM | `drizzle-orm` |
+| Application logging | `application-logging` |
 | Find a skill for any other task | `find-skills` |

@@ -1,6 +1,11 @@
 {
   "version": 1,
   "skills": {
+    "application-logging": {
+      "source": "aj-geddes/useful-ai-prompts",
+      "sourceType": "github",
+      "computedHash": "703a4e0da383161f2de7c947eb284e1d391ea893b56070fc8b2b4eb8428cc272"
+    },
     "brainstorming": {
       "source": "obra/superpowers",
       "sourceType": "github",
