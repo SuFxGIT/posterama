@@ -281,7 +281,28 @@ Examples:
 
 ---
 
-## 10. Out of Scope
+## 10. Skills Reference
+
+Maps each implementation area to the skills that must be loaded before writing that task's code.
+
+| Implementation area | Spec section(s) | Skills to load |
+|---|---|---|
+| DB schema additions (`media_items`, `poster_matches`) | §2, §8 | `drizzle-orm` |
+| Enable FK pragma in `lib/db.ts` | §7, §8 | `drizzle-orm` |
+| TMDB service layer (`lib/tmdb.ts`) | §3, §5 | `nextjs-app-router-fundamentals` |
+| `GET /api/tmdb/find` route | §3c, §4 | `nextjs-app-router-fundamentals` |
+| `GET /api/tmdb/search` route | §3a, §4 | `nextjs-app-router-fundamentals` |
+| `GET /api/asset-folders/[id]/matches` route | §4 | `nextjs-app-router-fundamentals`, `drizzle-orm` |
+| `POST /api/asset-folders/[id]/matches` route | §4 | `nextjs-app-router-fundamentals`, `drizzle-orm` |
+| `DELETE /api/asset-folders/[id]/matches` route | §4 | `nextjs-app-router-fundamentals`, `drizzle-orm` |
+| `parseDirectoryTitle` utility in `lib/utils.ts` | §9 | none |
+| Poster card match indicator | §6a | `shadcn` |
+| Match dialog component | §6b | `shadcn` |
+| Data fetching hooks (queries + mutations) | §6c | `tanstack-query` |
+
+---
+
+## 11. Out of Scope
 
 - Auto-matching based on directory name
 - "Fix match" UI (covered by the existing match/unmatch flow for now)
