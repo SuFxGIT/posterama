@@ -4,13 +4,14 @@ import { readdirSync, existsSync, rmSync } from "fs"
 import { join } from "path"
 import { getAssetFolderById } from "@/lib/db"
 import { POSTER_FILENAMES } from "@/lib/posters"
+import { logger } from "@/lib/logger"
 
 export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
-    const { id } = await params
     const folder = getAssetFolderById(id)
 
     if (!folder) {
@@ -26,8 +27,10 @@ export async function POST(
       rmSync(join(folder.path, e.name), { recursive: true, force: true })
     }
 
+    logger.info({ msg: "clean_empty_completed", folderId: id, deleted: emptyDirs.length })
     return NextResponse.json({ deleted: emptyDirs.length })
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "clean_empty_failed", folderId: id, err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Failed to clean empty folders" }, { status: 500 })
   }
 }

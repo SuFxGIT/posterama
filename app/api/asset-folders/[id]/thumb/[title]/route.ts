@@ -7,6 +7,7 @@ import { getAssetFolderById } from "@/lib/db"
 import { THUMB_W, THUMB_H, THUMB_QUALITY, POSTER_FILENAMES } from "@/lib/posters"
 import { THUMBS_DIR } from "@/lib/constants"
 import { sanitizeTitlePath } from "@/lib/api-utils"
+import { logger } from "@/lib/logger"
 
 export async function GET(
   _request: Request,
@@ -49,7 +50,9 @@ export async function GET(
         .resize(THUMB_W, THUMB_H, { fit: "cover", position: "top" })
         .webp({ quality: THUMB_QUALITY })
         .toFile(cachePath)
-    } catch {
+      logger.debug({ msg: "thumb_generated", folderId: id, title: decodedTitle })
+    } catch (err) {
+      logger.error({ msg: "thumb_generate_failed", folderId: id, title: decodedTitle, err: err instanceof Error ? err.message : String(err) })
       return new NextResponse(null, { status: 500 })
     }
   }

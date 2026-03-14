@@ -5,6 +5,7 @@ import { basename, dirname, join } from "path"
 import { mkdir } from "fs/promises"
 import { getAssetFolderById, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
+import { logger } from "@/lib/logger"
 
 type PlexMetadata = {
   Media?: Array<{
@@ -71,9 +72,8 @@ export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
-    const { id } = await params
-
     const folder = getAssetFolderById(id)
     if (!folder) {
       return NextResponse.json({ error: "Not found" }, { status: 404 })
@@ -88,6 +88,8 @@ export async function POST(
     if (!settings?.plexUrl || !settings.plexToken) {
       return NextResponse.json({ error: "Plex not configured" }, { status: 400 })
     }
+
+    logger.info({ msg: "plex_sync_started", folderId: id })
 
     // Collect all names from all assigned libraries
     const allNames: string[] = []
@@ -117,8 +119,10 @@ export async function POST(
       }
     }
 
+    logger.info({ msg: "plex_sync_completed", folderId: id, created, skipped })
     return NextResponse.json({ created, skipped })
   } catch (err) {
+    logger.error({ msg: "plex_sync_failed", folderId: id, err: err instanceof Error ? err.message : String(err) })
     const message = err instanceof Error ? err.message : "Failed to create folders"
     return NextResponse.json({ error: message }, { status: 500 })
   }

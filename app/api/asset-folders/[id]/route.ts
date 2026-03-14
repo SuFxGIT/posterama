@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { assetFolders } from "@/lib/schema"
 import { updateAssetFolderSchema } from "@/lib/validators"
+import { logger } from "@/lib/logger"
 
 export async function PATCH(
   request: Request,
@@ -37,8 +38,10 @@ export async function PATCH(
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
 
+    logger.info({ msg: "asset_folder_updated", id })
     return NextResponse.json(folder)
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "asset_folder_update_failed", err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Failed to update asset folder" }, { status: 500 })
   }
 }
@@ -59,8 +62,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
 
+    logger.info({ msg: "asset_folder_deleted", id })
     return NextResponse.json({ success: true })
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "asset_folder_delete_failed", err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Failed to delete asset folder" }, { status: 500 })
   }
 }

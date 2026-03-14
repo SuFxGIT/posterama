@@ -5,6 +5,7 @@ import { readdirSync, statSync, unlinkSync } from "fs"
 import { join } from "path"
 
 import { THUMBS_DIR } from "@/lib/constants"
+import { logger } from "@/lib/logger"
 
 export async function POST() {
   try {
@@ -12,6 +13,7 @@ export async function POST() {
     try {
       entries = readdirSync(THUMBS_DIR)
     } catch {
+      logger.debug({ msg: "cache_clear_thumbs_dir_missing" })
       return NextResponse.json({ deleted: 0 })
     }
 
@@ -23,13 +25,14 @@ export async function POST() {
           unlinkSync(fullPath)
           deleted++
         }
-      } catch {
-        // skip files that can't be deleted
+      } catch (err) {
+        logger.warn({ msg: "cache_clear_file_skipped", file: entry, err: err instanceof Error ? err.message : String(err) })
       }
     }
 
     return NextResponse.json({ deleted })
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "cache_clear_failed", err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Failed to clear cache" }, { status: 500 })
   }
 }

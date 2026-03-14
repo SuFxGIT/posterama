@@ -7,6 +7,7 @@ import { db } from "@/lib/db"
 import { assetFolders } from "@/lib/schema"
 import { createAssetFolderSchema } from "@/lib/validators"
 import { ASSETS_ROOT } from "@/lib/constants"
+import { logger } from "@/lib/logger"
 
 export async function GET() {
   try {
@@ -66,8 +67,10 @@ export async function POST(request: Request) {
       .returning()
       .all()
 
+    logger.info({ msg: "asset_folder_created", id: folder.id, label: folder.label, path: folder.path })
     return NextResponse.json(folder, { status: 201 })
   } catch (err) {
+    logger.error({ msg: "asset_folder_create_failed", err: err instanceof Error ? err.message : String(err) })
     // Roll back the directory if the DB insert failed
     if (createdDir) await rm(createdDir, { recursive: true, force: true }).catch(() => {})
     const message = err instanceof Error ? err.message : "Failed to create asset folder"

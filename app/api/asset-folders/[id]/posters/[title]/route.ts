@@ -6,6 +6,7 @@ import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
 import { THUMBS_DIR } from "@/lib/constants"
 import { sanitizeTitlePath } from "@/lib/api-utils"
+import { logger } from "@/lib/logger"
 
 export async function DELETE(
   _request: Request,
@@ -33,7 +34,9 @@ export async function DELETE(
     if (existsSync(cachePath)) {
       rmSync(cachePath)
     }
-  } catch {
+    logger.info({ msg: "poster_deleted", folderId: id, title: decodedTitle })
+  } catch (err) {
+    logger.error({ msg: "poster_delete_failed", folderId: id, title: decodedTitle, err: err instanceof Error ? err.message : String(err) })
     return new NextResponse(null, { status: 500 })
   }
 
