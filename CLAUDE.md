@@ -41,6 +41,8 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 8. **Use `usePersistentMutation` for destructive filesystem operations.** Any mutation that deletes or writes to disk (e.g. deleting title folders, clearing thumbnails) must use `usePersistentMutation` from `@/hooks/use-persistent-mutation` instead of `useMutation`. This keeps the loading state alive across browser refreshes and auto-retries interrupted operations on remount. Regular non-destructive mutations (form saves, API key tests) use plain `useMutation`.
 
+9. **Every task in a plan must name its skills.** When `writing-plans` produces a plan, each task block must contain a `**Skills:**` field listing every applicable skill from the table below, and a `Load skills` first step instructing the worker to read those skills in full. Use `none` only when no skill applies (and omit the load step in that case). Plans that skip this are invalid.
+
 ---
 
 ## Scripts
