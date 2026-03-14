@@ -27,3 +27,11 @@ export const updateSettingsSchema = z.object({
 })
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>
+
+export const matchPosterSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+  tmdbId: z.number().int().positive("tmdbId must be a positive integer"),
+  mediaType: assetFolderTypeSchema,
+})
+
+export type MatchPosterInput = z.infer<typeof matchPosterSchema>

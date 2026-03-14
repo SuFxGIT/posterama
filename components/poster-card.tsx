@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import { ImageOff, Link, MoreHorizontal, Pencil, Trash2, Unlink } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -36,6 +36,9 @@ type PosterCardProps = {
   hasPoster: boolean
   onDeleteFolder?: () => void
   onEditPoster?: () => void
+  isMatchEligible?: boolean  // false or undefined → no indicator shown
+  isMatched?: boolean        // true → Link icon; false → Unlink icon
+  onMatchClick?: () => void  // opens match dialog
 }
 
 const YEAR_RE = /\((\d{4})\)$/
@@ -46,7 +49,11 @@ function parsePosterTitle(title: string): { displayTitle: string; year: string |
   return { displayTitle: title.slice(0, -match[0].length).trimEnd(), year: match[1] }
 }
 
-export function PosterCard({ title, thumbUrl, cardWidth, hasPoster, onDeleteFolder, onEditPoster }: PosterCardProps) {
+export function PosterCard({
+  title, thumbUrl, cardWidth, hasPoster,
+  onDeleteFolder, onEditPoster,
+  isMatchEligible, isMatched, onMatchClick,
+}: PosterCardProps) {
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
@@ -104,6 +111,19 @@ export function PosterCard({ title, thumbUrl, cardWidth, hasPoster, onDeleteFold
             <Badge variant="secondary">{year}</Badge>
           ) : (
             <Badge variant="outline">Collection</Badge>
+          )}
+          {isMatchEligible && (
+            <button
+              type="button"
+              onClick={onMatchClick}
+              className={cn(
+                "flex size-5 items-center justify-center rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isMatched ? "text-foreground" : "text-muted-foreground"
+              )}
+              aria-label={isMatched ? "Matched — click to manage" : "Not matched — click to match"}
+            >
+              {isMatched ? <Link className="size-3.5" /> : <Unlink className="size-3.5" />}
+            </button>
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>

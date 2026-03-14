@@ -438,21 +438,25 @@ export default function SettingsPage() {
                 Maintenance
               </CardTitle>
               <CardDescription>
-                Manage cached data. Thumbnails are regenerated automatically on next view.
+                Manage cached and synced data.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-4">
-                <div className="flex items-center gap-3">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={clearMutation.isPending}
-                    onClick={() => setConfirmClearOpen(true)}
-                  >
-                    Clear Thumbnail Cache
-                  </Button>
-
+                <div className="flex flex-col gap-1.5">
+                  <div>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={clearMutation.isPending}
+                      onClick={() => setConfirmClearOpen(true)}
+                    >
+                      Clear Thumbnail Cache
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Delete all generated WebP thumbnails. They will be regenerated automatically on next view.
+                  </p>
                 </div>
 
                 <Separator />

@@ -8,6 +8,8 @@ import { ImageOff } from "lucide-react"
 import { toast } from "sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PosterCard } from "@/components/poster-card"
+import { MatchDialog } from "@/components/match-dialog"
+import { parseDirectoryTitle } from "@/lib/utils"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,6 +28,7 @@ import type { CardSize } from "@/lib/posters"
 
 type PosterGridProps = {
   folderId: string
+  folderType: "movie" | "tv"
 }
 
 async function fetchPosters(folderId: string, signal: AbortSignal): Promise<PosterItem[]> {
@@ -42,7 +45,24 @@ async function deletePosterTitle(folderId: string, title: string): Promise<void>
   if (!res.ok) throw new Error("Failed to delete title")
 }
 
-export function PosterGrid({ folderId }: PosterGridProps) {
+type MatchEntry = {
+  tmdbId: number
+  mediaType: "movie" | "tv"
+  title: string
+  year: number | null
+  genres: { id: number; name: string }[]
+  certification: string | null
+  voteAverage: number
+  posterPath: string | null
+}
+
+async function fetchMatches(folderId: string): Promise<Record<string, MatchEntry>> {
+  const res = await fetch(`/api/asset-folders/${folderId}/matches`)
+  if (!res.ok) throw new Error("Failed to load matches")
+  return res.json() as Promise<Record<string, MatchEntry>>
+}
+
+export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
   const [cardSize, setCardSize] = React.useState<CardSize>("sm")
@@ -53,7 +73,14 @@ export function PosterGrid({ folderId }: PosterGridProps) {
     staleTime: 5 * 60 * 1000,
   })
 
+  const { data: matches = {} } = useQuery<Record<string, MatchEntry>>({
+    queryKey: ["matches", folderId],
+    queryFn: () => fetchMatches(folderId),
+    staleTime: 5 * 60 * 1000,
+  })
+
   const [pendingDelete, setPendingDelete] = React.useState<string | null>(null)
+  const [matchDialogTitle, setMatchDialogTitle] = React.useState<string | null>(null)
 
   const qc = useQueryClient()
   const deleteMutation = usePersistentMutation({
@@ -182,6 +209,9 @@ export function PosterGrid({ folderId }: PosterGridProps) {
                     cardWidth={cardWidth}
                     hasPoster={poster.hasPoster}
                     onDeleteFolder={() => setPendingDelete(poster.title)}
+                    isMatchEligible={parseDirectoryTitle(poster.title).strategy !== "none"}
+                    isMatched={poster.title in matches}
+                    onMatchClick={() => setMatchDialogTitle(poster.title)}
                   />
                 </div>
               )
@@ -212,6 +242,17 @@ export function PosterGrid({ folderId }: PosterGridProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {matchDialogTitle !== null && (
+        <MatchDialog
+          open={matchDialogTitle !== null}
+          onOpenChange={(open) => { if (!open) setMatchDialogTitle(null) }}
+          dirTitle={matchDialogTitle}
+          folderId={folderId}
+          folderType={folderType}
+          parsedTitle={parseDirectoryTitle(matchDialogTitle)}
+          currentMatch={matches[matchDialogTitle] ?? null}
+        />
+      )}
     </div>
   )
 }

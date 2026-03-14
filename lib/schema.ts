@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core"
 
 export const assetFolders = sqliteTable("asset_folders", {
   id: text("id").primaryKey(),
@@ -29,3 +29,54 @@ export function parsePlexKeys(raw: string | null | undefined): string[] {
   if (!raw) return []
   try { return JSON.parse(raw) as string[] } catch { return [] }
 }
+
+export const mediaItems = sqliteTable(
+  "media_items",
+  {
+    tmdbId: integer("tmdb_id").notNull(),
+    mediaType: text("media_type", { enum: ["movie", "tv"] }).notNull(),
+    title: text("title").notNull(),
+    originalTitle: text("original_title"),
+    year: integer("year"),
+    overview: text("overview"),
+    tagline: text("tagline"),
+    genres: text("genres"), // JSON string: [{id, name}]
+    runtime: integer("runtime"),
+    voteAverage: real("vote_average"),
+    imdbId: text("imdb_id"),
+    certification: text("certification"),
+    posterPath: text("poster_path"),
+    backdropPath: text("backdrop_path"),
+    status: text("status"),
+    originalLanguage: text("original_language"),
+    popularity: real("popularity"),
+    numberOfSeasons: integer("number_of_seasons"),
+    numberOfEpisodes: integer("number_of_episodes"),
+    firstAirDate: text("first_air_date"),
+    lastAirDate: text("last_air_date"),
+    inProduction: integer("in_production"), // 0 | 1
+    networks: text("networks"), // JSON string: [{id, name, logo_path}]
+    seasons: text("seasons"), // JSON string: [{season_number, episode_count, air_date, name}]
+    syncedAt: integer("synced_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [primaryKey({ columns: [table.tmdbId, table.mediaType] })]
+)
+
+export type MediaItem = typeof mediaItems.$inferSelect
+export type NewMediaItem = typeof mediaItems.$inferInsert
+
+export const posterMatches = sqliteTable(
+  "poster_matches",
+  {
+    folderId: text("folder_id")
+      .notNull()
+      .references(() => assetFolders.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    tmdbId: integer("tmdb_id").notNull(),
+    mediaType: text("media_type", { enum: ["movie", "tv"] }).notNull(),
+    matchedAt: integer("matched_at").notNull().default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [primaryKey({ columns: [table.folderId, table.title] })]
+)
+
+export type PosterMatch = typeof posterMatches.$inferSelect
