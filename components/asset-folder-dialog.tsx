@@ -188,6 +188,9 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
     onSuccess: (savedFolder) => {
       toast.success(isEdit ? "Folder updated" : "Folder added")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
+      if (newFolderMode) {
+        void qc.invalidateQueries({ queryKey: ["asset-subdirs"] })
+      }
       if (!isEdit) {
         onFolderAdded?.(savedFolder, createNow)
       }
@@ -318,7 +321,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                         ))}
                         {subdirs.length > 0 && <SelectSeparator />}
                         <SelectItem value="__new__">
-                          <FolderPlus data-icon="inline-start" aria-hidden="true" />
+                          <FolderPlus aria-hidden="true" />
                           New folder…
                         </SelectItem>
                       </SelectContent>

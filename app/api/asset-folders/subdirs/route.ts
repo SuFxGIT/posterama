@@ -2,8 +2,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { readdirSync, statSync } from "fs"
 import { join } from "path"
-
-const ASSETS_ROOT = process.env.ASSETS_PATH ?? "/assets"
+import { ASSETS_ROOT } from "@/lib/constants"
 
 export async function GET() {
   try {

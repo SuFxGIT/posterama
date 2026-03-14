@@ -6,7 +6,7 @@ import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
 import { THUMB_W, THUMB_H, THUMB_QUALITY, POSTER_FILENAMES } from "@/lib/posters"
 
-const THUMBS_DIR = process.env.THUMBS_PATH ?? "/config/thumbs"
+import { THUMBS_DIR } from "@/lib/constants"
 
 export async function GET(
   _request: Request,

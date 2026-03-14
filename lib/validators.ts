@@ -5,7 +5,7 @@ export const assetFolderTypeSchema = z.enum(["movie", "tv"])
 export const createAssetFolderSchema = z.object({
   label: z.string().min(1, "Label is required"),
   type: assetFolderTypeSchema,
-  path: z.string().min(1, "Path is required"),
+  path: z.string().trim().min(1, "Path is required"),
   plexLibraryKeys: z.array(z.string()).optional(),
   createDir: z.boolean().optional(),
 })

@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { readdirSync, statSync, unlinkSync } from "fs"
 import { join } from "path"
 
-const THUMBS_DIR = process.env.THUMBS_PATH ?? "/config/thumbs"
+import { THUMBS_DIR } from "@/lib/constants"
 
 export async function POST() {
   try {

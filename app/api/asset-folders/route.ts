@@ -6,8 +6,7 @@ import { nanoid } from "nanoid"
 import { db } from "@/lib/db"
 import { assetFolders } from "@/lib/schema"
 import { createAssetFolderSchema } from "@/lib/validators"
-
-const ASSETS_ROOT = process.env.ASSETS_PATH ?? "/assets"
+import { ASSETS_ROOT } from "@/lib/constants"
 
 export async function GET() {
   try {
@@ -34,9 +33,9 @@ export async function POST(request: Request) {
       if (path.includes("/") || path.includes("\\") || path.includes("\0")) {
         return NextResponse.json({ error: "Invalid folder name" }, { status: 400 })
       }
-      folderPath = join(ASSETS_ROOT, path.trim())
+      folderPath = join(ASSETS_ROOT, path)
       try {
-        await mkdir(folderPath)
+        await mkdir(folderPath, { recursive: false })
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code
         if (code === "EEXIST") {

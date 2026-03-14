@@ -5,7 +5,7 @@ import { join, sep } from "path"
 import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
 
-const THUMBS_DIR = process.env.THUMBS_PATH ?? "/config/thumbs"
+import { THUMBS_DIR } from "@/lib/constants"
 
 export async function DELETE(
   _request: Request,
