@@ -4,7 +4,7 @@ import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Film, Tv, Check, ChevronsUpDown } from "lucide-react"
+import { Film, Tv, Check, ChevronsUpDown, FolderPlus, X } from "lucide-react"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
@@ -26,6 +26,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -174,6 +175,8 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
           : { label: "", type: "movie", path: "", plexLibraryKeys: [] }
       )
       setCreateNow(false)
+      setNewFolderMode(false)
+      setNewFolderName("")
     }
   }, [open, isEdit, folder, form])
 
@@ -203,6 +206,8 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
   const [libraryPopoverOpen, setLibraryPopoverOpen] = React.useState(false)
   const selectedKeys = (form.watch("plexLibraryKeys") ?? []) as string[]
   const [createNow, setCreateNow] = React.useState(false)
+  const [newFolderMode, setNewFolderMode] = React.useState(false)
+  const [newFolderName, setNewFolderName] = React.useState("")
 
   React.useEffect(() => {
     if (selectedKeys.length === 0) setCreateNow(false)
@@ -262,13 +267,44 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                   <FieldLabel htmlFor="af-path">Folder</FieldLabel>
                   {subdirsLoading ? (
                     <p className="text-sm text-muted-foreground">Loading folders…</p>
-                  ) : subdirs.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      No subdirectories found under <code>/assets</code>. Make sure the volume is mounted.
-                    </p>
+                  ) : newFolderMode ? (
+                    <div className="flex gap-2">
+                      <Input
+                        id="af-path"
+                        placeholder="Folder name…"
+                        value={newFolderName}
+                        aria-invalid={!!pathErr}
+                        onChange={(e) => {
+                          setNewFolderName(e.target.value)
+                          form.setValue("path", e.target.value, { shouldValidate: true })
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Back to folder list"
+                        onClick={() => {
+                          setNewFolderMode(false)
+                          setNewFolderName("")
+                          form.setValue("path", "")
+                          form.setValue("createDir", undefined)
+                        }}
+                      >
+                        <X aria-hidden="true" />
+                      </Button>
+                    </div>
                   ) : (
                     <Select
-                      onValueChange={(val) => form.setValue("path", val)}
+                      onValueChange={(val) => {
+                        if (val === "__new__") {
+                          setNewFolderMode(true)
+                          form.setValue("createDir", true)
+                          form.setValue("path", "")
+                        } else {
+                          form.setValue("path", val)
+                        }
+                      }}
                       defaultValue=""
                     >
                       <SelectTrigger id="af-path" aria-label="Select folder">
@@ -280,6 +316,11 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                             {d.name}
                           </SelectItem>
                         ))}
+                        {subdirs.length > 0 && <SelectSeparator />}
+                        <SelectItem value="__new__">
+                          <FolderPlus data-icon="inline-start" aria-hidden="true" />
+                          New folder…
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   )}
