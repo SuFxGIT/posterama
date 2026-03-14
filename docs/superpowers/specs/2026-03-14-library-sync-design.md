@@ -12,15 +12,15 @@ Posterama's poster grid currently shows folder names and thumbnails but has no s
 
 ### Goals
 - Store TMDB metadata for movies and TV shows in the database
-- Allow users to manually match a poster directory to a TMDB result
+- Auto-match poster directories to TMDB records via a user-triggered **Sync Now** action, using a Plex-first priority chain (see §5c)
+- Allow users to manually match or correct individual matches via the match dialog
 - De-duplicate: one global media record per TMDB title (shared across all asset folders)
 - Lay the groundwork for future conditional poster generation (genre overlays, rating badges, etc.)
 
 ### Non-goals (explicitly deferred)
-- Auto-matching (no background matching; always manual)
+- Scheduled or background auto-sync (deferred; configurable in Settings → Library Sync when implemented)
 - Image/poster generation from metadata
 - Syncing metadata updates from TMDB (once matched, data is static until re-matched)
-- Batch-matching an entire folder at once (see Section 10)
 
 ---
 
@@ -112,13 +112,25 @@ The TMDB API key is read from the `settings` table (`tmdbApiKey`). If no key is 
 
 ## 4. API Endpoints
 
+> **Implementation status:** `GET /api/tmdb/find`, `GET /api/tmdb/search`, `GET /api/asset-folders/[id]/matches` (GET/POST/DELETE) are **already implemented**. New work for this feature: `GET /api/tmdb/details`, `POST /api/asset-folders/[id]/sync`, and `POST /api/sync`.
+
+### `GET /api/tmdb/details`
+
+Fetches preview data for a known TMDB ID without writing to the database. Used by the match dialog auto-confirm flow to show a preview card before the user confirms.
+
+**Query params:** `id` (required, integer — the TMDB numeric ID), `type` (`movie` | `tv`, required)  
+**Returns:** Single object `{ tmdbId, mediaType, title, year, overview, posterPath, certification, voteAverage }` — sourced from the TMDB detail endpoint (§3b) with `append_to_response`.  
+**Errors:** 400 if `id` or `type` is missing, `id` is not a positive integer, or `type` is not `movie`/`tv`; 400 with `"TMDB ID not found"` if TMDB returns 404; 422 if no TMDB API key configured; 502 if TMDB returns an error.
+
+---
+
 ### `GET /api/tmdb/find`
 
 Resolves an IMDB ID to a TMDB record. Does not write to the database.
 
 **Query params:** `imdb_id` (required, e.g. `tt0468569`), `type` (`movie` | `tv`, required)  
 **Returns:** Single object `{ tmdbId, mediaType, title, year, posterPath, voteAverage }` — the first matching result from TMDB's `/find` endpoint.  
-**Errors:** 400 if `imdb_id` or `type` is missing; 400 with `"IMDB ID not found on TMDB"` if the `/find` response returns no results; 422 if no TMDB API key configured; 502 if TMDB returns an error.
+**Errors:** 400 if `imdb_id` or `type` is missing or `type` is not `movie`/`tv`; 400 with `"IMDB ID not found on TMDB"` if the `/find` response returns no results; 422 if no TMDB API key configured; 502 if TMDB returns an error.
 
 ---
 
@@ -176,9 +188,28 @@ Removes the match for a poster directory (does not delete the global `media_item
 
 ---
 
+### `POST /api/asset-folders/[id]/sync`
+
+Triggers the sync priority chain (see §5c) for all poster directories in the folder that do not yet have a match in `poster_matches`. Already-matched dirs are skipped unless `?force=true` is passed.
+
+**Query params:** `force` (optional, `"true"`) — when present, re-syncs dirs that already have a match in `poster_matches`, overwriting existing matches. Force-re-synced dirs count towards `matched` in the response if a new match is found, or `skipped` if no match can be resolved.  
+**Returns:** `{ matched: number, skipped: number, errors: { title: string, reason: string }[] }`  
+**Errors:** 404 if folder not found; 422 if no TMDB API key configured.
+
+---
+
+### `POST /api/sync`
+
+Triggers sync for **all** registered asset folders by calling the per-folder sync logic sequentially.
+
+**Returns:** `{ total: number, matched: number, skipped: number, errors: { folderId: string, title: string, reason: string }[] }` — `total` is the count of asset folders processed; `matched` and `skipped` are summed across all folders.  
+**Errors:** 422 if no TMDB API key configured.
+
+---
+
 ## 5. TMDB Service Layer
 
-A new server-side module `lib/tmdb.ts` encapsulates all TMDB HTTP calls:
+The module `lib/tmdb.ts` **already exists and is fully implemented** — no changes are required to this file. It encapsulates all TMDB HTTP calls:
 
 ```
 lib/tmdb.ts
@@ -198,25 +229,80 @@ lib/tmdb.ts
 
 ---
 
+## 5b. Plex Service Layer
+
+A new server-side module `lib/plex.ts` encapsulates all Plex HTTP calls related to TMDB matching. The existing `create-from-plex` route is refactored to use the shared pagination helper exported from this module.
+
+```
+lib/plex.ts
+  fetchPagedItems(baseUrl, token, libraryKey, offset, pageSize)
+    → Promise<{ items: Array<{ dirName: string, guids: string[] }>, total: number }>
+  fetchPlexTmdbMap(baseUrl, token, libraryKeys): Promise<Record<string, number>>
+```
+
+- `fetchPagedItems` — fetches one page of `/library/sections/{key}/all?includeGuids=1`, returning items with their dir name (derived from `Media[0].Part[0].file` parent basename) and raw GUID strings.
+- `fetchPlexTmdbMap` — paginates all items across all `libraryKeys`, builds `{ dirName → tmdbId }` by parsing the `tmdb://` entry from each item's `Guid` array. Items with no `tmdb://` GUID produce no entry.
+- If `plexUrl`/`plexToken` are not configured, the function returns an empty map immediately without making any network calls.
+- Network errors propagate to the caller; the sync operation handles them gracefully (see §5c).
+
+---
+
+## 5c. Sync Operation
+
+When `POST /api/asset-folders/[id]/sync` runs, it calls `parseDirectoryTitle(dirName)` (see §9) for each unmatched poster directory to determine the matching strategy, then applies the following priority chain:
+
+| Priority | Source | Condition | Method |
+|---|---|---|---|
+| 1 | Plex | Folder has `plexLibraryKeys` set AND Plex is configured in settings | Look up dir name in Plex GUID map → extract `tmdb://` integer ID |
+| 2 | Parsed strategy `tmdb-id` | `parseDirectoryTitle` returned `{ strategy: 'tmdb-id', tmdbId }` | Use embedded TMDB ID directly |
+| 3 | Parsed strategy `imdb-id` | `parseDirectoryTitle` returned `{ strategy: 'imdb-id', imdbId }` | Resolve via TMDB `/3/find` endpoint |
+| 4 | Parsed strategy `search` | `parseDirectoryTitle` returned `{ strategy: 'search', title, year }` | TMDB title+year search — **auto-pick top result** (`results[0]`); if `results[]` is empty, treat as priority 5 (skip silently) |
+| 5 | — | `parseDirectoryTitle` returned `{ strategy: 'none' }` AND not matched by Plex | Skip — dir stays unmatched |
+
+On resolution at any priority level:
+1. Fetch full TMDB details (§3b — `append_to_response`)
+2. Execute in a SQLite transaction: `INSERT OR REPLACE` into `media_items`, then `INSERT OR REPLACE` into `poster_matches`
+
+**Error handling:**
+- If the Plex GUID map fetch fails (network error), log the error and fall through to folder-name strategies for all dirs in that folder — the sync continues rather than aborting.
+- If any TMDB API call for a single dir fails (including the `/find` resolution step for `imdb-id` strategy dirs and the detail fetch for all strategies), record it in `errors[]` with a reason string and continue with the next dir.
+- Already-matched dirs are skipped unless `?force=true` is passed.
+
+Title+year top-result auto-pick uses `results[0]` from TMDB's search response. Users can correct wrong auto-matches via the Fix Match dialog (§6b).
+
+`POST /api/sync` fetches all registered asset folders from the DB and calls the per-folder sync sequentially, accumulating counts and errors into an aggregate summary response.
+
+---
+
 ## 6. Frontend
 
 ### 6a. Poster card update
 
-Each card in the poster grid gets a small match indicator in the metadata strip below the poster image, **only if `parseDirectoryTitle` returns a strategy other than `'none'`**. Cards whose directory name has no year and no embedded ID show no indicator at all — they are silently ineligible for matching.
+Each card's `⋯` dropdown menu includes a **Match** or **Fix Match** item based on the following combined rule:
 
-For eligible cards: a **link icon** (matched, filled) or a **link-off icon** (unmatched, muted). Clicking this icon opens the match dialog for that card. The icon is always visible (not hover-only).
+- **"Fix Match"** — shown when a `poster_matches` row **exists** for that card, **regardless of `parseDirectoryTitle` strategy**. This ensures dirs auto-matched by the Plex sync (which may have strategy `'none'` from the folder name alone) always have a UI path to correct or remove the match.
+- **"Match"** — shown when strategy is **not** `'none'` AND no `poster_matches` row exists.
+- **No item** — shown when strategy is `'none'` AND no `poster_matches` row exists (silently ineligible).
+
+Clicking either item opens the match dialog. No indicator is shown in the metadata strip.
 
 ### 6b. Match dialog
 
 A modal triggered per poster card. The opening behaviour depends on the `parseDirectoryTitle` strategy:
 
-**Strategy `tmdb-id` or `imdb-id` — Auto-confirm flow (no search list):**
-1. Dialog opens in a loading state while it auto-fetches TMDB details:
-   - `tmdb-id`: calls `GET /api/asset-folders/[id]/matches` details are fetched via `POST` confirmation path (see notes below)
-   - `imdb-id`: calls `GET /api/tmdb/find?imdb_id=<id>&type=<folder-type>` to resolve the TMDB record first
+**Strategy `tmdb-id` — Auto-confirm flow (no search list):**
+1. Dialog opens in a loading state while it calls `GET /api/tmdb/details?id=<tmdbId>&type=<folder-type>` to fetch preview data for the embedded TMDB ID.
 2. Once fetched, the dialog shows a preview card: TMDB poster thumbnail, title, year, certification, and vote average.
-3. A **"Confirm match"** button calls `POST /api/asset-folders/[id]/matches` and closes on success. A **"Search instead"** button drops into the search flow (strategy `search`) so the user can override.
+3. A **"Confirm match"** button calls `POST /api/asset-folders/[id]/matches` and closes on success. A **"Search instead"** button drops into the search flow so the user can override.
 4. On failure (TMDB ID not found, API error), show a toast and fall back to the search flow.
+
+**Strategy `imdb-id` — Auto-confirm flow (no search list):**
+1. Dialog opens in a loading state while it:
+   - Calls `GET /api/tmdb/find?imdb_id=<id>&type=<folder-type>` to resolve the TMDB ID.
+   - Then calls `GET /api/tmdb/details?id=<resolved-tmdbId>&type=<folder-type>` to fetch full preview data including certification.
+2. Once fetched, the dialog shows a preview card: TMDB poster thumbnail, title, year, certification, and vote average.
+3. A **"Confirm match"** button calls `POST /api/asset-folders/[id]/matches` and closes on success. A **"Search instead"** button drops into the search flow so the user can override.
+4. On failure (IMDB ID not found on TMDB, API error), show a toast and fall back to the search flow.
 
 **Strategy `search` — Search flow:**
 1. Dialog opens with a search input pre-populated with the **parsed title only**. For `"Dune (2021)"`, the input shows `"Dune"` and year `2021` is passed as the `year` param on the initial auto-fired search.
@@ -237,13 +323,25 @@ The TMDB poster thumbnail is rendered using `https://image.tmdb.org/t/p/w92` pre
 - `useMutation` calls `POST` for matching; a separate `useMutation` calls `DELETE` for unmatching
 - After a successful match or unmatch mutation, invalidate the matches query to refresh card states
 
+### 6d. Settings → Library Sync card
+
+The existing **Library Sync** card in `app/settings/page.tsx` (currently showing a "Coming soon" badge and a disabled "Configure Schedule" button) is updated:
+
+- Remove the "Coming soon" `<Badge>`.
+- Replace the disabled "Configure Schedule" button with a **"Sync Now"** button wired to `POST /api/sync` via `useMutation`.
+- Button shows "Syncing…" and is disabled while in flight.
+- On success: `toast.success("Synced X titles across Y folders")` using `matched` and `total` from the response.
+- On error: `toast.error("Sync failed — check your TMDB API key")`.
+- After success, invalidate all `["matches"]`-prefixed queries so open folder pages reflect the new match state.
+- A line of muted helper text below the button reads: "Scheduled sync: coming soon."
+
 ---
 
 ## 7. Folder Deletion Cascade
 
 When an asset folder is deleted (`DELETE /api/asset-folders/[id]`), all `poster_matches` rows for that folder are deleted. The `media_items` rows are **not** deleted (they may still be referenced by other folders).
 
-SQLite does not enforce foreign key constraints unless explicitly enabled. `lib/db.ts` must add `sqlite.pragma("foreign_keys = ON")` so that the `ON DELETE CASCADE` constraint on `poster_matches.folder_id` takes effect. The existing schema (`asset_folders`, `settings`) has no declared foreign key relationships, so enabling this pragma does not affect existing behaviour. The existing `DELETE /api/asset-folders/[id]` route performs no manual cascade cleanup, so none needs to be added or removed.
+`lib/db.ts` **already enables** `sqlite.pragma("foreign_keys = ON")`, so the `ON DELETE CASCADE` constraint on `poster_matches.folder_id` is already active. No change to `lib/db.ts` is required. The existing `DELETE /api/asset-folders/[id]` route performs no manual cascade cleanup, so none needs to be added or removed.
 
 Orphan `media_items` rows (no remaining poster_matches references) are acceptable — they represent metadata that can be reused if the same movie appears in a future folder.
 
@@ -251,12 +349,7 @@ Orphan `media_items` rows (no remaining poster_matches references) are acceptabl
 
 ## 8. Database Migration
 
-Two new Drizzle migrations are required:
-
-1. Add `media_items` table with all columns listed in Section 2
-2. Add `poster_matches` table with all columns listed in Section 2, with a **foreign key constraint** on `folder_id` referencing `asset_folders.id` (`ON DELETE CASCADE`)
-
-Migration files are generated by running `npx drizzle-kit generate` after updating `lib/schema.ts`.
+Both tables (`media_items` and `poster_matches`) are **already migrated** — `lib/schema.ts` contains their full Drizzle definitions and migration `0004_cynical_madame_masque.sql` applies them. The FK pragma is already active in `lib/db.ts` (see §7). **All database tasks for this feature are complete — no new migrations and no schema changes are required.**
 
 ---
 
@@ -285,28 +378,35 @@ Examples:
 
 Maps each implementation area to the skills that must be loaded before writing that task's code.
 
-| Implementation area | Spec section(s) | Skills to load |
-|---|---|---|
-| DB schema additions (`media_items`, `poster_matches`) | §2, §8 | `drizzle-orm` |
-| Enable FK pragma in `lib/db.ts` | §7, §8 | `drizzle-orm` |
-| TMDB service layer (`lib/tmdb.ts`) | §3, §5 | `nextjs-app-router-fundamentals` |
-| `GET /api/tmdb/find` route | §3c, §4 | `nextjs-app-router-fundamentals` |
-| `GET /api/tmdb/search` route | §3a, §4 | `nextjs-app-router-fundamentals` |
-| `GET /api/asset-folders/[id]/matches` route | §4 | `nextjs-app-router-fundamentals`, `drizzle-orm` |
-| `POST /api/asset-folders/[id]/matches` route | §4 | `nextjs-app-router-fundamentals`, `drizzle-orm` |
-| `DELETE /api/asset-folders/[id]/matches` route | §4 | `nextjs-app-router-fundamentals`, `drizzle-orm` |
-| `parseDirectoryTitle` utility in `lib/utils.ts` | §9 | none |
-| Poster card match indicator | §6a | `shadcn` |
-| Match dialog component | §6b | `shadcn` |
-| Data fetching hooks (queries + mutations) | §6c | `tanstack-query` |
+> Items marked ✅ are already implemented. Items marked 🔲 are new work for this feature.
+
+| Implementation area | Spec section(s) | Skills to load | Status |
+|---|---|---|---|
+| DB schema additions (`media_items`, `poster_matches`) | §2, §8 | `drizzle-orm` | ✅ done |
+| Enable FK pragma in `lib/db.ts` | §7, §8 | `drizzle-orm` | ✅ done |
+| TMDB service layer (`lib/tmdb.ts`) | §3, §5 | none | ✅ done |
+| `GET /api/tmdb/find` route | §3c, §4 | none | ✅ done |
+| `GET /api/tmdb/search` route | §3a, §4 | none | ✅ done |
+| `GET /api/asset-folders/[id]/matches` route | §4 | none | ✅ done |
+| `POST /api/asset-folders/[id]/matches` route | §4 | none | ✅ done |
+| `DELETE /api/asset-folders/[id]/matches` route | §4 | none | ✅ done |
+| `parseDirectoryTitle` utility in `lib/utils.ts` | §9 | none | ✅ done |
+| Plex service layer (`lib/plex.ts`) | §5b | `nextjs-app-router-fundamentals`, `application-logging` | 🔲 new |
+| Refactor `create-from-plex` route to use `lib/plex.ts` | §5b | `nextjs-app-router-fundamentals` | 🔲 new |
+| `GET /api/tmdb/details` route | §4 | `nextjs-app-router-fundamentals` | 🔲 new |
+| `POST /api/asset-folders/[id]/sync` route | §4, §5c | `nextjs-app-router-fundamentals`, `drizzle-orm`, `application-logging` | 🔲 new |
+| `POST /api/sync` global route | §4, §5c | `nextjs-app-router-fundamentals`, `drizzle-orm`, `application-logging` | 🔲 new |
+| Poster card dropdown (Match / Fix Match item) | §6a | `shadcn` | 🔲 new |
+| Match dialog component | §6b | `shadcn` | 🔲 new |
+| Data fetching hooks (queries + mutations) | §6c | `tanstack-query` | 🔲 new |
+| Settings → Library Sync card (Sync Now button) | §6d | `shadcn`, `tanstack-query` | 🔲 new |
 
 ---
 
 ## 11. Out of Scope
 
-- Auto-matching based on directory name
-- "Fix match" UI (covered by the existing match/unmatch flow for now)
+- Scheduled or background auto-sync (deferred — placeholder shown in the Library Sync settings card)
+- "Fix match" UI beyond the existing match/unmatch dialog flow
 - Fetching IMDB scores (only IMDB ID is stored; score lookup deferred)
-- Batch-matching an entire folder at once
-- Displaying metadata on the poster card beyond a basic matched/unmatched indicator
+- Displaying metadata on the poster card beyond the Match / Fix Match dropdown item
 - Template/overlay generation using the stored metadata
