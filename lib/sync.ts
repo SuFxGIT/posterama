@@ -1,0 +1,204 @@
+// lib/sync.ts
+// Server-only module — never import in Client Components.
+import { readdirSync } from "fs"
+import { eq } from "drizzle-orm"
+import { db, getAssetFolderById, getSettings } from "@/lib/db"
+import { assetFolders, mediaItems, posterMatches, parsePlexKeys } from "@/lib/schema"
+import { fetchPlexTmdbMap } from "@/lib/plex"
+import { parseDirectoryTitle } from "@/lib/utils"
+import {
+  findByImdbId,
+  searchMovies,
+  searchTv,
+  getMovieDetails,
+  getTvDetails,
+  TmdbConfigError,
+} from "@/lib/tmdb"
+import { logger } from "@/lib/logger"
+
+export { TmdbConfigError } from "@/lib/tmdb"
+
+export type SyncError = { title: string; reason: string }
+
+export type FolderSyncResult = {
+  matched: number
+  skipped: number
+  errors: SyncError[]
+}
+
+export type GlobalSyncResult = {
+  total: number
+  matched: number
+  skipped: number
+  errors: (SyncError & { folderId: string })[]
+}
+
+/**
+ * Syncs all unmatched poster directories in one asset folder against TMDB.
+ * Priority chain: Plex GUID → embedded tmdb-id → embedded imdb-id → title+year search → skip.
+ *
+ * Throws `TmdbConfigError` if no TMDB API key is configured.
+ * Throws if the folder is not found.
+ */
+export async function syncFolder(
+  folderId: string,
+  force: boolean
+): Promise<FolderSyncResult> {
+  const folder = getAssetFolderById(folderId)
+  if (!folder) throw new Error(`Folder not found: ${folderId}`)
+
+  const settings = getSettings()
+  const apiKey = settings?.tmdbApiKey ?? ""
+  if (!apiKey) throw new TmdbConfigError()
+
+  const mediaType = folder.type as "movie" | "tv"
+
+  // Collect all subdirectory names from disk
+  const allTitles = readdirSync(folder.path, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+
+  // Get already-matched titles
+  const existingRows = db
+    .select({ title: posterMatches.title })
+    .from(posterMatches)
+    .where(eq(posterMatches.folderId, folderId))
+    .all()
+  const matchedSet = new Set(existingRows.map((r) => r.title))
+
+  const targets = force
+    ? allTitles
+    : allTitles.filter((t) => !matchedSet.has(t))
+
+  // Build Plex TMDB map — best-effort; failure is non-fatal
+  const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
+  let plexMap: Record<string, number> = {}
+  if (libraryKeys.length > 0 && settings?.plexUrl && settings.plexToken) {
+    try {
+      plexMap = await fetchPlexTmdbMap(
+        settings.plexUrl.replace(/\/+$/, ""),
+        settings.plexToken,
+        libraryKeys
+      )
+    } catch (err) {
+      logger.warn({
+        msg: "plex_map_fetch_failed",
+        folderId,
+        err: err instanceof Error ? err.message : String(err),
+      })
+      // Non-fatal: fall through to name-based strategies for all dirs
+    }
+  }
+
+  let matched = 0
+  let skipped = 0
+  const errors: SyncError[] = []
+
+  for (const title of targets) {
+    let resolvedTmdbId: number | null = null
+    const parsed = parseDirectoryTitle(title)
+
+    try {
+      // Priority 1: Plex GUID
+      if (plexMap[title] != null) {
+        resolvedTmdbId = plexMap[title]!
+      }
+      // Priority 2: embedded tmdb-id
+      else if (parsed.strategy === "tmdb-id") {
+        resolvedTmdbId = parsed.tmdbId
+      }
+      // Priority 3: embedded imdb-id
+      else if (parsed.strategy === "imdb-id") {
+        const found = await findByImdbId(parsed.imdbId, mediaType, apiKey)
+        resolvedTmdbId = found.tmdbId
+      }
+      // Priority 4: title+year search (auto-pick top result)
+      else if (parsed.strategy === "search") {
+        const results =
+          mediaType === "movie"
+            ? await searchMovies(parsed.title, parsed.year, apiKey)
+            : await searchTv(parsed.title, parsed.year, apiKey)
+        if (results.length === 0) {
+          skipped++
+          continue
+        }
+        resolvedTmdbId = results[0]!.tmdbId
+      }
+      // Priority 5: skip
+      else {
+        skipped++
+        continue
+      }
+
+      // Fetch full details + persist
+      const details =
+        mediaType === "movie"
+          ? await getMovieDetails(resolvedTmdbId!, apiKey)
+          : await getTvDetails(resolvedTmdbId!, apiKey)
+
+      const now = Date.now()
+      db.transaction((tx) => {
+        tx.insert(mediaItems)
+          .values({ ...details, syncedAt: now })
+          .onConflictDoUpdate({
+            target: [mediaItems.tmdbId, mediaItems.mediaType],
+            set: { ...details, syncedAt: now },
+          })
+          .run()
+
+        tx.insert(posterMatches)
+          .values({ folderId, title, tmdbId: resolvedTmdbId!, mediaType, matchedAt: now })
+          .onConflictDoUpdate({
+            target: [posterMatches.folderId, posterMatches.title],
+            set: { tmdbId: resolvedTmdbId!, mediaType, matchedAt: now },
+          })
+          .run()
+      })
+
+      matched++
+      logger.info({ msg: "dir_synced", folderId, title, tmdbId: resolvedTmdbId })
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      errors.push({ title, reason })
+      logger.error({ msg: "dir_sync_failed", folderId, title, reason })
+    }
+  }
+
+  return { matched, skipped, errors }
+}
+
+/**
+ * Syncs all registered asset folders sequentially.
+ * Throws `TmdbConfigError` if no TMDB API key is set.
+ */
+export async function syncAllFolders(force: boolean): Promise<GlobalSyncResult> {
+  const settings = getSettings()
+  if (!settings?.tmdbApiKey) throw new TmdbConfigError()
+
+  const folders = db.select({ id: assetFolders.id }).from(assetFolders).all()
+
+  let totalMatched = 0
+  let totalSkipped = 0
+  const allErrors: (SyncError & { folderId: string })[] = []
+
+  for (const { id } of folders) {
+    try {
+      const result = await syncFolder(id, force)
+      totalMatched += result.matched
+      totalSkipped += result.skipped
+      allErrors.push(...result.errors.map((e) => ({ ...e, folderId: id })))
+    } catch (err) {
+      // Folder-level failure (not dir-level) — use sentinel title "__folder__"
+      const reason = err instanceof Error ? err.message : String(err)
+      allErrors.push({ folderId: id, title: "__folder__", reason })
+      logger.error({ msg: "folder_sync_failed", folderId: id, reason })
+    }
+  }
+
+  return {
+    total: folders.length,
+    matched: totalMatched,
+    skipped: totalSkipped,
+    errors: allErrors,
+  }
+}

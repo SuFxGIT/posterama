@@ -34,6 +34,23 @@ type MatchResult = {
   posterPath: string | null
 }
 
+type TmdbPreviewDetails = {
+  tmdbId: number
+  mediaType: "movie" | "tv"
+  title: string
+  year: number | null
+  certification: string | null
+  posterPath: string | null
+  voteAverage: number
+}
+
+async function fetchDetails(tmdbId: number, type: string): Promise<TmdbPreviewDetails> {
+  const params = new URLSearchParams({ id: String(tmdbId), type })
+  const res = await fetch(`/api/tmdb/details?${params.toString()}`)
+  if (!res.ok) throw new Error("Details fetch failed")
+  return res.json() as Promise<TmdbPreviewDetails>
+}
+
 type MatchDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -186,6 +203,40 @@ export function MatchDialog({
     retry: false,
   })
 
+  // tmdb-id details query (auto-confirm, tmdb-id strategy only)
+  const tmdbIdDetailsQuery = useQuery({
+    queryKey: [
+      "tmdb-details",
+      parsedTitle.strategy === "tmdb-id" ? parsedTitle.tmdbId : null,
+      folderType,
+    ],
+    queryFn: () =>
+      parsedTitle.strategy === "tmdb-id"
+        ? fetchDetails(parsedTitle.tmdbId, folderType)
+        : Promise.reject(new Error("not tmdb-id")),
+    enabled: open && mode === "auto-confirm" && parsedTitle.strategy === "tmdb-id",
+    retry: false,
+  })
+
+  // imdb-id details query — runs after imdbQuery resolves, fetches certification
+  const imdbDetailsQuery = useQuery({
+    queryKey: [
+      "tmdb-details",
+      imdbQuery.data?.tmdbId ?? null,
+      folderType,
+    ],
+    queryFn: () =>
+      imdbQuery.data
+        ? fetchDetails(imdbQuery.data.tmdbId, folderType)
+        : Promise.reject(new Error("no imdb result")),
+    enabled:
+      open &&
+      mode === "auto-confirm" &&
+      parsedTitle.strategy === "imdb-id" &&
+      !!imdbQuery.data,
+    retry: false,
+  })
+
   // Search query (debounced, search mode only)
   const searchYear =
     !userHasEdited && parsedTitle.strategy === "search" ? parsedTitle.year : undefined
@@ -198,7 +249,7 @@ export function MatchDialog({
   })
 
   const matchMutation = useMutation({
-    mutationFn: (result: TmdbResult) =>
+    mutationFn: (result: { tmdbId: number; mediaType: "movie" | "tv" }) =>
       postMatch(folderId, {
         title: dirTitle,
         tmdbId: result.tmdbId,
@@ -224,20 +275,28 @@ export function MatchDialog({
 
   const isPending = matchMutation.isPending || unmatchMutation.isPending
 
-  // For tmdb-id auto-confirm: we know the ID, show minimal card (POST fetches full details)
-  const autoConfirmResult: TmdbResult | null =
-    parsedTitle.strategy === "imdb-id" && imdbQuery.data
-      ? imdbQuery.data
-      : parsedTitle.strategy === "tmdb-id"
-        ? {
-            tmdbId: parsedTitle.tmdbId,
-            mediaType: folderType,
-            title: dirTitle,
-            year: null,
-            posterPath: null,
-            voteAverage: 0,
-          }
+  const autoConfirmResult: TmdbPreviewDetails | null =
+    parsedTitle.strategy === "tmdb-id"
+      ? (tmdbIdDetailsQuery.data ?? null)
+      : parsedTitle.strategy === "imdb-id"
+        ? (imdbDetailsQuery.data ?? null)
         : null
+
+  const isAutoConfirmLoading =
+    (parsedTitle.strategy === "tmdb-id" && tmdbIdDetailsQuery.isLoading) ||
+    (parsedTitle.strategy === "imdb-id" &&
+      (imdbQuery.isLoading || (!!imdbQuery.data && imdbDetailsQuery.isLoading)))
+
+  const isAutoConfirmError =
+    (parsedTitle.strategy === "tmdb-id" && tmdbIdDetailsQuery.isError) ||
+    (parsedTitle.strategy === "imdb-id" && (imdbQuery.isError || imdbDetailsQuery.isError))
+
+  // On auto-confirm error: toast + redirect to search (spec §6b)
+  React.useEffect(() => {
+    if (!isAutoConfirmError) return
+    toast.error("Could not resolve ID — try searching instead")
+    setMode("search")
+  }, [isAutoConfirmError]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -285,7 +344,7 @@ export function MatchDialog({
         {/* ── Auto-confirm (tmdb-id or imdb-id strategy) ─────────── */}
         {mode === "auto-confirm" && (
           <div className="flex flex-col gap-4">
-            {parsedTitle.strategy === "imdb-id" && imdbQuery.isLoading ? (
+            {isAutoConfirmLoading ? (
               <div className="flex items-center gap-3 rounded-md border p-3">
                 <Skeleton className="h-20 w-[53px] shrink-0 rounded" />
                 <div className="flex-1 space-y-2">
@@ -293,18 +352,17 @@ export function MatchDialog({
                   <Skeleton className="h-3 w-1/2" />
                 </div>
               </div>
-            ) : parsedTitle.strategy === "imdb-id" && imdbQuery.isError ? (
-              <p className="text-sm text-destructive">
-                Could not resolve IMDB ID. Try searching instead.
-              </p>
             ) : autoConfirmResult ? (
               <div className="flex items-center gap-3 rounded-md border p-3">
                 <PosterThumb posterPath={autoConfirmResult.posterPath} title={autoConfirmResult.title} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{autoConfirmResult.title}</p>
-                  {autoConfirmResult.year && (
-                    <p className="text-xs text-muted-foreground">{autoConfirmResult.year}</p>
-                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {autoConfirmResult.year ?? "Unknown year"}
+                    {autoConfirmResult.certification ? ` · ${autoConfirmResult.certification}` : ""}
+                    {" · ★ "}
+                    {autoConfirmResult.voteAverage.toFixed(1)}
+                  </p>
                 </div>
               </div>
             ) : null}
@@ -313,21 +371,14 @@ export function MatchDialog({
                 variant="ghost"
                 size="sm"
                 onClick={() => setMode("search")}
-                disabled={
-                  isPending || (parsedTitle.strategy === "imdb-id" && imdbQuery.isLoading)
-                }
+                disabled={isPending || isAutoConfirmLoading}
               >
                 Search instead
               </Button>
               <Button
                 size="sm"
                 onClick={() => autoConfirmResult && matchMutation.mutate(autoConfirmResult)}
-                disabled={
-                  isPending ||
-                  !autoConfirmResult ||
-                  (parsedTitle.strategy === "imdb-id" &&
-                    (imdbQuery.isLoading || imdbQuery.isError))
-                }
+                disabled={isPending || !autoConfirmResult || isAutoConfirmLoading}
               >
                 {matchMutation.isPending ? "Saving…" : "Confirm match"}
               </Button>

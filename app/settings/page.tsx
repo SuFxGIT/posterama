@@ -11,10 +11,9 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle,
+  Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -36,6 +35,14 @@ async function clearCache(): Promise<{ deleted: number }> {
   const res = await fetch("/api/maintenance/clear-cache", { method: "POST" })
   if (!res.ok) throw new Error("Failed to clear cache")
   return res.json() as Promise<{ deleted: number }>
+}
+
+type SyncResult = { total: number; matched: number; skipped: number; errors: unknown[] }
+
+async function triggerSync(): Promise<SyncResult> {
+  const res = await fetch("/api/sync", { method: "POST" })
+  if (!res.ok) throw new Error("Sync failed")
+  return res.json() as Promise<SyncResult>
 }
 
 // ---------- helpers ----------
@@ -357,6 +364,19 @@ export default function SettingsPage() {
     },
   })
 
+  const syncMutation = useMutation({
+    mutationFn: triggerSync,
+    onSuccess: (data) => {
+      toast.success(
+        `Synced ${data.matched} title${data.matched === 1 ? "" : "s"} across ${data.total} folder${data.total === 1 ? "" : "s"}`
+      )
+      void qc.invalidateQueries({ queryKey: ["matches"] })
+    },
+    onError: () => {
+      toast.error("Sync failed — check your TMDB API key")
+    },
+  })
+
   const tmdbKey = settingsData?.tmdbApiKey ?? ""
   const fanartKey = settingsData?.fanartApiKey ?? ""
   const plexUrl = settingsData?.plexUrl ?? ""
@@ -417,16 +437,22 @@ export default function SettingsPage() {
                 Library Sync
               </CardTitle>
               <CardDescription>
-                Automatically fetch metadata from TMDB for each movie and TV show in your library on a scheduled basis.
+                Match each poster directory to a TMDB record automatically. Uses Plex GUIDs when available,
+                then falls back to embedded IDs and title search.
               </CardDescription>
-              <CardAction>
-                <Badge variant="secondary">Coming soon</Badge>
-              </CardAction>
             </CardHeader>
-            <CardContent>
-              <Button variant="outline" size="sm" disabled>
-                Configure Schedule
-              </Button>
+            <CardContent className="flex flex-col gap-3">
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={syncMutation.isPending}
+                  onClick={() => syncMutation.mutate()}
+                >
+                  {syncMutation.isPending ? "Syncing…" : "Sync Now"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">Scheduled sync: coming soon.</p>
             </CardContent>
           </Card>
 

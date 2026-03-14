@@ -209,7 +209,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     cardWidth={cardWidth}
                     hasPoster={poster.hasPoster}
                     onDeleteFolder={() => setPendingDelete(poster.title)}
-                    isMatchEligible={parseDirectoryTitle(poster.title).strategy !== "none"}
+                    isMatchEligible={parseDirectoryTitle(poster.title).strategy !== "none" || (poster.title in matches)}
                     isMatched={poster.title in matches}
                     onMatchClick={() => setMatchDialogTitle(poster.title)}
                   />
