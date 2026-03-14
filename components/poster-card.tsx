@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, Link, MoreHorizontal, Pencil, Trash2, Unlink } from "lucide-react"
+import { ImageOff, Link, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -112,19 +112,6 @@ export function PosterCard({
           ) : (
             <Badge variant="outline">Collection</Badge>
           )}
-          {isMatchEligible && (
-            <button
-              type="button"
-              onClick={onMatchClick}
-              className={cn(
-                "flex size-5 items-center justify-center rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isMatched ? "text-foreground" : "text-muted-foreground"
-              )}
-              aria-label={isMatched ? "Matched — click to manage" : "Not matched — click to match"}
-            >
-              {isMatched ? <Link className="size-3.5" /> : <Unlink className="size-3.5" />}
-            </button>
-          )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -145,6 +132,12 @@ export function PosterCard({
                   <Pencil />
                   Edit Poster
                 </DropdownMenuItem>
+                {isMatchEligible && (
+                  <DropdownMenuItem onSelect={onMatchClick}>
+                    <Link />
+                    {isMatched ? "Fix Match" : "Match"}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
