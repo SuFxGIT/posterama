@@ -1,9 +1,13 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
+import { mkdir } from "fs/promises"
+import { join } from "path"
 import { nanoid } from "nanoid"
 import { db } from "@/lib/db"
 import { assetFolders } from "@/lib/schema"
 import { createAssetFolderSchema } from "@/lib/validators"
+
+const ASSETS_ROOT = process.env.ASSETS_PATH ?? "/assets"
 
 export async function GET() {
   try {
@@ -23,7 +27,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
 
-    const { label, type, path, plexLibraryKeys } = parsed.data
+    const { label, type, path, plexLibraryKeys, createDir } = parsed.data
+    let folderPath = path
+
+    if (createDir) {
+      if (path.includes("/") || path.includes("\\") || path.includes("\0")) {
+        return NextResponse.json({ error: "Invalid folder name" }, { status: 400 })
+      }
+      folderPath = join(ASSETS_ROOT, path.trim())
+      try {
+        await mkdir(folderPath)
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code
+        if (code === "EEXIST") {
+          return NextResponse.json(
+            { error: "A folder with that name already exists — select it from the list" },
+            { status: 409 }
+          )
+        }
+        throw err
+      }
+    }
+
     const now = Date.now()
 
     const [folder] = db
@@ -32,7 +57,7 @@ export async function POST(request: Request) {
         id: nanoid(),
         label,
         type,
-        path,
+        path: folderPath,
         plexLibraryKeys: plexLibraryKeys ? JSON.stringify(plexLibraryKeys) : null,
         createdAt: now,
         updatedAt: now,
