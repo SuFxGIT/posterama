@@ -5,7 +5,8 @@ import { THUMBS_DIR } from "@/lib/constants"
 import { logger } from "@/lib/logger"
 
 export async function clearThumbnails(
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  signal?: AbortSignal
 ): Promise<{ deleted: number }> {
   let entries: string[]
   try {
@@ -23,6 +24,7 @@ export async function clearThumbnails(
 
   let deleted = 0
   for (const entry of files) {
+    if (signal?.aborted) break
     const fullPath = join(THUMBS_DIR, entry)
     try {
       unlinkSync(fullPath)
