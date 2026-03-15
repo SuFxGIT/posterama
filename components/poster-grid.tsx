@@ -2,8 +2,7 @@
 
 import * as React from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ImageOff } from "lucide-react"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { toast } from "sonner"
@@ -84,9 +83,8 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const [matchDialogTitle, setMatchDialogTitle] = React.useState<string | null>(null)
 
   const qc = useQueryClient()
-  const deleteMutation = usePersistentMutation({
-    storageKey: `posterama:pendingDeleteTitle:${folderId}`,
-    mutationFn: (title) => deletePosterTitle(folderId, title),
+  const deleteMutation = useMutation({
+    mutationFn: (title: string) => deletePosterTitle(folderId, title),
     onSuccess: () => {
       toast.success("Title deleted")
       void qc.invalidateQueries({ queryKey: ["posters", folderId] })
@@ -245,10 +243,10 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
             <AlertDialogCancel onClick={() => setPendingDelete(null)}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={deleteMutation.isPendingFor(pendingDelete ?? "")}
+              disabled={deleteMutation.isPending}
               onClick={() => { if (pendingDelete) deleteMutation.mutate(pendingDelete) }}
             >
-              {deleteMutation.isPendingFor(pendingDelete ?? "") ? "Deleting…" : "Delete"}
+              {deleteMutation.isPending ? "Deleting…" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

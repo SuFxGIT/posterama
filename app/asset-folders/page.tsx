@@ -1,8 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { FolderOpen, FolderX, FolderPlus, Loader2, MoreHorizontal, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { SidebarTrigger } from "@/components/ui/sidebar"
@@ -53,9 +52,8 @@ export default function AssetFoldersPage() {
     queryFn: fetchFolders,
   })
 
-  const deleteMutation = usePersistentMutation({
-    storageKey: "posterama:pendingDelete",
-    mutationFn: (id) => deleteFolder(id),
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteFolder(id),
     onSuccess: () => {
       toast.success("Folder deleted")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
@@ -64,9 +62,8 @@ export default function AssetFoldersPage() {
     onError: () => { toast.error("Failed to delete folder") },
   })
 
-  const cleanMutation = usePersistentMutation<{ deleted: number }>({
-    storageKey: "posterama:pendingClean",
-    mutationFn: async (id) => {
+  const cleanMutation = useMutation({
+    mutationFn: async (id: string) => {
       const res = await fetch(`/api/asset-folders/${id}/clean-empty`, { method: "POST" })
       if (!res.ok) throw new Error("Failed to clean empty folders")
       return res.json() as Promise<{ deleted: number }>
@@ -83,9 +80,8 @@ export default function AssetFoldersPage() {
     onError: () => { toast.error("Failed to clean empty folders") },
   })
 
-  const createMutation = usePersistentMutation<{ created: number; skipped: number }>({
-    storageKey: "posterama:pendingCreateFromPlex",
-    mutationFn: async (id) => {
+  const createMutation = useMutation({
+    mutationFn: async (id: string) => {
       const res = await fetch(`/api/asset-folders/${id}/create-from-plex`, { method: "POST" })
       if (!res.ok) {
         const err = (await res.json()) as { error: string }
@@ -178,7 +174,9 @@ export default function AssetFoldersPage() {
                 </Badge>
 
                 <div className="shrink-0">
-                  {(deleteMutation.isPendingFor(folder.id) || cleanMutation.isPendingFor(folder.id) || createMutation.isPendingFor(folder.id)) ? (
+                  {(deleteMutation.isPending && deleteMutation.variables === folder.id) ||
+                   (cleanMutation.isPending && cleanMutation.variables === folder.id) ||
+                   (createMutation.isPending && createMutation.variables === folder.id) ? (
                     <div className="flex size-8 items-center justify-center">
                       <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
                     </div>
@@ -260,9 +258,7 @@ export default function AssetFoldersPage() {
             <AlertDialogAction
               onClick={() => createTarget && createMutation.mutate(createTarget.id)}
             >
-              {createMutation.isPendingFor(createTarget?.id ?? "")
-                ? "Creating…"
-                : "Create Folders"}
+              {createMutation.isPending ? "Creating…" : "Create Folders"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -283,7 +279,7 @@ export default function AssetFoldersPage() {
               onClick={() => cleanTarget && cleanMutation.mutate(cleanTarget.id)}
               variant="destructive"
             >
-              {cleanMutation.isPendingFor(cleanTarget?.id ?? "") ? "Deleting…" : "Delete Empty Folders"}
+              {cleanMutation.isPending ? "Deleting…" : "Delete Empty Folders"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -304,7 +300,7 @@ export default function AssetFoldersPage() {
               onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
               variant="destructive"
             >
-              {deleteMutation.isPendingFor(deleteTarget?.id ?? "") ? "Deleting…" : "Delete"}
+              {deleteMutation.isPending ? "Deleting…" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
