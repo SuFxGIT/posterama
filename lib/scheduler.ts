@@ -25,11 +25,14 @@ const g = global as typeof globalThis & {
   _posteramaScheduler?: boolean
   _posteramaJobs?: Map<string, ScheduledTask>
   _posteramaCancelControllers?: Map<string, AbortController>
+  _posteramaRunPromises?: Map<string, Promise<void>>
 }
 if (!g._posteramaJobs) g._posteramaJobs = new Map()
 if (!g._posteramaCancelControllers) g._posteramaCancelControllers = new Map()
+if (!g._posteramaRunPromises) g._posteramaRunPromises = new Map()
 const jobs = g._posteramaJobs
 const controllers = g._posteramaCancelControllers
+const runPromises = g._posteramaRunPromises
 
 function scheduleJob(id: string, cronExpr: string): void {
   if (jobs.has(id)) {
@@ -43,37 +46,50 @@ export async function runTask(id: string): Promise<void> {
   const handler = TASK_HANDLERS[id]
   if (!handler) throw new Error(`Unknown task: ${id}`)
 
+  // If already running, attach to the existing run — prevents duplicate concurrent runs
+  // and keeps the re-fired mutation (from usePersistentMutation on refresh) pending
+  // until the original task actually finishes.
+  const existing = runPromises.get(id)
+  if (existing) return existing
+
   const controller = new AbortController()
   controllers.set(id, controller)
   setProgress(id, { current: 0, total: 0 })
   logger.info({ msg: "task_started", taskId: id })
-  try {
-    await handler(controller.signal, (current, total) => setProgress(id, { current, total }))
-    clearProgress(id)
-    if (!controller.signal.aborted) {
+
+  const promise = (async () => {
+    try {
+      await handler(controller.signal, (current, total) => setProgress(id, { current, total }))
+      clearProgress(id)
+      if (!controller.signal.aborted) {
+        db.update(scheduledTasks)
+          .set({ lastRunAt: Date.now(), lastRunStatus: "success", lastRunError: null })
+          .where(eq(scheduledTasks.id, id))
+          .run()
+        logger.info({ msg: "task_completed", taskId: id })
+      } else {
+        logger.info({ msg: "task_cancelled", taskId: id })
+      }
+    } catch (err) {
+      clearProgress(id)
+      if (controller.signal.aborted) {
+        logger.info({ msg: "task_cancelled", taskId: id })
+        return
+      }
+      const message = err instanceof Error ? err.message : String(err)
       db.update(scheduledTasks)
-        .set({ lastRunAt: Date.now(), lastRunStatus: "success", lastRunError: null })
+        .set({ lastRunAt: Date.now(), lastRunStatus: "error", lastRunError: message })
         .where(eq(scheduledTasks.id, id))
         .run()
-      logger.info({ msg: "task_completed", taskId: id })
-    } else {
-      logger.info({ msg: "task_cancelled", taskId: id })
+      logger.error({ msg: "task_failed", taskId: id, err: message })
+    } finally {
+      controllers.delete(id)
+      runPromises.delete(id)
     }
-  } catch (err) {
-    clearProgress(id)
-    if (controller.signal.aborted) {
-      logger.info({ msg: "task_cancelled", taskId: id })
-      return
-    }
-    const message = err instanceof Error ? err.message : String(err)
-    db.update(scheduledTasks)
-      .set({ lastRunAt: Date.now(), lastRunStatus: "error", lastRunError: message })
-      .where(eq(scheduledTasks.id, id))
-      .run()
-    logger.error({ msg: "task_failed", taskId: id, err: message })
-  } finally {
-    controllers.delete(id)
-  }
+  })()
+
+  runPromises.set(id, promise)
+  return promise
 }
 
 export function cancelTask(id: string): boolean {
