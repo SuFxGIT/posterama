@@ -23,12 +23,16 @@ migrate(db, {
 // Seed default scheduled tasks (skips if already present)
 db.insert(scheduledTasks)
   .values([
-    { id: "library-sync",     label: "Library Sync",          enabled: 0, cronExpr: "0 3 * * *" },
-    { id: "library-resync",   label: "Library Re-sync",       enabled: 0, cronExpr: "0 3 * * 0" },
+    { id: "library-sync",     label: "Quick Sync",            enabled: 0, cronExpr: "0 3 * * *" },
+    { id: "library-resync",   label: "Full Sync",             enabled: 0, cronExpr: "0 3 * * 0" },
     { id: "clear-thumbnails", label: "Clear Thumbnail Cache", enabled: 0, cronExpr: "0 4 * * 0" },
   ])
   .onConflictDoNothing()
   .run()
+
+// Keep labels up to date for existing installs (idempotent)
+db.update(scheduledTasks).set({ label: "Quick Sync" }).where(eq(scheduledTasks.id, "library-sync")).run()
+db.update(scheduledTasks).set({ label: "Full Sync" }).where(eq(scheduledTasks.id, "library-resync")).run()
 
 export function getAssetFolderById(id: string) {
   return db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()

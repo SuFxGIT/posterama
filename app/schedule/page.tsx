@@ -277,8 +277,8 @@ type SyncCardProps = {
 }
 
 const SYNC_DESCRIPTIONS: Record<string, string> = {
-  "library-sync":   "Scan all asset folders and match unmatched poster directories to TMDB.",
-  "library-resync": "Re-sync all poster directories, including already-matched titles. Slower than a standard sync.",
+  "library-sync":   "Match unmatched poster directories to TMDB. Skips already-matched titles.",
+  "library-resync": "Re-match all poster directories, including already-matched titles. Slower than Quick Sync.",
 }
 
 function SyncCard({
