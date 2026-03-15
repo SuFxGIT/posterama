@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Image, Play, RefreshCw, RotateCcw, Tag, Trash2, X } from "lucide-react"
+import { Image as ImageIcon, Play, RefreshCw, RotateCcw, Tag, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -173,7 +173,7 @@ function TaskSection({
             onChange={(e) => setCustomCron(e.target.value)}
             onBlur={handleCustomBlur}
             placeholder="0 3 * * *"
-            className="w-36 font-mono text-xs"
+            className="w-36 font-mono"
             aria-label="Custom cron expression"
           />
         )}
@@ -199,10 +199,10 @@ function TaskSection({
             <span className="text-xs text-muted-foreground">Last run:</span>
             <span className="text-xs">{formatRelative(task.lastRunAt)}</span>
             {task.lastRunStatus === "success" && (
-              <Badge variant="outline" className="text-xs">Success</Badge>
+              <Badge variant="outline">Success</Badge>
             )}
             {task.lastRunStatus === "error" && (
-              <Badge variant="destructive" className="text-xs">Error</Badge>
+              <Badge variant="destructive">Error</Badge>
             )}
           </div>
           {task.lastRunStatus === "error" && task.lastRunError && (
@@ -232,7 +232,7 @@ function CacheStatsRow({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold">{stat.label} Cache</p>
+        <p className="text-xs font-medium">{stat.label} Cache</p>
         <Button
           variant="destructive"
           size="sm"
@@ -352,7 +352,7 @@ function ClearThumbnailsCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Image className="size-4" aria-hidden="true" />
+          <ImageIcon className="size-4" aria-hidden="true" />
           Image Cache
         </CardTitle>
       </CardHeader>
