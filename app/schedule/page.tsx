@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Play, RefreshCw, RotateCcw, Trash2, X } from "lucide-react"
+import { Image, Play, RefreshCw, RotateCcw, Tag, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -291,7 +291,7 @@ function SyncCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <RefreshCw className="size-4" aria-hidden="true" />
+          <Tag className="size-4" aria-hidden="true" />
           Metadata
         </CardTitle>
       </CardHeader>
@@ -351,7 +351,7 @@ function ClearThumbnailsCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Trash2 className="size-4" aria-hidden="true" />
+          <Image className="size-4" aria-hidden="true" />
           {task.label}
         </CardTitle>
         <CardDescription>
