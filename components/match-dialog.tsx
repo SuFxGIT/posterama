@@ -296,7 +296,7 @@ export function MatchDialog({
     if (!isAutoConfirmError) return
     toast.error("Could not resolve ID — try searching instead")
     setMode("search")
-  }, [isAutoConfirmError]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isAutoConfirmError])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
