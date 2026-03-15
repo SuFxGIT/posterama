@@ -179,22 +179,9 @@ function TaskSection({
         )}
       </div>
 
-      {/* Bottom row: progress (left) + run times (right) */}
+      {/* Bottom row: run times (left) + progress (right) */}
       <div className="flex items-end justify-between gap-4">
-        <div className="flex-1">
-          {showProgress && (
-            <div className="flex flex-col gap-1.5">
-              <Progress
-                value={Math.round((progress!.current / progress!.total) * 100)}
-                className="h-2"
-              />
-              <span className="text-xs text-muted-foreground">
-                {progress!.current} / {progress!.total}
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Last run:</span>
             <span className="text-xs">{formatRelative(task.lastRunAt)}</span>
@@ -212,6 +199,19 @@ function TaskSection({
             <span className="text-xs text-muted-foreground">Next run:</span>
             <span className="text-xs">{formatNextRun(task.nextRun)}</span>
           </div>
+        </div>
+        <div className="flex-1">
+          {showProgress && (
+            <div className="flex flex-col gap-1.5 items-end">
+              <Progress
+                value={Math.round((progress!.current / progress!.total) * 100)}
+                className="h-2 w-full"
+              />
+              <span className="text-xs text-muted-foreground">
+                {progress!.current} / {progress!.total}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </div>
