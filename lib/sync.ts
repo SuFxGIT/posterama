@@ -60,14 +60,15 @@ export async function syncFolder(
 
   // Get already-matched titles
   const existingRows = db
-    .select({ title: posterMatches.title })
+    .select({ title: posterMatches.title, isManual: posterMatches.isManual })
     .from(posterMatches)
     .where(eq(posterMatches.folderId, folderId))
     .all()
   const matchedSet = new Set(existingRows.map((r) => r.title))
+  const manualSet = new Set(existingRows.filter((r) => r.isManual === 1).map((r) => r.title))
 
   const targets = force
-    ? allTitles
+    ? allTitles.filter((t) => !manualSet.has(t))
     : allTitles.filter((t) => !matchedSet.has(t))
 
   // Build Plex TMDB map — best-effort; failure is non-fatal
@@ -147,10 +148,10 @@ export async function syncFolder(
           .run()
 
         tx.insert(posterMatches)
-          .values({ folderId, title, tmdbId: resolvedTmdbId!, mediaType, matchedAt: now })
+          .values({ folderId, title, tmdbId: resolvedTmdbId!, mediaType, isManual: 0, matchedAt: now })
           .onConflictDoUpdate({
             target: [posterMatches.folderId, posterMatches.title],
-            set: { tmdbId: resolvedTmdbId!, mediaType, matchedAt: now },
+            set: { tmdbId: resolvedTmdbId!, mediaType, isManual: 0, matchedAt: now },
           })
           .run()
       })

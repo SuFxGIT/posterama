@@ -74,6 +74,7 @@ export const posterMatches = sqliteTable(
     title: text("title").notNull(),
     tmdbId: integer("tmdb_id").notNull(),
     mediaType: text("media_type", { enum: ["movie", "tv"] }).notNull(),
+    isManual: integer("is_manual").notNull().default(0),
     matchedAt: integer("matched_at").notNull().default(sql`(unixepoch() * 1000)`),
   },
   (table) => [primaryKey({ columns: [table.folderId, table.title] })]

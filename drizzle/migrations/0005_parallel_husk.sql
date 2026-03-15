@@ -1,0 +1,1 @@
+ALTER TABLE `poster_matches` ADD `is_manual` integer DEFAULT 0 NOT NULL;

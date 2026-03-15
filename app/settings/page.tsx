@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, XCircle, KeyRound, RefreshCw, Trash2 } from "lucide-react"
+import { Checkbox } from "@/components/ui/checkbox"
 import { toast } from "sonner"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -39,8 +40,9 @@ async function clearCache(): Promise<{ deleted: number }> {
 
 type SyncResult = { total: number; matched: number; skipped: number; errors: unknown[] }
 
-async function triggerSync(): Promise<SyncResult> {
-  const res = await fetch("/api/sync", { method: "POST" })
+async function triggerSync(force: boolean): Promise<SyncResult> {
+  const url = force ? "/api/sync?force=true" : "/api/sync"
+  const res = await fetch(url, { method: "POST" })
   if (!res.ok) throw new Error("Sync failed")
   return res.json() as Promise<SyncResult>
 }
@@ -345,6 +347,7 @@ function PlexSection({ initialUrl, initialToken }: PlexSectionProps) {
 export default function SettingsPage() {
   const qc = useQueryClient()
   const [confirmClearOpen, setConfirmClearOpen] = React.useState(false)
+  const [forceResync, setForceResync] = React.useState(false)
 
   const { data: settingsData, isLoading } = useQuery({
     queryKey: ["settings"],
@@ -447,11 +450,22 @@ export default function SettingsPage() {
                   variant="outline"
                   size="sm"
                   disabled={syncMutation.isPending}
-                  onClick={() => syncMutation.mutate()}
+                  onClick={() => syncMutation.mutate(forceResync)}
                 >
                   {syncMutation.isPending ? "Syncing…" : "Sync Now"}
                 </Button>
               </div>
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="force-resync"
+                  checked={forceResync}
+                  onCheckedChange={(v) => setForceResync(v === true)}
+                  disabled={syncMutation.isPending}
+                />
+                <FieldLabel htmlFor="force-resync" className="font-normal text-muted-foreground">
+                  Re-sync already matched titles
+                </FieldLabel>
+              </Field>
               <p className="text-xs text-muted-foreground">Scheduled sync: coming soon.</p>
             </CardContent>
           </Card>
