@@ -92,6 +92,10 @@ export async function runTask(id: string): Promise<void> {
   return promise
 }
 
+export function isTaskRunning(id: string): boolean {
+  return runPromises.has(id)
+}
+
 export function cancelTask(id: string): boolean {
   const controller = controllers.get(id)
   if (!controller) return false

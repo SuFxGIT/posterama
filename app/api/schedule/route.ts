@@ -4,6 +4,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { scheduledTasks } from "@/lib/schema"
 import { computeNextRun } from "@/lib/schedule-presets"
+import { isTaskRunning } from "@/lib/scheduler"
 import { logger } from "@/lib/logger"
 
 export type ScheduledTaskResponse = {
@@ -15,6 +16,7 @@ export type ScheduledTaskResponse = {
   lastRunStatus: string | null
   lastRunError: string | null
   nextRun: string | null
+  running: boolean
 }
 
 export async function GET() {
@@ -23,6 +25,7 @@ export async function GET() {
     const result: ScheduledTaskResponse[] = rows.map((row) => ({
       ...row,
       nextRun: computeNextRun(row.enabled, row.cronExpr),
+      running: isTaskRunning(row.id),
     }))
     return NextResponse.json(result)
   } catch (err) {

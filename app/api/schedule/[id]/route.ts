@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { scheduledTasks } from "@/lib/schema"
 import { patchScheduledTaskSchema } from "@/lib/validators"
-import { rescheduleTask } from "@/lib/scheduler"
+import { rescheduleTask, isTaskRunning } from "@/lib/scheduler"
 import { computeNextRun } from "@/lib/schedule-presets"
 import { logger } from "@/lib/logger"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
@@ -35,6 +35,7 @@ export async function PATCH(
     const result: ScheduledTaskResponse = {
       ...row,
       nextRun: computeNextRun(row.enabled, row.cronExpr),
+      running: isTaskRunning(id),
     }
     logger.info({ msg: "schedule_updated", taskId: id, enabled: row.enabled, cronExpr: row.cronExpr })
     return NextResponse.json(result)
