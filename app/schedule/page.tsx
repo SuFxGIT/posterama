@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -160,11 +160,13 @@ function TaskSection({
             <SelectValue placeholder="Select schedule" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="disabled">Disabled</SelectItem>
-            {SCHEDULE_PRESETS.map((p) => (
-              <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
-            ))}
-            <SelectItem value="custom">Custom</SelectItem>
+            <SelectGroup>
+              <SelectItem value="disabled">Disabled</SelectItem>
+              {SCHEDULE_PRESETS.map((p) => (
+                <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+              ))}
+              <SelectItem value="custom">Custom</SelectItem>
+            </SelectGroup>
           </SelectContent>
         </Select>
         {localSelectValue === "custom" && (
