@@ -376,6 +376,7 @@ function ClearThumbnailsCard({
 
 export default function SchedulePage() {
   const queryClient = useQueryClient()
+  const cancelledTaskIds = React.useRef(new Set<string>())
 
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ["scheduled-tasks"],
@@ -429,10 +430,16 @@ export default function SchedulePage() {
         if (!r.ok) throw new Error("Cancel failed")
         return r.json()
       }),
+    onMutate: (id) => {
+      cancelledTaskIds.current.add(id)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["scheduled-tasks"] })
     },
-    onError: () => toast.error("Failed to cancel task"),
+    onError: (_, id) => {
+      cancelledTaskIds.current.delete(id)
+      toast.error("Failed to cancel task")
+    },
   })
 
   const flushTmdbMutation = useMutation({
@@ -472,7 +479,15 @@ export default function SchedulePage() {
         (old: ScheduledTaskResponse[] | undefined) =>
           old ? old.map((t) => (t.id === data.id ? data : t)) : old,
       )
-      toast.success("Task completed")
+      if (cancelledTaskIds.current.has(data.id)) {
+        cancelledTaskIds.current.delete(data.id)
+        return
+      }
+      if (data.lastRunStatus === "error") {
+        toast.error(`${data.label} failed${data.lastRunError ? `: ${data.lastRunError}` : ""}`)
+      } else {
+        toast.success(`${data.label} completed`)
+      }
     },
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: ["scheduled-tasks"] })
