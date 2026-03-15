@@ -25,7 +25,7 @@ db.insert(scheduledTasks)
   .values([
     { id: "library-sync",     label: "Quick Sync",            enabled: 0, cronExpr: "0 3 * * *" },
     { id: "library-resync",   label: "Full Sync",             enabled: 0, cronExpr: "0 3 * * 0" },
-    { id: "clear-thumbnails", label: "Clear Thumbnail Cache", enabled: 0, cronExpr: "0 4 * * 0" },
+    { id: "clear-thumbnails", label: "Image Cache",           enabled: 0, cronExpr: "0 4 * * 0" },
   ])
   .onConflictDoNothing()
   .run()
@@ -33,6 +33,7 @@ db.insert(scheduledTasks)
 // Keep labels up to date for existing installs (idempotent)
 db.update(scheduledTasks).set({ label: "Quick Sync" }).where(eq(scheduledTasks.id, "library-sync")).run()
 db.update(scheduledTasks).set({ label: "Full Sync" }).where(eq(scheduledTasks.id, "library-resync")).run()
+db.update(scheduledTasks).set({ label: "Image Cache" }).where(eq(scheduledTasks.id, "clear-thumbnails")).run()
 
 export function getAssetFolderById(id: string) {
   return db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()

@@ -292,7 +292,7 @@ function SyncCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <RefreshCw className="size-4" aria-hidden="true" />
-          Library Sync
+          Metadata
         </CardTitle>
       </CardHeader>
       <CardContent>
