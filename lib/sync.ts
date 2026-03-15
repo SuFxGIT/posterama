@@ -98,21 +98,25 @@ export async function syncFolder(
 
   for (const title of targets) {
     let resolvedTmdbId: number | null = null
+    let matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | null = null
     const parsed = parseDirectoryTitle(title)
 
     try {
       // Priority 1: Plex GUID
       if (plexMap[title] != null) {
         resolvedTmdbId = plexMap[title]!
+        matchSource = "plex"
       }
       // Priority 2: embedded tmdb-id
       else if (parsed.strategy === "tmdb-id") {
         resolvedTmdbId = parsed.tmdbId
+        matchSource = "tmdb-id"
       }
       // Priority 3: embedded imdb-id
       else if (parsed.strategy === "imdb-id") {
         const found = await findByImdbId(parsed.imdbId, mediaType, apiKey)
         resolvedTmdbId = found.tmdbId
+        matchSource = "imdb-id"
       }
       // Priority 4: title+year search (auto-pick top result)
       else if (parsed.strategy === "search") {
@@ -126,6 +130,7 @@ export async function syncFolder(
           continue
         }
         resolvedTmdbId = results[0]!.tmdbId
+        matchSource = "search"
       }
       // Priority 5: skip
       else {
@@ -161,7 +166,7 @@ export async function syncFolder(
 
       matched++
       onProgress?.(1)
-      logger.info({ msg: "dir_synced", folderId, title, tmdbId: resolvedTmdbId })
+      logger.info({ msg: "dir_synced", folderId, title, tmdbId: resolvedTmdbId, via: matchSource })
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
       errors.push({ title, reason })
