@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
+  Card, CardContent, CardHeader, CardTitle,
 } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import {
@@ -352,17 +352,14 @@ function ClearThumbnailsCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Image className="size-4" aria-hidden="true" />
-          {task.label}
+          Image Cache
         </CardTitle>
-        <CardDescription>
-          Delete all cached WebP thumbnails. They will be regenerated automatically on next view.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <TaskSection
           task={task}
           icon={Trash2}
-          description=""
+          description="Delete all cached WebP thumbnails. They will be regenerated automatically on next view."
           isCancelling={isCancelling}
           onRun={onRun}
           onCancel={onCancel}
