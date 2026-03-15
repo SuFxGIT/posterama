@@ -5,13 +5,17 @@ import { db } from "@/lib/db"
 import { scheduledTasks } from "@/lib/schema"
 import { syncAllFolders } from "@/lib/sync"
 import { clearThumbnails } from "@/lib/thumbnails"
+import { setProgress, clearProgress } from "@/lib/progress"
 import { logger } from "@/lib/logger"
 
 // Task registry — add new tasks here only
-const TASK_HANDLERS: Record<string, () => Promise<void>> = {
-  "library-sync":     async () => { await syncAllFolders(false) },
-  "library-resync":   async () => { await syncAllFolders(true) },
-  "clear-thumbnails": async () => { await clearThumbnails() },
+const TASK_HANDLERS: Record<
+  string,
+  (onProgress: (current: number, total: number) => void) => Promise<void>
+> = {
+  "library-sync":     (onP) => syncAllFolders(false, onP).then(() => undefined),
+  "library-resync":   (onP) => syncAllFolders(true,  onP).then(() => undefined),
+  "clear-thumbnails": (onP) => clearThumbnails(onP).then(() => undefined),
 }
 
 // Store both guard flag and jobs Map on global so they survive HMR module reloads.
@@ -36,15 +40,18 @@ export async function runTask(id: string): Promise<void> {
   const handler = TASK_HANDLERS[id]
   if (!handler) throw new Error(`Unknown task: ${id}`)
 
+  setProgress(id, { current: 0, total: 0 })
   logger.info({ msg: "task_started", taskId: id })
   try {
-    await handler()
+    await handler((current, total) => setProgress(id, { current, total }))
+    clearProgress(id)
     db.update(scheduledTasks)
       .set({ lastRunAt: Date.now(), lastRunStatus: "success", lastRunError: null })
       .where(eq(scheduledTasks.id, id))
       .run()
     logger.info({ msg: "task_completed", taskId: id })
   } catch (err) {
+    clearProgress(id)
     const message = err instanceof Error ? err.message : String(err)
     db.update(scheduledTasks)
       .set({ lastRunAt: Date.now(), lastRunStatus: "error", lastRunError: message })
