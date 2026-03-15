@@ -242,7 +242,7 @@ function CacheStatsRow({
           {isFlushing ? <><Spinner data-icon="inline-start" />Flushing…</> : "Flush Cache"}
         </Button>
       </div>
-      <div className="rounded-md border divide-x grid grid-cols-3 sm:grid-cols-6 text-xs">
+      <div className="border divide-x grid grid-cols-3 sm:grid-cols-6 text-xs">
         {[
           { label: "Hits",     value: stat.hits.toLocaleString() },
           { label: "Misses",   value: stat.misses.toLocaleString() },
