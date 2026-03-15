@@ -17,7 +17,6 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Progress } from "@/components/ui/progress"
-import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { TaskProgress } from "@/lib/progress"
@@ -68,7 +67,6 @@ type TaskSectionProps = {
   task: ScheduledTaskResponse
   icon: React.ElementType
   description: string
-  isRunning: boolean
   isCancelling: boolean
   onRun: (id: string) => void
   onCancel: (id: string) => void
@@ -77,7 +75,7 @@ type TaskSectionProps = {
 
 function TaskSection({
   task, icon: Icon, description,
-  isRunning, isCancelling, onRun, onCancel, onPatch,
+  isCancelling, onRun, onCancel, onPatch,
 }: TaskSectionProps) {
   const [localSelectValue, setLocalSelectValue] = React.useState(() => getSelectValue(task))
   const [customCron, setCustomCron] = React.useState(task.cronExpr)
@@ -107,12 +105,12 @@ function TaskSection({
     queryKey: ["task-progress", task.id],
     queryFn: (): Promise<TaskProgress | null> =>
       fetch(`/api/schedule/${task.id}/progress`).then((r) => r.json()),
-    enabled: isRunning,
+    enabled: task.running,
     refetchInterval: 500,
     refetchIntervalInBackground: false,
   })
 
-  const showProgress = isRunning && progress != null && progress.total > 0
+  const showProgress = task.running && progress != null && progress.total > 0
 
   return (
     <div className="flex flex-col gap-4">
@@ -129,16 +127,16 @@ function TaskSection({
           <Button
             variant="outline"
             size="sm"
-            disabled={isRunning}
+            disabled={task.running}
             onClick={() => onRun(task.id)}
           >
-            {isRunning ? (
+            {task.running ? (
               <><Spinner data-icon="inline-start" />Running…</>
             ) : (
               <><Play data-icon="inline-start" />Run Now</>
             )}
           </Button>
-          {isRunning && (
+          {task.running && (
             <Button
               variant="destructive"
               size="sm"
@@ -269,7 +267,6 @@ type SyncCardProps = {
   syncTask: ScheduledTaskResponse
   resyncTask: ScheduledTaskResponse
   tmdbCache: CacheStats | null
-  isRunningSyncFor: (id: string) => boolean
   isCancelling: boolean
   cancelVariables: string | undefined
   onRun: (id: string) => void
@@ -286,7 +283,7 @@ const SYNC_DESCRIPTIONS: Record<string, string> = {
 
 function SyncCard({
   syncTask, resyncTask, tmdbCache,
-  isRunningSyncFor, isCancelling, cancelVariables,
+  isCancelling, cancelVariables,
   onRun, onCancel, onPatch,
   onFlushTmdb, isFlushingTmdb,
 }: SyncCardProps) {
@@ -304,7 +301,6 @@ function SyncCard({
             task={syncTask}
             icon={RefreshCw}
             description={SYNC_DESCRIPTIONS["library-sync"]!}
-            isRunning={isRunningSyncFor(syncTask.id)}
             isCancelling={isCancelling && cancelVariables === syncTask.id}
             onRun={onRun}
             onCancel={onCancel}
@@ -315,7 +311,6 @@ function SyncCard({
             task={resyncTask}
             icon={RotateCcw}
             description={SYNC_DESCRIPTIONS["library-resync"]!}
-            isRunning={isRunningSyncFor(resyncTask.id)}
             isCancelling={isCancelling && cancelVariables === resyncTask.id}
             onRun={onRun}
             onCancel={onCancel}
@@ -341,14 +336,12 @@ function SyncCard({
 
 function ClearThumbnailsCard({
   task,
-  isRunning,
   isCancelling,
   onRun,
   onCancel,
   onPatch,
 }: {
   task: ScheduledTaskResponse
-  isRunning: boolean
   isCancelling: boolean
   onRun: (id: string) => void
   onCancel: (id: string) => void
@@ -370,7 +363,6 @@ function ClearThumbnailsCard({
           task={task}
           icon={Trash2}
           description=""
-          isRunning={isRunning}
           isCancelling={isCancelling}
           onRun={onRun}
           onCancel={onCancel}
@@ -393,6 +385,11 @@ export default function SchedulePage() {
         if (!r.ok) throw new Error("Failed to load tasks")
         return r.json() as Promise<ScheduledTaskResponse[]>
       }),
+    // Poll at 2 s while any task is running; idle otherwise (window focus refetch still applies)
+    refetchInterval: (query) => {
+      const data = query.state.data as ScheduledTaskResponse[] | undefined
+      return data?.some((t) => t.running) ? 2_000 : false
+    },
   })
 
   const { data: cacheStats = [] } = useQuery({
@@ -433,6 +430,9 @@ export default function SchedulePage() {
         if (!r.ok) throw new Error("Cancel failed")
         return r.json()
       }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["scheduled-tasks"] })
+    },
     onError: () => toast.error("Failed to cancel task"),
   })
 
@@ -449,22 +449,36 @@ export default function SchedulePage() {
     onError: () => toast.error("Failed to flush cache"),
   })
 
-  const { mutate: runNow, isPendingFor } = usePersistentMutation<ScheduledTaskResponse>({
-    storageKey: "posterama:pendingRunNow",
-    mutationFn: (id) =>
+  const runNowMutation = useMutation({
+    mutationFn: (id: string) =>
       fetch(`/api/schedule/${id}/run`, { method: "POST" }).then((r) => {
         if (!r.ok) throw new Error("Run failed")
         return r.json() as Promise<ScheduledTaskResponse>
       }),
-    onSuccess: (data, id) => {
+    // Optimistically mark the task as running so the button flips immediately.
+    // Cancel any in-flight background polls first — otherwise a poll that lands
+    // between onMutate and the POST reaching the server would overwrite the
+    // optimistic running: true with a stale running: false from the GET response.
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: ["scheduled-tasks"] })
       queryClient.setQueryData(
         ["scheduled-tasks"],
         (old: ScheduledTaskResponse[] | undefined) =>
-          old ? old.map((t) => (t.id === id ? data : t)) : old,
+          old?.map((t) => (t.id === id ? { ...t, running: true } : t))
+      )
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(
+        ["scheduled-tasks"],
+        (old: ScheduledTaskResponse[] | undefined) =>
+          old ? old.map((t) => (t.id === data.id ? data : t)) : old,
       )
       toast.success("Task completed")
     },
-    onError: () => toast.error("Task failed"),
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ["scheduled-tasks"] })
+      toast.error("Task failed")
+    },
   })
 
   const syncTask    = tasks.find((t) => t.id === "library-sync")
@@ -490,10 +504,9 @@ export default function SchedulePage() {
                   syncTask={syncTask}
                   resyncTask={resyncTask}
                   tmdbCache={tmdbCache}
-                  isRunningSyncFor={isPendingFor}
                   isCancelling={cancelMutation.isPending}
                   cancelVariables={cancelMutation.variables}
-                  onRun={runNow}
+                  onRun={(id) => runNowMutation.mutate(id)}
                   onCancel={(id) => cancelMutation.mutate(id)}
                   onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
                   onFlushTmdb={() => flushTmdbMutation.mutate()}
@@ -503,9 +516,8 @@ export default function SchedulePage() {
               {clearTask && (
                 <ClearThumbnailsCard
                   task={clearTask}
-                  isRunning={isPendingFor(clearTask.id)}
                   isCancelling={cancelMutation.isPending && cancelMutation.variables === clearTask.id}
-                  onRun={runNow}
+                  onRun={(id) => runNowMutation.mutate(id)}
                   onCancel={(id) => cancelMutation.mutate(id)}
                   onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
                 />
