@@ -383,6 +383,7 @@ export default function SettingsPage() {
                 API keys for external metadata services. Keys are stored locally and never shared.
               </CardDescription>
             </CardHeader>
+            <Separator />
             <CardContent>
               {isLoading ? (
                 <p className="text-xs text-muted-foreground">Loading…</p>
@@ -419,6 +420,7 @@ export default function SettingsPage() {
                 Manage cached and synced data.
               </CardDescription>
             </CardHeader>
+            <Separator />
             <CardContent>
               <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">

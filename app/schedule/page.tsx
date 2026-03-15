@@ -295,6 +295,7 @@ function SyncCard({
           Metadata
         </CardTitle>
       </CardHeader>
+      <Separator />
       <CardContent>
         <div className="flex flex-col gap-6">
           <TaskSection
@@ -355,6 +356,7 @@ function ClearThumbnailsCard({
           Image Cache
         </CardTitle>
       </CardHeader>
+      <Separator />
       <CardContent>
         <TaskSection
           task={task}
