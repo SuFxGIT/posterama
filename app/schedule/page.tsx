@@ -116,12 +116,12 @@ function TaskSection({
     <div className="flex flex-col gap-4">
       {/* Header row: title + buttons */}
       <div className="flex flex-row items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <p className="flex items-center gap-2 text-sm font-semibold">
+        <div className="flex flex-col gap-0.5">
+          <p className="flex items-center gap-2 text-xs font-medium">
             <Icon className="size-4" aria-hidden="true" />
             {task.label}
           </p>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
         <div className="flex gap-1.5 shrink-0">
           <Button
