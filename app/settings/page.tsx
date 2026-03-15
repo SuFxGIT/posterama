@@ -37,7 +37,6 @@ async function clearCache(): Promise<{ deleted: number }> {
   return res.json() as Promise<{ deleted: number }>
 }
 
-
 // ---------- helpers ----------
 
 function useAutoReset(reset: () => void, active: boolean) {

@@ -3,6 +3,8 @@
 // "Disabled" is handled separately in the UI (sends { enabled: false }) and is NOT in this array.
 // The UI dropdown renders: ["Disabled", ...SCHEDULE_PRESETS, "Custom"]
 
+import { CronExpressionParser } from "cron-parser"
+
 export const SCHEDULE_PRESETS = [
   { label: "Every 6 hours",     value: "0 */6 * * *"  },
   { label: "Every 12 hours",    value: "0 */12 * * *" },
@@ -11,8 +13,6 @@ export const SCHEDULE_PRESETS = [
 ] as const
 
 export type SchedulePreset = typeof SCHEDULE_PRESETS[number]
-
-import { CronExpressionParser } from "cron-parser"
 
 export function computeNextRun(enabled: number, cronExpr: string): string | null {
   if (!enabled) return null
