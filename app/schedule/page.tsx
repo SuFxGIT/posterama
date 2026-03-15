@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Play, RefreshCw, RotateCcw, Trash2, Clock } from "lucide-react"
+import { Play, RefreshCw, RotateCcw, Trash2, Clock, X } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -71,11 +71,13 @@ function formatNextRun(nextRun: string | null): string {
 type TaskCardProps = {
   task: ScheduledTaskResponse
   isRunning: boolean
+  isCancelling: boolean
   onRun: (id: string) => void
+  onCancel: (id: string) => void
   onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
 }
 
-function TaskCard({ task, isRunning, onRun, onPatch }: TaskCardProps) {
+function TaskCard({ task, isRunning, isCancelling, onRun, onCancel, onPatch }: TaskCardProps) {
   const meta = TASK_META[task.id]
   const Icon = meta?.icon ?? Clock
 
@@ -129,19 +131,34 @@ function TaskCard({ task, isRunning, onRun, onPatch }: TaskCardProps) {
           </CardTitle>
           <CardDescription>{meta?.description}</CardDescription>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={isRunning}
-          onClick={() => onRun(task.id)}
-          className="shrink-0"
-        >
-          {isRunning ? (
-            <><Spinner data-icon="inline-start" />Running…</>
-          ) : (
-            <><Play data-icon="inline-start" />Run Now</>
+        <div className="flex gap-1.5 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isRunning}
+            onClick={() => onRun(task.id)}
+          >
+            {isRunning ? (
+              <><Spinner data-icon="inline-start" />Running…</>
+            ) : (
+              <><Play data-icon="inline-start" />Run Now</>
+            )}
+          </Button>
+          {isRunning && (
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={isCancelling}
+              onClick={() => onCancel(task.id)}
+            >
+              {isCancelling ? (
+                <><Spinner data-icon="inline-start" />Cancelling…</>
+              ) : (
+                <><X data-icon="inline-start" />Cancel</>
+              )}
+            </Button>
           )}
-        </Button>
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {/* Schedule picker */}
@@ -248,6 +265,15 @@ export default function SchedulePage() {
     onError: () => toast.error("Failed to update schedule"),
   })
 
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) =>
+      fetch(`/api/schedule/${id}/cancel`, { method: "POST" }).then((r) => {
+        if (!r.ok) throw new Error("Cancel failed")
+        return r.json()
+      }),
+    onError: () => toast.error("Failed to cancel task"),
+  })
+
   const { mutate: runNow, isPendingFor } = usePersistentMutation<ScheduledTaskResponse>({
     storageKey: "posterama:pendingRunNow",
     mutationFn: (id) =>
@@ -284,7 +310,9 @@ export default function SchedulePage() {
                 key={task.id}
                 task={task}
                 isRunning={isPendingFor(task.id)}
+                isCancelling={cancelMutation.isPending && cancelMutation.variables === task.id}
                 onRun={runNow}
+                onCancel={(id) => cancelMutation.mutate(id)}
                 onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
               />
             ))
