@@ -16,9 +16,11 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { Progress } from "@/components/ui/progress"
 import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
+import type { TaskProgress } from "@/lib/progress"
 
 // ---------- metadata ----------
 
@@ -105,14 +107,41 @@ function TaskCard({ task, isRunning, onRun, onPatch }: TaskCardProps) {
     }
   }
 
+  // Poll progress endpoint while task is running
+  const { data: progress } = useQuery<TaskProgress | null>({
+    queryKey: ["task-progress", task.id],
+    queryFn: (): Promise<TaskProgress | null> =>
+      fetch(`/api/schedule/${task.id}/progress`).then((r) => r.json()),
+    enabled: isRunning,
+    refetchInterval: 500,
+    refetchIntervalInBackground: false,
+  })
+
+  const showProgress = isRunning && progress != null && progress.total > 0
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Icon className="size-4" aria-hidden="true" />
-          {task.label}
-        </CardTitle>
-        <CardDescription>{meta?.description}</CardDescription>
+      <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <CardTitle className="flex items-center gap-2">
+            <Icon className="size-4" aria-hidden="true" />
+            {task.label}
+          </CardTitle>
+          <CardDescription>{meta?.description}</CardDescription>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isRunning}
+          onClick={() => onRun(task.id)}
+          className="shrink-0"
+        >
+          {isRunning ? (
+            <><Spinner data-icon="inline-start" />Running…</>
+          ) : (
+            <><Play data-icon="inline-start" />Run Now</>
+          )}
+        </Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {/* Schedule picker */}
@@ -142,41 +171,43 @@ function TaskCard({ task, isRunning, onRun, onPatch }: TaskCardProps) {
           )}
         </div>
 
-        {/* Last / next run */}
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Last run:</span>
-            <span className="text-xs">{formatRelative(task.lastRunAt)}</span>
-            {task.lastRunStatus === "success" && (
-              <Badge variant="outline" className="text-xs">Success</Badge>
-            )}
-            {task.lastRunStatus === "error" && (
-              <Badge variant="destructive" className="text-xs">Error</Badge>
+        {/* Bottom row: progress (left) + run times (right) */}
+        <div className="flex items-end justify-between gap-4">
+          {/* Left: progress bar — only while running and total is known */}
+          <div className="flex-1">
+            {showProgress && (
+              <div className="flex flex-col gap-1.5">
+                <Progress
+                  value={Math.round((progress!.current / progress!.total) * 100)}
+                  className="h-2"
+                />
+                <span className="text-xs text-muted-foreground">
+                  {progress!.current} / {progress!.total}
+                </span>
+              </div>
             )}
           </div>
-          {task.lastRunStatus === "error" && task.lastRunError && (
-            <p className="text-xs text-destructive truncate">{task.lastRunError}</p>
-          )}
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Next run:</span>
-            <span className="text-xs">{formatNextRun(task.nextRun)}</span>
-          </div>
-        </div>
 
-        {/* Run Now */}
-        <div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isRunning}
-            onClick={() => onRun(task.id)}
-          >
-            {isRunning ? (
-              <><Spinner data-icon="inline-start" />Running…</>
-            ) : (
-              <><Play data-icon="inline-start" />Run Now</>
+          {/* Right: last run + next run */}
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Last run:</span>
+              <span className="text-xs">{formatRelative(task.lastRunAt)}</span>
+              {task.lastRunStatus === "success" && (
+                <Badge variant="outline" className="text-xs">Success</Badge>
+              )}
+              {task.lastRunStatus === "error" && (
+                <Badge variant="destructive" className="text-xs">Error</Badge>
+              )}
+            </div>
+            {task.lastRunStatus === "error" && task.lastRunError && (
+              <p className="text-xs text-destructive truncate max-w-48">{task.lastRunError}</p>
             )}
-          </Button>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Next run:</span>
+              <span className="text-xs">{formatNextRun(task.nextRun)}</span>
+            </div>
+          </div>
         </div>
       </CardContent>
     </Card>
