@@ -35,3 +35,10 @@ export const matchPosterSchema = z.object({
 })
 
 export type MatchPosterInput = z.infer<typeof matchPosterSchema>
+
+export const patchScheduledTaskSchema = z.object({
+  enabled: z.boolean().optional(),
+  cronExpr: z.string().min(1).optional(),
+})
+
+export type PatchScheduledTaskInput = z.infer<typeof patchScheduledTaskSchema>

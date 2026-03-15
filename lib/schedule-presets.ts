@@ -11,3 +11,14 @@ export const SCHEDULE_PRESETS = [
 ] as const
 
 export type SchedulePreset = typeof SCHEDULE_PRESETS[number]
+
+import { CronExpressionParser } from "cron-parser"
+
+export function computeNextRun(enabled: number, cronExpr: string): string | null {
+  if (!enabled) return null
+  try {
+    return CronExpressionParser.parse(cronExpr).next().toDate().toISOString()
+  } catch {
+    return null
+  }
+}
