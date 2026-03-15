@@ -5,6 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
 import { ImageOff } from "lucide-react"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { toast } from "sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PosterCard } from "@/components/poster-card"
@@ -177,15 +178,25 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
             Failed to load posters.
           </div>
         ) : posters.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-            <ImageOff className="size-10 text-muted-foreground" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">No posters found in this folder.</p>
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ImageOff aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>No Posters</EmptyTitle>
+              <EmptyDescription>No posters found in this folder.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : displayPosters.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-            <ImageOff className="size-10 text-muted-foreground" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">No posters match your search.</p>
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ImageOff aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>No Results</EmptyTitle>
+              <EmptyDescription>No posters match your search.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
             {virtualizer.getVirtualItems().map((item) => {

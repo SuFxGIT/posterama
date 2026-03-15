@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
 import { FolderOpen, FolderX, FolderPlus, Loader2, MoreHorizontal, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
@@ -135,24 +136,24 @@ export default function AssetFoldersPage() {
           </div>
         ) : folders.length === 0 ? (
           /* Empty state */
-          <div className="flex flex-col items-center justify-center gap-6 h-full min-h-64 text-center">
-            <div className="flex size-20 items-center justify-center rounded-none border-2 border-dashed border-border bg-muted/30">
-              <FolderOpen className="size-9 text-muted-foreground" aria-hidden="true" />
-            </div>
-            <div className="flex flex-col gap-2 max-w-sm min-w-0">
-              <h2 className="text-xl font-semibold" style={{ textWrap: "balance" }}>
-                No Asset Folders
-              </h2>
-              <p className="text-sm text-muted-foreground" style={{ textWrap: "balance" }}>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FolderOpen aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>No Asset Folders</EmptyTitle>
+              <EmptyDescription>
                 Add a folder to start browsing your poster library. Folders should be subdirectories
                 of the <code>/assets</code> mount.
-              </p>
-            </div>
-            <Button onClick={openAdd}>
-              <Plus aria-hidden="true" />
-              Add Folder
-            </Button>
-          </div>
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button onClick={openAdd}>
+                <Plus data-icon="inline-start" aria-hidden="true" />
+                Add Folder
+              </Button>
+            </EmptyContent>
+          </Empty>
         ) : (
           /* Folder list */
           <div className="flex flex-col gap-2 max-w-2xl">
