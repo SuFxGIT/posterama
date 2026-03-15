@@ -1,7 +1,12 @@
 // lib/tmdb.ts
 // Server-only module — never import in Client Components.
 
+import { cacheGet, cacheSet } from "@/lib/cache"
+
 const TMDB_BASE = "https://api.themoviedb.org"
+const CACHE_NAME = "tmdb"
+const TTL_SHORT  = 60 * 60 * 1000        // 1 h — search results
+const TTL_LONG   = 24 * 60 * 60 * 1000   // 24 h — ID lookups & details
 
 export class TmdbConfigError extends Error {
   constructor() {
@@ -80,9 +85,22 @@ export type TmdbTvDetails = {
 async function tmdbFetch(
   path: string,
   params: Record<string, string>,
-  apiKey: string
+  apiKey: string,
+  ttlMs: number = TTL_LONG
 ): Promise<unknown> {
   if (!apiKey) throw new TmdbConfigError()
+
+  const cacheKey =
+    path +
+    "?" +
+    Object.entries(params)
+      .sort()
+      .map(([k, v]) => `${k}=${v}`)
+      .join("&")
+
+  const cached = cacheGet(CACHE_NAME, cacheKey)
+  if (cached !== null) return cached
+
   const url = new URL(`${TMDB_BASE}${path}`)
   url.searchParams.set("api_key", apiKey)
   for (const [k, v] of Object.entries(params)) {
@@ -90,7 +108,9 @@ async function tmdbFetch(
   }
   const res = await fetch(url.toString())
   if (!res.ok) throw new TmdbUpstreamError(res.status)
-  return res.json() as Promise<unknown>
+  const data = (await res.json()) as unknown
+  cacheSet(CACHE_NAME, cacheKey, data, ttlMs)
+  return data
 }
 
 export async function searchMovies(
@@ -100,7 +120,7 @@ export async function searchMovies(
 ): Promise<TmdbSearchResult[]> {
   const params: Record<string, string> = { query }
   if (year != null) params.year = String(year)
-  const data = await tmdbFetch("/3/search/movie", params, apiKey)
+  const data = await tmdbFetch("/3/search/movie", params, apiKey, TTL_SHORT)
   const results = (data as { results: Record<string, unknown>[] }).results ?? []
   return results.map((r) => ({
     tmdbId: r.id as number,
@@ -121,7 +141,7 @@ export async function searchTv(
 ): Promise<TmdbSearchResult[]> {
   const params: Record<string, string> = { query }
   if (year != null) params.first_air_date_year = String(year)
-  const data = await tmdbFetch("/3/search/tv", params, apiKey)
+  const data = await tmdbFetch("/3/search/tv", params, apiKey, TTL_SHORT)
   const results = (data as { results: Record<string, unknown>[] }).results ?? []
   return results.map((r) => ({
     tmdbId: r.id as number,
