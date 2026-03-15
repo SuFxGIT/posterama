@@ -279,8 +279,29 @@ export const scheduledTasksQueryOptions = queryOptions({
 ```
 
 Two mutations per card:
-- **Schedule mutation** (`useMutation` for PATCH) — on success invalidate `['scheduled-tasks']`
-- **Run Now mutation** (`useMutation` for POST `.../run`) — on success invalidate `['scheduled-tasks']` + toast
+- **Schedule mutation** — plain `useMutation` for PATCH (non-destructive, no refresh persistence needed) — on success invalidate `['scheduled-tasks']`
+- **Run Now mutation** — **`usePersistentMutation`** for all three tasks. All scheduled task runs are long-running operations; the user must see the spinner survive a browser refresh (CLAUDE.md rule #8). One shared instance covers all three task ids:
+
+```ts
+const { mutate: runNow, isPendingFor } = usePersistentMutation({
+  storageKey: "posterama:pendingRunNow",
+  mutationFn: (id: string) =>
+    fetch(`/api/schedule/${id}/run`, { method: "POST" }).then(r => {
+      if (!r.ok) throw new Error("Failed")
+      return r.json() as Promise<ScheduledTaskResponse>
+    }),
+  onSuccess: (data, id) => {
+    queryClient.setQueryData(
+      ['scheduled-tasks'],
+      (old: ScheduledTaskResponse[]) => old.map(t => t.id === id ? data : t)
+    )
+    toast.success("Task completed")
+  },
+  onError: (id) => toast.error(`Failed to run task`),
+})
+
+// Per-card: disabled={isPendingFor(task.id)}  onClick={() => runNow(task.id)}
+```
 
 ---
 
@@ -309,6 +330,7 @@ import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
+import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
 import { toast } from "sonner"
 import { Play, RefreshCw, RotateCcw, Trash2 } from "lucide-react"
 ```
@@ -380,8 +402,9 @@ const TASK_META: Record<string, { description: string; icon: React.ElementType }
     </div>
     {/* Run Now button — right side of header */}
     {/* shadcn rule: Button has no isPending prop — compose with Spinner + data-icon + disabled */}
-    <Button variant="outline" size="sm" disabled={runMutation.isPending} onClick={...}>
-      {runMutation.isPending
+    {/* usePersistentMutation: spinner survives browser refresh; user always sees in-progress state */}
+    <Button variant="outline" size="sm" disabled={isPendingFor(task.id)} onClick={() => runNow(task.id)}>
+      {isPendingFor(task.id)
         ? <><Spinner data-icon="inline-start" />Running…</>
         : <><Play data-icon="inline-start" />Run Now</>}
     </Button>

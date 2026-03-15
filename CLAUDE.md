@@ -39,7 +39,7 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 7. **Follow the shadcn radix-lyra preset.** All UI must be consistent with the preset's conventions. When in doubt, read the `shadcn` skill.
 
-8. **Use `usePersistentMutation` for destructive filesystem operations.** Any mutation that deletes or writes to disk (e.g. deleting title folders, clearing thumbnails) must use `usePersistentMutation` from `@/hooks/use-persistent-mutation` instead of `useMutation`. This keeps the loading state alive across browser refreshes and auto-retries interrupted operations on remount. Regular non-destructive mutations (form saves, API key tests) use plain `useMutation`.
+8. **Use `usePersistentMutation` for any long-running or destructive operation.** Any mutation that (a) deletes or writes to disk, or (b) takes meaningful time to complete (e.g. library sync, thumbnail clearing, scheduled task runs) must use `usePersistentMutation` from `@/hooks/use-persistent-mutation` instead of `useMutation`. This keeps the loading state alive across browser refreshes — so the user always knows an operation is in progress even after a reload — and auto-retries interrupted operations on remount. Regular fast mutations (form saves, API key tests, settings toggles) use plain `useMutation`.
 
 9. **Every task in a plan must name its skills.** When `writing-plans` produces a plan, each task block must contain a `**Skills:**` field listing every applicable skill from the table below, and a `Load skills` first step instructing the worker to read those skills in full. Use `none` only when no skill applies (and omit the load step in that case). Plans that skip this are invalid.
 
