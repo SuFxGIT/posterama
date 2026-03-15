@@ -42,7 +42,8 @@ export type GlobalSyncResult = {
  */
 export async function syncFolder(
   folderId: string,
-  force: boolean
+  force: boolean,
+  onProgress?: (increment: number) => void
 ): Promise<FolderSyncResult> {
   const folder = getAssetFolderById(folderId)
   if (!folder) throw new Error(`Folder not found: ${folderId}`)
@@ -121,6 +122,7 @@ export async function syncFolder(
             : await searchTv(parsed.title, parsed.year, apiKey)
         if (results.length === 0) {
           skipped++
+          onProgress?.(1)
           continue
         }
         resolvedTmdbId = results[0]!.tmdbId
@@ -128,6 +130,7 @@ export async function syncFolder(
       // Priority 5: skip
       else {
         skipped++
+        onProgress?.(1)
         continue
       }
 
@@ -157,10 +160,12 @@ export async function syncFolder(
       })
 
       matched++
+      onProgress?.(1)
       logger.info({ msg: "dir_synced", folderId, title, tmdbId: resolvedTmdbId })
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
       errors.push({ title, reason })
+      onProgress?.(1)
       logger.error({ msg: "dir_sync_failed", folderId, title, reason })
     }
   }
@@ -172,19 +177,50 @@ export async function syncFolder(
  * Syncs all registered asset folders sequentially.
  * Throws `TmdbConfigError` if no TMDB API key is set.
  */
-export async function syncAllFolders(force: boolean): Promise<GlobalSyncResult> {
+export async function syncAllFolders(
+  force: boolean,
+  onProgress?: (current: number, total: number) => void
+): Promise<GlobalSyncResult> {
   const settings = getSettings()
   if (!settings?.tmdbApiKey) throw new TmdbConfigError()
 
   const folders = db.select({ id: assetFolders.id }).from(assetFolders).all()
 
+  // Pre-pass: count total targets across all folders (fast — readdir + DB filter, no TMDB calls)
+  let grandTotal = 0
+  for (const { id: fid } of folders) {
+    const f = getAssetFolderById(fid)
+    if (!f) continue
+    try {
+      const existing = db
+        .select({ title: posterMatches.title, isManual: posterMatches.isManual })
+        .from(posterMatches)
+        .where(eq(posterMatches.folderId, fid))
+        .all()
+      const matchedSet = new Set(existing.map((r) => r.title))
+      const manualSet = new Set(existing.filter((r) => r.isManual === 1).map((r) => r.title))
+      const dirs = readdirSync(f.path, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => e.name)
+      grandTotal += force
+        ? dirs.filter((t) => !manualSet.has(t)).length
+        : dirs.filter((t) => !matchedSet.has(t)).length
+    } catch {
+      // folder unreadable — will fail gracefully in main loop
+    }
+  }
+  onProgress?.(0, grandTotal)
+
   let totalMatched = 0
   let totalSkipped = 0
   const allErrors: (SyncError & { folderId: string })[] = []
+  let processed = 0
 
   for (const { id } of folders) {
     try {
-      const result = await syncFolder(id, force)
+      const result = await syncFolder(id, force, () => {
+        onProgress?.(++processed, grandTotal)
+      })
       totalMatched += result.matched
       totalSkipped += result.skipped
       allErrors.push(...result.errors.map((e) => ({ ...e, folderId: id })))
