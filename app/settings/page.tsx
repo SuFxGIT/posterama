@@ -1,13 +1,11 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, XCircle, KeyRound, RefreshCw, Trash2 } from "lucide-react"
-import { Checkbox } from "@/components/ui/checkbox"
+import { Check, XCircle, KeyRound, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -39,14 +37,6 @@ async function clearCache(): Promise<{ deleted: number }> {
   return res.json() as Promise<{ deleted: number }>
 }
 
-type SyncResult = { total: number; matched: number; skipped: number; errors: unknown[] }
-
-async function triggerSync(force: boolean): Promise<SyncResult> {
-  const url = force ? "/api/sync?force=true" : "/api/sync"
-  const res = await fetch(url, { method: "POST" })
-  if (!res.ok) throw new Error("Sync failed")
-  return res.json() as Promise<SyncResult>
-}
 
 // ---------- helpers ----------
 
@@ -348,7 +338,6 @@ function PlexSection({ initialUrl, initialToken }: PlexSectionProps) {
 export default function SettingsPage() {
   const qc = useQueryClient()
   const [confirmClearOpen, setConfirmClearOpen] = React.useState(false)
-  const [forceResync, setForceResync] = React.useState(false)
 
   const { data: settingsData, isLoading } = useQuery({
     queryKey: ["settings"],
@@ -365,19 +354,6 @@ export default function SettingsPage() {
     },
     onError: () => {
       toast.error("Failed to clear cache")
-    },
-  })
-
-  const syncMutation = useMutation({
-    mutationFn: triggerSync,
-    onSuccess: (data) => {
-      toast.success(
-        `Synced ${data.matched} title${data.matched === 1 ? "" : "s"} across ${data.total} folder${data.total === 1 ? "" : "s"}`
-      )
-      void qc.invalidateQueries({ queryKey: ["matches"] })
-    },
-    onError: () => {
-      toast.error("Sync failed — check your TMDB API key")
     },
   })
 
@@ -430,47 +406,6 @@ export default function SettingsPage() {
                   <PlexSection initialUrl={plexUrl} initialToken={plexToken} />
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          {/* Library Sync */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <RefreshCw className="size-4" aria-hidden="true" />
-                Library Sync
-              </CardTitle>
-              <CardDescription>
-                Match each poster directory to a TMDB record automatically. Uses Plex GUIDs when available,
-                then falls back to embedded IDs and title search.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={syncMutation.isPending}
-                  onClick={() => syncMutation.mutate(forceResync)}
-                >
-                  {syncMutation.isPending ? "Syncing…" : "Sync Now"}
-                </Button>
-              </div>
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="force-resync"
-                  checked={forceResync}
-                  onCheckedChange={(v) => setForceResync(v === true)}
-                  disabled={syncMutation.isPending}
-                />
-                <FieldLabel htmlFor="force-resync" className="font-normal text-muted-foreground">
-                  Re-sync already matched titles
-                </FieldLabel>
-              </Field>
-              <p className="text-xs text-muted-foreground">
-                Configure automatic sync on the{" "}
-                <Link href="/schedule" className="underline">Scheduled Tasks</Link> page.
-              </p>
             </CardContent>
           </Card>
 
