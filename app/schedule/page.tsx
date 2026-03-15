@@ -203,13 +203,13 @@ function TaskSection({
         <div className="flex-1">
           {showProgress && (
             <div className="flex flex-col gap-1.5 items-end">
+              <span className="text-xs text-muted-foreground">
+                {progress!.current} / {progress!.total}
+              </span>
               <Progress
                 value={Math.round((progress!.current / progress!.total) * 100)}
                 className="h-2 w-full"
               />
-              <span className="text-xs text-muted-foreground">
-                {progress!.current} / {progress!.total}
-              </span>
             </div>
           )}
         </div>
