@@ -93,3 +93,20 @@ export const scheduledTasks = sqliteTable("scheduled_tasks", {
 })
 
 export type ScheduledTask = typeof scheduledTasks.$inferSelect
+
+export const apiCache = sqliteTable(
+  "api_cache",
+  {
+    cacheName: text("cache_name").notNull(),
+    key:       text("key").notNull(),
+    data:      text("data").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.cacheName, table.key] })]
+)
+
+export const apiCacheStats = sqliteTable("api_cache_stats", {
+  name:   text("name").primaryKey(),
+  hits:   integer("hits").notNull().default(0),
+  misses: integer("misses").notNull().default(0),
+})
