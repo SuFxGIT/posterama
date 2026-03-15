@@ -11,6 +11,11 @@
       "sourceType": "github",
       "computedHash": "a1f04f375fe3e7619c838352fe730e3f65d31702c195694481a5aa97d8cd0e42"
     },
+    "cron-scheduling": {
+      "source": "claude-dev-suite/claude-dev-suite",
+      "sourceType": "github",
+      "computedHash": "b53f74dc21d6d09e3f3dd83131f42cd813bd09c1dbd502febe3e9d55be027b62"
+    },
     "drizzle-orm": {
       "source": "bobmatnyc/claude-mpm-skills",
       "sourceType": "github",

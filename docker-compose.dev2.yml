@@ -1,0 +1,21 @@
+services:
+  posterama:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: posterama-dev
+    ports:
+      - "5174:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+      - /mnt/user/projects/git/posterama/config_temp_for-testing:/config
+      - /mnt/user/data/other/syncthing/asset_folder:/assets:rw
+    environment:
+      - NODE_ENV=development
+      - DB_PATH=/config/posterama.db
+    restart: unless-stopped
+
+volumes:
+  posterama_config:
