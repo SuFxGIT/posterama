@@ -81,3 +81,15 @@ export const posterMatches = sqliteTable(
 )
 
 export type PosterMatch = typeof posterMatches.$inferSelect
+
+export const scheduledTasks = sqliteTable("scheduled_tasks", {
+  id: text("id").primaryKey(),            // "library-sync" | "library-resync" | "clear-thumbnails"
+  label: text("label").notNull(),
+  enabled: integer("enabled").notNull().default(0),
+  cronExpr: text("cron_expr").notNull().default("0 3 * * *"),
+  lastRunAt: integer("last_run_at"),
+  lastRunStatus: text("last_run_status"), // "success" | "error" | null
+  lastRunError: text("last_run_error"),
+})
+
+export type ScheduledTask = typeof scheduledTasks.$inferSelect

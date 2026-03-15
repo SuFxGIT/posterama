@@ -4,7 +4,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator"
 import { eq } from "drizzle-orm"
 import path from "path"
 import * as schema from "./schema"
-import { assetFolders, settings } from "./schema"
+import { assetFolders, scheduledTasks, settings } from "./schema"
 import type { UpdateSettingsInput } from "./validators"
 
 const DB_PATH = process.env.DB_PATH ?? "/config/posterama.db"
@@ -19,6 +19,16 @@ export const db = drizzle(sqlite, { schema })
 migrate(db, {
   migrationsFolder: path.join(process.cwd(), "drizzle/migrations"),
 })
+
+// Seed default scheduled tasks (skips if already present)
+db.insert(scheduledTasks)
+  .values([
+    { id: "library-sync",     label: "Library Sync",          enabled: 0, cronExpr: "0 3 * * *" },
+    { id: "library-resync",   label: "Library Re-sync",       enabled: 0, cronExpr: "0 3 * * 0" },
+    { id: "clear-thumbnails", label: "Clear Thumbnail Cache", enabled: 0, cronExpr: "0 4 * * 0" },
+  ])
+  .onConflictDoNothing()
+  .run()
 
 export function getAssetFolderById(id: string) {
   return db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()
