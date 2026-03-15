@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Play, RefreshCw, RotateCcw, Trash2, Clock, X } from "lucide-react"
+import { Play, RefreshCw, RotateCcw, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -21,23 +21,7 @@ import { usePersistentMutation } from "@/hooks/use-persistent-mutation"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { TaskProgress } from "@/lib/progress"
-
-// ---------- metadata ----------
-
-const TASK_META: Record<string, { icon: React.ElementType; description: string }> = {
-  "library-sync": {
-    icon: RefreshCw,
-    description: "Scan all asset folders and match unmatched poster directories to TMDB.",
-  },
-  "library-resync": {
-    icon: RotateCcw,
-    description: "Re-sync all poster directories, including already-matched titles. Slower than a standard sync.",
-  },
-  "clear-thumbnails": {
-    icon: Trash2,
-    description: "Delete all cached WebP thumbnails. They will be regenerated automatically on next view.",
-  },
-}
+import type { CacheStats } from "@/lib/cache"
 
 // ---------- helpers ----------
 
@@ -66,10 +50,24 @@ function formatNextRun(nextRun: string | null): string {
   })
 }
 
-// ---------- TaskCard ----------
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 
-type TaskCardProps = {
+function hitRate(hits: number, misses: number): string {
+  const total = hits + misses
+  if (total === 0) return "—"
+  return `${Math.round((hits / total) * 100)}%`
+}
+
+// ---------- TaskSection (no Card wrapper — used inside a shared Card) ----------
+
+type TaskSectionProps = {
   task: ScheduledTaskResponse
+  icon: React.ElementType
+  description: string
   isRunning: boolean
   isCancelling: boolean
   onRun: (id: string) => void
@@ -77,15 +75,13 @@ type TaskCardProps = {
   onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
 }
 
-function TaskCard({ task, isRunning, isCancelling, onRun, onCancel, onPatch }: TaskCardProps) {
-  const meta = TASK_META[task.id]
-  const Icon = meta?.icon ?? Clock
-
-  // Local select state — stays "custom" while user types, even before PATCH succeeds
+function TaskSection({
+  task, icon: Icon, description,
+  isRunning, isCancelling, onRun, onCancel, onPatch,
+}: TaskSectionProps) {
   const [localSelectValue, setLocalSelectValue] = React.useState(() => getSelectValue(task))
   const [customCron, setCustomCron] = React.useState(task.cronExpr)
 
-  // Sync local state when server data changes (e.g. after a PATCH)
   React.useEffect(() => {
     setLocalSelectValue(getSelectValue(task))
     setCustomCron(task.cronExpr)
@@ -97,10 +93,8 @@ function TaskCard({ task, isRunning, isCancelling, onRun, onCancel, onPatch }: T
     if (value === "disabled") {
       onPatch(task.id, { enabled: false })
     } else if (value !== "custom") {
-      // Preset selected
       onPatch(task.id, { enabled: true, cronExpr: value })
     }
-    // "custom" — wait for Input blur before patching
   }
 
   function handleCustomBlur() {
@@ -109,7 +103,6 @@ function TaskCard({ task, isRunning, isCancelling, onRun, onCancel, onPatch }: T
     }
   }
 
-  // Poll progress endpoint while task is running
   const { data: progress } = useQuery<TaskProgress | null>({
     queryKey: ["task-progress", task.id],
     queryFn: (): Promise<TaskProgress | null> =>
@@ -122,14 +115,15 @@ function TaskCard({ task, isRunning, isCancelling, onRun, onCancel, onPatch }: T
   const showProgress = isRunning && progress != null && progress.total > 0
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <CardTitle className="flex items-center gap-2">
+    <div className="flex flex-col gap-4">
+      {/* Header row: title + buttons */}
+      <div className="flex flex-row items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <p className="flex items-center gap-2 text-sm font-semibold">
             <Icon className="size-4" aria-hidden="true" />
             {task.label}
-          </CardTitle>
-          <CardDescription>{meta?.description}</CardDescription>
+          </p>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>
         <div className="flex gap-1.5 shrink-0">
           <Button
@@ -159,73 +153,229 @@ function TaskCard({ task, isRunning, isCancelling, onRun, onCancel, onPatch }: T
             </Button>
           )}
         </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {/* Schedule picker */}
-        <div className="flex items-center gap-3">
-          <Select value={localSelectValue} onValueChange={handleSelectChange}>
-            <SelectTrigger size="sm" className="w-48">
-              <SelectValue placeholder="Select schedule" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="disabled">Disabled</SelectItem>
-              {SCHEDULE_PRESETS.map((p) => (
-                <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
-              ))}
-              <SelectItem value="custom">Custom</SelectItem>
-            </SelectContent>
-          </Select>
+      </div>
 
-          {localSelectValue === "custom" && (
-            <Input
-              value={customCron}
-              onChange={(e) => setCustomCron(e.target.value)}
-              onBlur={handleCustomBlur}
-              placeholder="0 3 * * *"
-              className="w-36 font-mono text-xs"
-              aria-label="Custom cron expression"
-            />
+      {/* Schedule picker */}
+      <div className="flex items-center gap-3">
+        <Select value={localSelectValue} onValueChange={handleSelectChange}>
+          <SelectTrigger size="sm" className="w-48">
+            <SelectValue placeholder="Select schedule" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="disabled">Disabled</SelectItem>
+            {SCHEDULE_PRESETS.map((p) => (
+              <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+            ))}
+            <SelectItem value="custom">Custom</SelectItem>
+          </SelectContent>
+        </Select>
+        {localSelectValue === "custom" && (
+          <Input
+            value={customCron}
+            onChange={(e) => setCustomCron(e.target.value)}
+            onBlur={handleCustomBlur}
+            placeholder="0 3 * * *"
+            className="w-36 font-mono text-xs"
+            aria-label="Custom cron expression"
+          />
+        )}
+      </div>
+
+      {/* Bottom row: progress (left) + run times (right) */}
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex-1">
+          {showProgress && (
+            <div className="flex flex-col gap-1.5">
+              <Progress
+                value={Math.round((progress!.current / progress!.total) * 100)}
+                className="h-2"
+              />
+              <span className="text-xs text-muted-foreground">
+                {progress!.current} / {progress!.total}
+              </span>
+            </div>
           )}
         </div>
-
-        {/* Bottom row: progress (left) + run times (right) */}
-        <div className="flex items-end justify-between gap-4">
-          {/* Left: progress bar — only while running and total is known */}
-          <div className="flex-1">
-            {showProgress && (
-              <div className="flex flex-col gap-1.5">
-                <Progress
-                  value={Math.round((progress!.current / progress!.total) * 100)}
-                  className="h-2"
-                />
-                <span className="text-xs text-muted-foreground">
-                  {progress!.current} / {progress!.total}
-                </span>
-              </div>
+        <div className="flex flex-col items-end gap-1">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Last run:</span>
+            <span className="text-xs">{formatRelative(task.lastRunAt)}</span>
+            {task.lastRunStatus === "success" && (
+              <Badge variant="outline" className="text-xs">Success</Badge>
+            )}
+            {task.lastRunStatus === "error" && (
+              <Badge variant="destructive" className="text-xs">Error</Badge>
             )}
           </div>
-
-          {/* Right: last run + next run */}
-          <div className="flex flex-col items-end gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Last run:</span>
-              <span className="text-xs">{formatRelative(task.lastRunAt)}</span>
-              {task.lastRunStatus === "success" && (
-                <Badge variant="outline" className="text-xs">Success</Badge>
-              )}
-              {task.lastRunStatus === "error" && (
-                <Badge variant="destructive" className="text-xs">Error</Badge>
-              )}
-            </div>
-            {task.lastRunStatus === "error" && task.lastRunError && (
-              <p className="text-xs text-destructive truncate max-w-48">{task.lastRunError}</p>
-            )}
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Next run:</span>
-              <span className="text-xs">{formatNextRun(task.nextRun)}</span>
-            </div>
+          {task.lastRunStatus === "error" && task.lastRunError && (
+            <p className="text-xs text-destructive truncate max-w-48">{task.lastRunError}</p>
+          )}
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Next run:</span>
+            <span className="text-xs">{formatNextRun(task.nextRun)}</span>
           </div>
         </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------- CacheStatsRow ----------
+
+function CacheStatsRow({
+  stat,
+  onFlush,
+  isFlushing,
+}: {
+  stat: CacheStats
+  onFlush: () => void
+  isFlushing: boolean
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold">{stat.label} Cache</p>
+        <Button
+          variant="destructive"
+          size="sm"
+          disabled={isFlushing || stat.totalKeys === 0}
+          onClick={onFlush}
+        >
+          {isFlushing ? <><Spinner data-icon="inline-start" />Flushing…</> : "Flush Cache"}
+        </Button>
+      </div>
+      <div className="rounded-md border divide-x grid grid-cols-3 sm:grid-cols-6 text-xs">
+        {[
+          { label: "Hits",     value: stat.hits.toLocaleString() },
+          { label: "Misses",   value: stat.misses.toLocaleString() },
+          { label: "Hit rate", value: hitRate(stat.hits, stat.misses) },
+          { label: "Keys",     value: stat.totalKeys.toLocaleString() },
+          { label: "Size",     value: formatBytes(stat.sizeBytes) },
+          { label: "Requests", value: (stat.hits + stat.misses).toLocaleString() },
+        ].map(({ label, value }) => (
+          <div key={label} className="flex flex-col gap-0.5 p-3">
+            <span className="text-muted-foreground">{label}</span>
+            <span className="font-medium tabular-nums">{value}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ---------- SyncCard (Library Sync + Re-Sync + TMDB cache) ----------
+
+type SyncCardProps = {
+  syncTask: ScheduledTaskResponse
+  resyncTask: ScheduledTaskResponse
+  tmdbCache: CacheStats | null
+  isRunningSyncFor: (id: string) => boolean
+  isCancelling: boolean
+  cancelVariables: string | undefined
+  onRun: (id: string) => void
+  onCancel: (id: string) => void
+  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
+  onFlushTmdb: () => void
+  isFlushingTmdb: boolean
+}
+
+const SYNC_DESCRIPTIONS: Record<string, string> = {
+  "library-sync":   "Scan all asset folders and match unmatched poster directories to TMDB.",
+  "library-resync": "Re-sync all poster directories, including already-matched titles. Slower than a standard sync.",
+}
+
+function SyncCard({
+  syncTask, resyncTask, tmdbCache,
+  isRunningSyncFor, isCancelling, cancelVariables,
+  onRun, onCancel, onPatch,
+  onFlushTmdb, isFlushingTmdb,
+}: SyncCardProps) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <RefreshCw className="size-4" aria-hidden="true" />
+          Library Sync
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col gap-6">
+          <TaskSection
+            task={syncTask}
+            icon={RefreshCw}
+            description={SYNC_DESCRIPTIONS["library-sync"]!}
+            isRunning={isRunningSyncFor(syncTask.id)}
+            isCancelling={isCancelling && cancelVariables === syncTask.id}
+            onRun={onRun}
+            onCancel={onCancel}
+            onPatch={onPatch}
+          />
+          <Separator />
+          <TaskSection
+            task={resyncTask}
+            icon={RotateCcw}
+            description={SYNC_DESCRIPTIONS["library-resync"]!}
+            isRunning={isRunningSyncFor(resyncTask.id)}
+            isCancelling={isCancelling && cancelVariables === resyncTask.id}
+            onRun={onRun}
+            onCancel={onCancel}
+            onPatch={onPatch}
+          />
+          {tmdbCache && (
+            <>
+              <Separator />
+              <CacheStatsRow
+                stat={tmdbCache}
+                onFlush={onFlushTmdb}
+                isFlushing={isFlushingTmdb}
+              />
+            </>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ---------- ClearThumbnailsCard (standalone) ----------
+
+function ClearThumbnailsCard({
+  task,
+  isRunning,
+  isCancelling,
+  onRun,
+  onCancel,
+  onPatch,
+}: {
+  task: ScheduledTaskResponse
+  isRunning: boolean
+  isCancelling: boolean
+  onRun: (id: string) => void
+  onCancel: (id: string) => void
+  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Trash2 className="size-4" aria-hidden="true" />
+          {task.label}
+        </CardTitle>
+        <CardDescription>
+          Delete all cached WebP thumbnails. They will be regenerated automatically on next view.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <TaskSection
+          task={task}
+          icon={Trash2}
+          description=""
+          isRunning={isRunning}
+          isCancelling={isCancelling}
+          onRun={onRun}
+          onCancel={onCancel}
+          onPatch={onPatch}
+        />
       </CardContent>
     </Card>
   )
@@ -244,6 +394,18 @@ export default function SchedulePage() {
         return r.json() as Promise<ScheduledTaskResponse[]>
       }),
   })
+
+  const { data: cacheStats = [] } = useQuery({
+    queryKey: ["cache-stats"],
+    queryFn: (): Promise<CacheStats[]> =>
+      fetch("/api/cache").then((r) => {
+        if (!r.ok) throw new Error("Failed to load cache stats")
+        return r.json() as Promise<CacheStats[]>
+      }),
+    refetchInterval: 5_000,
+  })
+
+  const tmdbCache = cacheStats.find((c) => c.name === "tmdb") ?? null
 
   const patchMutation = useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: { enabled?: boolean; cronExpr?: string } }) =>
@@ -274,6 +436,19 @@ export default function SchedulePage() {
     onError: () => toast.error("Failed to cancel task"),
   })
 
+  const flushTmdbMutation = useMutation({
+    mutationFn: () =>
+      fetch("/api/cache/tmdb/flush", { method: "POST" }).then((r) => {
+        if (!r.ok) throw new Error("Flush failed")
+        return r.json()
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["cache-stats"] })
+      toast.success("TMDB cache flushed")
+    },
+    onError: () => toast.error("Failed to flush cache"),
+  })
+
   const { mutate: runNow, isPendingFor } = usePersistentMutation<ScheduledTaskResponse>({
     storageKey: "posterama:pendingRunNow",
     mutationFn: (id) =>
@@ -292,6 +467,10 @@ export default function SchedulePage() {
     onError: () => toast.error("Task failed"),
   })
 
+  const syncTask    = tasks.find((t) => t.id === "library-sync")
+  const resyncTask  = tasks.find((t) => t.id === "library-resync")
+  const clearTask   = tasks.find((t) => t.id === "clear-thumbnails")
+
   return (
     <div className="flex flex-1 flex-col min-h-svh">
       <header className="flex h-14 items-center gap-2 px-4 border-b shrink-0">
@@ -305,17 +484,33 @@ export default function SchedulePage() {
           {isLoading ? (
             <p className="text-xs text-muted-foreground">Loading…</p>
           ) : (
-            tasks.map((task) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                isRunning={isPendingFor(task.id)}
-                isCancelling={cancelMutation.isPending && cancelMutation.variables === task.id}
-                onRun={runNow}
-                onCancel={(id) => cancelMutation.mutate(id)}
-                onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
-              />
-            ))
+            <>
+              {syncTask && resyncTask && (
+                <SyncCard
+                  syncTask={syncTask}
+                  resyncTask={resyncTask}
+                  tmdbCache={tmdbCache}
+                  isRunningSyncFor={isPendingFor}
+                  isCancelling={cancelMutation.isPending}
+                  cancelVariables={cancelMutation.variables}
+                  onRun={runNow}
+                  onCancel={(id) => cancelMutation.mutate(id)}
+                  onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
+                  onFlushTmdb={() => flushTmdbMutation.mutate()}
+                  isFlushingTmdb={flushTmdbMutation.isPending}
+                />
+              )}
+              {clearTask && (
+                <ClearThumbnailsCard
+                  task={clearTask}
+                  isRunning={isPendingFor(clearTask.id)}
+                  isCancelling={cancelMutation.isPending && cancelMutation.variables === clearTask.id}
+                  onRun={runNow}
+                  onCancel={(id) => cancelMutation.mutate(id)}
+                  onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
+                />
+              )}
+            </>
           )}
         </div>
       </main>
