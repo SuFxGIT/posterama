@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -70,7 +70,7 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip="Posterama">
-              <Link href="/">
+              <Link href="/dashboard">
                 <div className="flex size-8 items-center justify-center rounded-none bg-primary text-primary-foreground shrink-0">
                   <FolderOpen className="size-4" aria-hidden="true" />
                 </div>
@@ -82,6 +82,28 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
+        {/* Dashboard */}
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/dashboard"}
+                  tooltip="Dashboard"
+                >
+                  <Link href="/dashboard">
+                    <LayoutDashboard aria-hidden="true" />
+                    <span>Dashboard</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarSeparator />
+
         {/* Asset Folders */}
         <SidebarGroup>
           <SidebarGroupLabel>Asset Folders</SidebarGroupLabel>
