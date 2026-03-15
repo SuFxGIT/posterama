@@ -43,7 +43,8 @@ export type GlobalSyncResult = {
 export async function syncFolder(
   folderId: string,
   force: boolean,
-  onProgress?: (increment: number) => void
+  onProgress?: (increment: number) => void,
+  signal?: AbortSignal
 ): Promise<FolderSyncResult> {
   const folder = getAssetFolderById(folderId)
   if (!folder) throw new Error(`Folder not found: ${folderId}`)
@@ -97,6 +98,7 @@ export async function syncFolder(
   const errors: SyncError[] = []
 
   for (const title of targets) {
+    if (signal?.aborted) break
     let resolvedTmdbId: number | null = null
     let matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | null = null
     const parsed = parseDirectoryTitle(title)
@@ -184,7 +186,8 @@ export async function syncFolder(
  */
 export async function syncAllFolders(
   force: boolean,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  signal?: AbortSignal
 ): Promise<GlobalSyncResult> {
   const settings = getSettings()
   if (!settings?.tmdbApiKey) throw new TmdbConfigError()
@@ -222,10 +225,11 @@ export async function syncAllFolders(
   let processed = 0
 
   for (const { id } of folders) {
+    if (signal?.aborted) break
     try {
       const result = await syncFolder(id, force, () => {
         onProgress?.(++processed, grandTotal)
-      })
+      }, signal)
       totalMatched += result.matched
       totalSkipped += result.skipped
       allErrors.push(...result.errors.map((e) => ({ ...e, folderId: id })))
