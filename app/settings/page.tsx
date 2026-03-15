@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -466,7 +467,10 @@ export default function SettingsPage() {
                   Re-sync already matched titles
                 </FieldLabel>
               </Field>
-              <p className="text-xs text-muted-foreground">Scheduled sync: coming soon.</p>
+              <p className="text-xs text-muted-foreground">
+                Configure automatic sync on the{" "}
+                <Link href="/schedule" className="underline">Scheduled Tasks</Link> page.
+              </p>
             </CardContent>
           </Card>
 

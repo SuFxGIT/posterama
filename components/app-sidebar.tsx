@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard, Clock } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -159,6 +159,18 @@ export function AppSidebar() {
                   <Link href="/asset-folders">
                     <FolderOpen aria-hidden="true" />
                     <span>Asset Folders</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/schedule"}
+                  tooltip="Scheduled Tasks"
+                >
+                  <Link href="/schedule">
+                    <Clock aria-hidden="true" />
+                    <span>Scheduled Tasks</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
