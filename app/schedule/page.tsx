@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Image as ImageIcon, Play, RefreshCw, RotateCcw, Rss, Tag, Trash2, X } from "lucide-react"
+import { Image as ImageIcon, Play, RefreshCw, RotateCcw, Rss, Tag, Trash2, Tv, X } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -263,12 +263,40 @@ function CacheStatsRow({
   )
 }
 
+// ---------- TaskCard (shared card chrome) ----------
+
+function TaskCard({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: React.ElementType
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Icon className="size-4" aria-hidden="true" />
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <Separator />
+      <CardContent>
+        <div className="flex flex-col gap-6">
+          {children}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 // ---------- SyncCard (Library Sync + Re-Sync + TMDB cache) ----------
 
 type SyncCardProps = {
   syncTask: ScheduledTaskResponse
   resyncTask: ScheduledTaskResponse
-  plexWatcherTask: ScheduledTaskResponse | undefined
   tmdbCache: CacheStats | null
   isCancelling: boolean
   cancelVariables: string | undefined
@@ -286,72 +314,77 @@ const SYNC_DESCRIPTIONS: Record<string, string> = {
 }
 
 function SyncCard({
-  syncTask, resyncTask, plexWatcherTask, tmdbCache,
+  syncTask, resyncTask, tmdbCache,
   isCancelling, cancelVariables,
   onRun, onCancel, onPatch,
   onFlushTmdb, isFlushingTmdb,
 }: SyncCardProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Tag className="size-4" aria-hidden="true" />
-          Metadata
-        </CardTitle>
-      </CardHeader>
+    <TaskCard icon={Tag} title="Metadata">
+      <TaskSection
+        task={syncTask}
+        icon={RefreshCw}
+        description={SYNC_DESCRIPTIONS["library-sync"]!}
+        isCancelling={isCancelling && cancelVariables === syncTask.id}
+        onRun={onRun}
+        onCancel={onCancel}
+        onPatch={onPatch}
+      />
       <Separator />
-      <CardContent>
-        <div className="flex flex-col gap-6">
-          <TaskSection
-            task={syncTask}
-            icon={RefreshCw}
-            description={SYNC_DESCRIPTIONS["library-sync"]!}
-            isCancelling={isCancelling && cancelVariables === syncTask.id}
-            onRun={onRun}
-            onCancel={onCancel}
-            onPatch={onPatch}
-          />
+      <TaskSection
+        task={resyncTask}
+        icon={RotateCcw}
+        description={SYNC_DESCRIPTIONS["library-resync"]!}
+        isCancelling={isCancelling && cancelVariables === resyncTask.id}
+        onRun={onRun}
+        onCancel={onCancel}
+        onPatch={onPatch}
+      />
+      {tmdbCache && (
+        <>
           <Separator />
-          <TaskSection
-            task={resyncTask}
-            icon={RotateCcw}
-            description={SYNC_DESCRIPTIONS["library-resync"]!}
-            isCancelling={isCancelling && cancelVariables === resyncTask.id}
-            onRun={onRun}
-            onCancel={onCancel}
-            onPatch={onPatch}
+          <CacheStatsRow
+            stat={tmdbCache}
+            onFlush={onFlushTmdb}
+            isFlushing={isFlushingTmdb}
           />
-          {plexWatcherTask && (
-            <>
-              <Separator />
-              <TaskSection
-                task={plexWatcherTask}
-                icon={Rss}
-                description={SYNC_DESCRIPTIONS["plex-recently-added"]!}
-                isCancelling={isCancelling && cancelVariables === plexWatcherTask.id}
-                onRun={onRun}
-                onCancel={onCancel}
-                onPatch={onPatch}
-              />
-            </>
-          )}
-          {tmdbCache && (
-            <>
-              <Separator />
-              <CacheStatsRow
-                stat={tmdbCache}
-                onFlush={onFlushTmdb}
-                isFlushing={isFlushingTmdb}
-              />
-            </>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+        </>
+      )}
+    </TaskCard>
   )
 }
 
-// ---------- ClearThumbnailsCard (standalone) ----------
+// ---------- PlexCard ----------
+
+function PlexCard({
+  task,
+  isCancelling,
+  onRun,
+  onCancel,
+  onPatch,
+}: {
+  task: ScheduledTaskResponse
+  isCancelling: boolean
+  onRun: (id: string) => void
+  onCancel: (id: string) => void
+  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
+}) {
+  return (
+    <TaskCard icon={Tv} title="Plex">
+      <TaskSection
+        task={task}
+        icon={Rss}
+        description={SYNC_DESCRIPTIONS["plex-recently-added"]!}
+        isCancelling={isCancelling}
+        onRun={onRun}
+        onCancel={onCancel}
+        onPatch={onPatch}
+      />
+    </TaskCard>
+  )
+}
+
+// ---------- ClearThumbnailsCard ----------
 
 function ClearThumbnailsCard({
   task,
@@ -367,26 +400,17 @@ function ClearThumbnailsCard({
   onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ImageIcon className="size-4" aria-hidden="true" />
-          Image Cache
-        </CardTitle>
-      </CardHeader>
-      <Separator />
-      <CardContent>
-        <TaskSection
-          task={task}
-          icon={Trash2}
-          description="Delete all cached WebP thumbnails. They will be regenerated automatically on next view."
-          isCancelling={isCancelling}
-          onRun={onRun}
-          onCancel={onCancel}
-          onPatch={onPatch}
-        />
-      </CardContent>
-    </Card>
+    <TaskCard icon={ImageIcon} title="Image Cache">
+      <TaskSection
+        task={task}
+        icon={Trash2}
+        description="Delete all cached WebP thumbnails. They will be regenerated automatically on next view."
+        isCancelling={isCancelling}
+        onRun={onRun}
+        onCancel={onCancel}
+        onPatch={onPatch}
+      />
+    </TaskCard>
   )
 }
 
@@ -536,7 +560,6 @@ export default function SchedulePage() {
                 <SyncCard
                   syncTask={syncTask}
                   resyncTask={resyncTask}
-                  plexWatcherTask={plexWatcherTask}
                   tmdbCache={tmdbCache}
                   isCancelling={cancelMutation.isPending}
                   cancelVariables={cancelMutation.variables}
@@ -545,6 +568,15 @@ export default function SchedulePage() {
                   onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
                   onFlushTmdb={() => flushTmdbMutation.mutate()}
                   isFlushingTmdb={flushTmdbMutation.isPending}
+                />
+              )}
+              {plexWatcherTask && (
+                <PlexCard
+                  task={plexWatcherTask}
+                  isCancelling={cancelMutation.isPending && cancelMutation.variables === plexWatcherTask.id}
+                  onRun={(id) => runNowMutation.mutate(id)}
+                  onCancel={(id) => cancelMutation.mutate(id)}
+                  onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
                 />
               )}
               {clearTask && (
