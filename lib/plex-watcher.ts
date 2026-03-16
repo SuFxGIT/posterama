@@ -37,13 +37,19 @@ export async function plexRecentlyAddedSync(
     ? Math.floor(taskRow.lastRunAt / 1000)
     : Math.floor(Date.now() / 1000) - 86400 // fallback: last 24 h on first run
 
+  const sinceIso = new Date(sinceSeconds * 1000).toISOString()
+  logger.info({ msg: "plex_watcher_start", sinceSeconds, sinceIso })
+
   const folders = db
     .select()
     .from(assetFolders)
     .all()
     .filter((f) => f.plexLibraryKeys)
 
-  let processed = 0
+  // Pass 1: fetch all recently-added items across all folders/keys to get a
+  // fixed total before processing begins — prevents premature 100% flashes.
+  type PendingItem = { folder: typeof folders[number]; dirName: string; guids: string[] }
+  const pending: PendingItem[] = []
 
   for (const folder of folders) {
     if (signal.aborted) break
@@ -52,78 +58,103 @@ export async function plexRecentlyAddedSync(
 
     for (const key of libraryKeys) {
       if (signal.aborted) break
-      let items: Array<{ dirName: string; guids: string[] }>
+      logger.debug({ msg: "plex_watcher_fetching", folderId: folder.id, libraryKey: key })
       try {
-        items = await fetchRecentlyAdded(plexUrl, plexToken, key, sinceSeconds)
+        const items = await fetchRecentlyAdded(plexUrl, plexToken, key, sinceSeconds)
+        if (items.length > 0) {
+          logger.info({ msg: "plex_watcher_section_fetched", folderId: folder.id, libraryKey: key, count: items.length })
+        } else {
+          logger.debug({ msg: "plex_watcher_section_fetched", folderId: folder.id, libraryKey: key, count: 0 })
+        }
+        for (const item of items) pending.push({ folder, ...item })
       } catch (err) {
         logger.warn({
           msg: "plex_recently_added_fetch_failed",
           folderId: folder.id,
-          key,
+          libraryKey: key,
           err: err instanceof Error ? err.message : String(err),
         })
-        continue
-      }
-
-      onProgress(processed, processed + items.length)
-
-      for (const { dirName, guids } of items) {
-        if (signal.aborted) break
-        try {
-          // Skip manually matched titles
-          const existing = db
-            .select({ matchSource: posterMatches.matchSource })
-            .from(posterMatches)
-            .where(and(eq(posterMatches.folderId, folder.id), eq(posterMatches.title, dirName)))
-            .get()
-
-          if (existing?.matchSource === "manual") {
-            processed++
-            onProgress(processed, processed)
-            continue
-          }
-
-          // Create directory — no-op if it already exists
-          const dirPath = join(folder.path, dirName)
-          try {
-            await mkdir(dirPath, { recursive: false })
-          } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err
-          }
-
-          // Match via Plex TMDB GUID if available
-          const tmdbGuid = guids.find((g) => g.startsWith("tmdb://"))
-          if (!tmdbGuid) {
-            processed++
-            onProgress(processed, processed)
-            continue
-          }
-
-          const tmdbId = parseInt(tmdbGuid.slice("tmdb://".length), 10)
-          if (!Number.isFinite(tmdbId)) {
-            processed++
-            onProgress(processed, processed)
-            continue
-          }
-
-          const mediaType = folder.type as "movie" | "tv"
-          const details =
-            mediaType === "movie"
-              ? await getMovieDetails(tmdbId, apiKey)
-              : await getTvDetails(tmdbId, apiKey)
-
-          upsertMediaAndMatch(folder.id, dirName, details, "plex")
-          logger.info({ msg: "plex_watcher_matched", folderId: folder.id, title: dirName, tmdbId })
-        } catch (err) {
-          const reason = err instanceof Error ? err.message : String(err)
-          logger.error({ msg: "plex_watcher_item_failed", folderId: folder.id, title: dirName, reason })
-        }
-
-        processed++
-        onProgress(processed, processed)
       }
     }
   }
 
-  logger.info({ msg: "plex_watcher_done", processed })
+  const total = pending.length
+  let processed = 0
+  let matched = 0
+  let skipped = 0
+  let errors = 0
+
+  onProgress(0, total)
+
+  // Pass 2: process all items against the fixed total.
+  for (const { folder, dirName, guids } of pending) {
+    if (signal.aborted) break
+    try {
+      // Skip manually matched titles
+      const existing = db
+        .select({ matchSource: posterMatches.matchSource })
+        .from(posterMatches)
+        .where(and(eq(posterMatches.folderId, folder.id), eq(posterMatches.title, dirName)))
+        .get()
+
+      if (existing?.matchSource === "manual") {
+        logger.debug({ msg: "plex_watcher_skip_manual", folderId: folder.id, title: dirName })
+        skipped++
+        processed++
+        onProgress(processed, total)
+        continue
+      }
+
+      // Create directory — no-op if it already exists
+      const dirPath = join(folder.path, dirName)
+      let dirCreated = false
+      try {
+        await mkdir(dirPath, { recursive: false })
+        dirCreated = true
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err
+      }
+      if (dirCreated) {
+        logger.info({ msg: "plex_watcher_dir_created", folderId: folder.id, title: dirName, path: dirPath })
+      }
+
+      // Match via Plex TMDB GUID if available
+      const tmdbGuid = guids.find((g) => g.startsWith("tmdb://"))
+      if (!tmdbGuid) {
+        logger.debug({ msg: "plex_watcher_skip_no_guid", folderId: folder.id, title: dirName, guids })
+        skipped++
+        processed++
+        onProgress(processed, total)
+        continue
+      }
+
+      const tmdbId = parseInt(tmdbGuid.slice("tmdb://".length), 10)
+      if (!Number.isFinite(tmdbId)) {
+        logger.debug({ msg: "plex_watcher_skip_invalid_guid", folderId: folder.id, title: dirName, tmdbGuid })
+        skipped++
+        processed++
+        onProgress(processed, total)
+        continue
+      }
+
+      const mediaType = folder.type as "movie" | "tv"
+      const details =
+        mediaType === "movie"
+          ? await getMovieDetails(tmdbId, apiKey)
+          : await getTvDetails(tmdbId, apiKey)
+
+      upsertMediaAndMatch(folder.id, dirName, details, "plex")
+      logger.info({ msg: "plex_watcher_matched", folderId: folder.id, title: dirName, tmdbId, tmdbTitle: details.title, mediaType })
+      matched++
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      logger.error({ msg: "plex_watcher_item_failed", folderId: folder.id, title: dirName, reason })
+      errors++
+    }
+
+    processed++
+    onProgress(processed, total)
+  }
+
+  logger.info({ msg: "plex_watcher_done", processed, matched, skipped, errors, sinceIso })
 }
