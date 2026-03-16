@@ -112,7 +112,7 @@ export default function AssetFoldersPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col min-h-svh">
+    <div className="flex flex-1 flex-col">
       {/* Header */}
       <header className="flex h-14 items-center gap-2 px-4 border-b shrink-0">
         <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />

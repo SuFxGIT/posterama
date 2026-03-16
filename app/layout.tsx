@@ -32,9 +32,9 @@ export default function RootLayout({
         <Providers>
           <ThemeProvider>
             <TooltipProvider>
-              <SidebarProvider className="h-svh overflow-hidden">
+              <SidebarProvider className="h-svh">
                 <AppSidebar />
-                <SidebarInset className="min-h-0 overflow-hidden">{children}</SidebarInset>
+                <SidebarInset className="min-h-0 overflow-y-auto">{children}</SidebarInset>
               </SidebarProvider>
             </TooltipProvider>
             <Toaster />

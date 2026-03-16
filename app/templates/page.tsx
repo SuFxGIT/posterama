@@ -6,7 +6,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 
 export default function TemplatesPage() {
   return (
-    <div className="flex flex-1 flex-col min-h-svh">
+    <div className="flex flex-1 flex-col">
       <header className="flex h-14 items-center gap-2 px-4 border-b shrink-0">
         <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
         <Separator orientation="vertical" className="h-4" />
