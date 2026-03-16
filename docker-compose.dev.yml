@@ -15,6 +15,7 @@ services:
     environment:
       - NODE_ENV=development
       - DB_PATH=/config/posterama.db
+      - LOG_LEVEL=debug
     restart: unless-stopped
 
 volumes:
