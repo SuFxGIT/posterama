@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger"
 type PlexGuid = { id: string }
 
 type PlexMetadata = {
+  addedAt?: number
   Guid?: PlexGuid[]
   Media?: Array<{ Part?: Array<{ file?: string }> }>
 }
@@ -57,6 +58,58 @@ export async function fetchPagedItems(
   })
 
   return { items, total }
+}
+
+/**
+ * Fetches items added to a Plex library section after `sinceSeconds` (epoch seconds).
+ * Items are returned by Plex in descending addedAt order — we stop paging once
+ * we hit an item older than sinceSeconds.
+ */
+export async function fetchRecentlyAdded(
+  baseUrl: string,
+  token: string,
+  libraryKey: string,
+  sinceSeconds: number
+): Promise<Array<{ dirName: string; guids: string[] }>> {
+  const results: Array<{ dirName: string; guids: string[] }> = []
+  let offset = 0
+
+  while (true) {
+    const url = new URL(`${baseUrl}/library/sections/${libraryKey}/recentlyAdded`)
+    url.searchParams.set("X-Plex-Container-Start", String(offset))
+    url.searchParams.set("X-Plex-Container-Size", String(PAGE_SIZE))
+    url.searchParams.set("includeGuids", "1")
+
+    const res = await fetch(url.toString(), {
+      headers: { "X-Plex-Token": token, Accept: "application/json" },
+      signal: AbortSignal.timeout(30000),
+    })
+
+    if (!res.ok) {
+      throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey}`)
+    }
+
+    const data = (await res.json()) as PlexAllResponse
+    const metadata = data.MediaContainer.Metadata ?? []
+
+    let doneEarly = false
+    for (const item of metadata) {
+      if (item.addedAt != null && item.addedAt <= sinceSeconds) {
+        doneEarly = true
+        break
+      }
+      const file = item.Media?.[0]?.Part?.[0]?.file
+      if (!file) continue
+      const dirName = basename(dirname(file))
+      const guids = (item.Guid ?? []).map((g) => g.id)
+      results.push({ dirName, guids })
+    }
+
+    if (doneEarly || metadata.length < PAGE_SIZE) break
+    offset += metadata.length
+  }
+
+  return results
 }
 
 /**

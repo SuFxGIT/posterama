@@ -13,10 +13,41 @@ import {
   getMovieDetails,
   getTvDetails,
   TmdbConfigError,
+  type TmdbMovieDetails,
+  type TmdbTvDetails,
 } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
 export { TmdbConfigError } from "@/lib/tmdb"
+
+/**
+ * Upserts a media item and its poster match in a single transaction.
+ * Used by both syncFolder and plexRecentlyAddedSync.
+ */
+export function upsertMediaAndMatch(
+  folderId: string,
+  title: string,
+  details: TmdbMovieDetails | TmdbTvDetails,
+  matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual"
+): void {
+  const now = Date.now()
+  db.transaction((tx) => {
+    tx.insert(mediaItems)
+      .values({ ...details, syncedAt: now })
+      .onConflictDoUpdate({
+        target: [mediaItems.tmdbId, mediaItems.mediaType],
+        set: { ...details, syncedAt: now },
+      })
+      .run()
+    tx.insert(posterMatches)
+      .values({ folderId, title, tmdbId: details.tmdbId, mediaType: details.mediaType, matchSource, matchedAt: now })
+      .onConflictDoUpdate({
+        target: [posterMatches.folderId, posterMatches.title],
+        set: { tmdbId: details.tmdbId, mediaType: details.mediaType, matchSource, matchedAt: now },
+      })
+      .run()
+  })
+}
 
 export type SyncError = { title: string; reason: string }
 
@@ -147,24 +178,7 @@ export async function syncFolder(
           ? await getMovieDetails(resolvedTmdbId!, apiKey)
           : await getTvDetails(resolvedTmdbId!, apiKey)
 
-      const now = Date.now()
-      db.transaction((tx) => {
-        tx.insert(mediaItems)
-          .values({ ...details, syncedAt: now })
-          .onConflictDoUpdate({
-            target: [mediaItems.tmdbId, mediaItems.mediaType],
-            set: { ...details, syncedAt: now },
-          })
-          .run()
-
-        tx.insert(posterMatches)
-          .values({ folderId, title, tmdbId: resolvedTmdbId!, mediaType, matchSource, matchedAt: now })
-          .onConflictDoUpdate({
-            target: [posterMatches.folderId, posterMatches.title],
-            set: { tmdbId: resolvedTmdbId!, mediaType, matchSource, matchedAt: now },
-          })
-          .run()
-      })
+      upsertMediaAndMatch(folderId, title, details, matchSource)
 
       matched++
       onProgress?.(1)

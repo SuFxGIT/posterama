@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { scheduledTasks } from "@/lib/schema"
 import { syncAllFolders } from "@/lib/sync"
 import { clearThumbnails } from "@/lib/thumbnails"
+import { plexRecentlyAddedSync } from "@/lib/plex-watcher"
 import { setProgress, clearProgress } from "@/lib/progress"
 import { logger } from "@/lib/logger"
 
@@ -13,9 +14,10 @@ const TASK_HANDLERS: Record<
   string,
   (signal: AbortSignal, onProgress: (current: number, total: number) => void) => Promise<void>
 > = {
-  "library-sync":     (sig, onP) => syncAllFolders(false, onP, sig).then(() => undefined),
-  "library-resync":   (sig, onP) => syncAllFolders(true,  onP, sig).then(() => undefined),
-  "clear-thumbnails": (sig, onP) => clearThumbnails(onP, sig).then(() => undefined),
+  "library-sync":          (sig, onP) => syncAllFolders(false, onP, sig).then(() => undefined),
+  "library-resync":        (sig, onP) => syncAllFolders(true,  onP, sig).then(() => undefined),
+  "clear-thumbnails":      (sig, onP) => clearThumbnails(onP, sig).then(() => undefined),
+  "plex-recently-added":   (sig, onP) => plexRecentlyAddedSync(sig, onP),
 }
 
 // Store both guard flag and jobs Map on global so they survive HMR module reloads.

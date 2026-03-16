@@ -6,6 +6,7 @@
 import { CronExpressionParser } from "cron-parser"
 
 export const SCHEDULE_PRESETS = [
+  { label: "Every 5 minutes",   value: "*/5 * * * *"  },
   { label: "Every 6 hours",     value: "0 */6 * * *"  },
   { label: "Every 12 hours",    value: "0 */12 * * *" },
   { label: "Daily at 3 AM",     value: "0 3 * * *"    },

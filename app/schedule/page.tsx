@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Image as ImageIcon, Play, RefreshCw, RotateCcw, Tag, Trash2, X } from "lucide-react"
+import { Image as ImageIcon, Play, RefreshCw, RotateCcw, Rss, Tag, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -268,6 +268,7 @@ function CacheStatsRow({
 type SyncCardProps = {
   syncTask: ScheduledTaskResponse
   resyncTask: ScheduledTaskResponse
+  plexWatcherTask: ScheduledTaskResponse | undefined
   tmdbCache: CacheStats | null
   isCancelling: boolean
   cancelVariables: string | undefined
@@ -279,12 +280,13 @@ type SyncCardProps = {
 }
 
 const SYNC_DESCRIPTIONS: Record<string, string> = {
-  "library-sync":   "Match unmatched poster directories to TMDB. Skips already-matched titles.",
-  "library-resync": "Re-match all poster directories, including already-matched titles. Slower than Quick Sync.",
+  "library-sync":        "Match unmatched poster directories to TMDB. Skips already-matched titles.",
+  "library-resync":      "Re-match all poster directories, including already-matched titles. Slower than Quick Sync.",
+  "plex-recently-added": "Watch Plex for recently added media. Creates poster folders and auto-matches via Plex GUID.",
 }
 
 function SyncCard({
-  syncTask, resyncTask, tmdbCache,
+  syncTask, resyncTask, plexWatcherTask, tmdbCache,
   isCancelling, cancelVariables,
   onRun, onCancel, onPatch,
   onFlushTmdb, isFlushingTmdb,
@@ -319,6 +321,20 @@ function SyncCard({
             onCancel={onCancel}
             onPatch={onPatch}
           />
+          {plexWatcherTask && (
+            <>
+              <Separator />
+              <TaskSection
+                task={plexWatcherTask}
+                icon={Rss}
+                description={SYNC_DESCRIPTIONS["plex-recently-added"]!}
+                isCancelling={isCancelling && cancelVariables === plexWatcherTask.id}
+                onRun={onRun}
+                onCancel={onCancel}
+                onPatch={onPatch}
+              />
+            </>
+          )}
           {tmdbCache && (
             <>
               <Separator />
@@ -497,9 +513,10 @@ export default function SchedulePage() {
     },
   })
 
-  const syncTask    = tasks.find((t) => t.id === "library-sync")
-  const resyncTask  = tasks.find((t) => t.id === "library-resync")
-  const clearTask   = tasks.find((t) => t.id === "clear-thumbnails")
+  const syncTask         = tasks.find((t) => t.id === "library-sync")
+  const resyncTask       = tasks.find((t) => t.id === "library-resync")
+  const clearTask        = tasks.find((t) => t.id === "clear-thumbnails")
+  const plexWatcherTask  = tasks.find((t) => t.id === "plex-recently-added")
 
   return (
     <div className="flex flex-1 flex-col min-h-svh">
@@ -519,6 +536,7 @@ export default function SchedulePage() {
                 <SyncCard
                   syncTask={syncTask}
                   resyncTask={resyncTask}
+                  plexWatcherTask={plexWatcherTask}
                   tmdbCache={tmdbCache}
                   isCancelling={cancelMutation.isPending}
                   cancelVariables={cancelMutation.variables}

@@ -23,9 +23,10 @@ migrate(db, {
 // Seed default scheduled tasks (skips if already present)
 db.insert(scheduledTasks)
   .values([
-    { id: "library-sync",     label: "Quick Sync",            enabled: 0, cronExpr: "0 3 * * *" },
-    { id: "library-resync",   label: "Full Sync",             enabled: 0, cronExpr: "0 3 * * 0" },
-    { id: "clear-thumbnails", label: "Clear Thumbnail Cache", enabled: 0, cronExpr: "0 4 * * 0" },
+    { id: "library-sync",          label: "Quick Sync",            enabled: 0, cronExpr: "0 3 * * *"    },
+    { id: "library-resync",        label: "Full Sync",             enabled: 0, cronExpr: "0 3 * * 0"    },
+    { id: "clear-thumbnails",      label: "Clear Thumbnail Cache", enabled: 0, cronExpr: "0 4 * * 0"    },
+    { id: "plex-recently-added",   label: "Plex Recently Added",   enabled: 0, cronExpr: "*/5 * * * *"  },
   ])
   .onConflictDoNothing()
   .run()
@@ -34,6 +35,7 @@ db.insert(scheduledTasks)
 db.update(scheduledTasks).set({ label: "Quick Sync" }).where(eq(scheduledTasks.id, "library-sync")).run()
 db.update(scheduledTasks).set({ label: "Full Sync" }).where(eq(scheduledTasks.id, "library-resync")).run()
 db.update(scheduledTasks).set({ label: "Clear Thumbnail Cache" }).where(eq(scheduledTasks.id, "clear-thumbnails")).run()
+db.update(scheduledTasks).set({ label: "Plex Recently Added" }).where(eq(scheduledTasks.id, "plex-recently-added")).run()
 
 export function getAssetFolderById(id: string) {
   return db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()
