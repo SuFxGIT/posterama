@@ -81,19 +81,19 @@ type EditFormValues = z.infer<typeof editSchema>
 async function fetchSubdirs(signal: AbortSignal): Promise<Subdir[]> {
   const res = await fetch("/api/asset-folders/subdirs", { signal })
   if (!res.ok) throw new Error("Failed to load subdirectories")
-  return res.json() as Promise<Subdir[]>
+  return (await res.json()) as Subdir[]
 }
 
 async function fetchPlexLibraries(): Promise<PlexLibrary[]> {
   const res = await fetch("/api/integrations/plex/libraries")
   if (!res.ok) return []
-  return res.json() as Promise<PlexLibrary[]>
+  return (await res.json()) as PlexLibrary[]
 }
 
 async function fetchSettingsForDialog(): Promise<{ plexUrl: string | null; plexToken: string | null }> {
   const res = await fetch("/api/settings")
   if (!res.ok) return { plexUrl: null, plexToken: null }
-  return res.json() as Promise<{ plexUrl: string | null; plexToken: string | null }>
+  return (await res.json()) as { plexUrl: string | null; plexToken: string | null }
 }
 
 async function createFolder(data: AddFormValues): Promise<AssetFolder> {
@@ -106,7 +106,7 @@ async function createFolder(data: AddFormValues): Promise<AssetFolder> {
     const err = (await res.json()) as { error: string }
     throw new Error(err.error)
   }
-  return res.json() as Promise<AssetFolder>
+  return (await res.json()) as AssetFolder
 }
 
 async function updateFolder(id: string, data: EditFormValues): Promise<AssetFolder> {
@@ -119,7 +119,7 @@ async function updateFolder(id: string, data: EditFormValues): Promise<AssetFold
     const err = (await res.json()) as { error: string }
     throw new Error(err.error)
   }
-  return res.json() as Promise<AssetFolder>
+  return (await res.json()) as AssetFolder
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────

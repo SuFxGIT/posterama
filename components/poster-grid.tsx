@@ -34,7 +34,7 @@ type PosterGridProps = {
 async function fetchPosters(folderId: string, signal: AbortSignal): Promise<PosterItem[]> {
   const res = await fetch(`/api/asset-folders/${folderId}/posters`, { signal })
   if (!res.ok) throw new Error("Failed to load posters")
-  return res.json() as Promise<PosterItem[]>
+  return (await res.json()) as PosterItem[]
 }
 
 async function deletePosterTitle(folderId: string, title: string): Promise<void> {
@@ -59,7 +59,7 @@ type MatchEntry = {
 async function fetchMatches(folderId: string): Promise<Record<string, MatchEntry>> {
   const res = await fetch(`/api/asset-folders/${folderId}/matches`)
   if (!res.ok) throw new Error("Failed to load matches")
-  return res.json() as Promise<Record<string, MatchEntry>>
+  return (await res.json()) as Record<string, MatchEntry>
 }
 
 export function PosterGrid({ folderId, folderType }: PosterGridProps) {

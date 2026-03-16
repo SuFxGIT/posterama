@@ -48,7 +48,7 @@ async function fetchDetails(tmdbId: number, type: string): Promise<TmdbPreviewDe
   const params = new URLSearchParams({ id: String(tmdbId), type })
   const res = await fetch(`/api/tmdb/details?${params.toString()}`)
   if (!res.ok) throw new Error("Details fetch failed")
-  return res.json() as Promise<TmdbPreviewDetails>
+  return (await res.json()) as TmdbPreviewDetails
 }
 
 type MatchDialogProps = {
@@ -74,14 +74,14 @@ async function fetchSearch(
   if (year != null) params.set("year", String(year))
   const res = await fetch(`/api/tmdb/search?${params.toString()}`)
   if (!res.ok) throw new Error("Search failed")
-  return res.json() as Promise<TmdbResult[]>
+  return (await res.json()) as TmdbResult[]
 }
 
 async function fetchFindByImdb(imdbId: string, type: string): Promise<TmdbResult> {
   const params = new URLSearchParams({ imdb_id: imdbId, type })
   const res = await fetch(`/api/tmdb/find?${params.toString()}`)
   if (!res.ok) throw new Error("IMDB lookup failed")
-  return res.json() as Promise<TmdbResult>
+  return (await res.json()) as TmdbResult
 }
 
 async function postMatch(
@@ -94,7 +94,7 @@ async function postMatch(
     body: JSON.stringify(payload),
   })
   if (!res.ok) throw new Error("Failed to save match")
-  return res.json() as Promise<MatchResult>
+  return (await res.json()) as MatchResult
 }
 
 async function deleteMatch(folderId: string, title: string): Promise<void> {

@@ -382,11 +382,11 @@ export default function SchedulePage() {
 
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ["scheduled-tasks"],
-    queryFn: (): Promise<ScheduledTaskResponse[]> =>
-      fetch("/api/schedule").then((r) => {
-        if (!r.ok) throw new Error("Failed to load tasks")
-        return r.json() as Promise<ScheduledTaskResponse[]>
-      }),
+    queryFn: async (): Promise<ScheduledTaskResponse[]> => {
+      const r = await fetch("/api/schedule")
+      if (!r.ok) throw new Error("Failed to load tasks")
+      return (await r.json()) as ScheduledTaskResponse[]
+    },
     // Poll at 2 s while any task is running; idle otherwise (window focus refetch still applies)
     refetchInterval: (query) => {
       const data = query.state.data as ScheduledTaskResponse[] | undefined
@@ -396,26 +396,26 @@ export default function SchedulePage() {
 
   const { data: cacheStats = [] } = useQuery({
     queryKey: ["cache-stats"],
-    queryFn: (): Promise<CacheStats[]> =>
-      fetch("/api/cache").then((r) => {
-        if (!r.ok) throw new Error("Failed to load cache stats")
-        return r.json() as Promise<CacheStats[]>
-      }),
+    queryFn: async (): Promise<CacheStats[]> => {
+      const r = await fetch("/api/cache")
+      if (!r.ok) throw new Error("Failed to load cache stats")
+      return (await r.json()) as CacheStats[]
+    },
     refetchInterval: 5_000,
   })
 
   const tmdbCache = cacheStats.find((c) => c.name === "tmdb") ?? null
 
   const patchMutation = useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: { enabled?: boolean; cronExpr?: string } }) =>
-      fetch(`/api/schedule/${id}`, {
+    mutationFn: async ({ id, patch }: { id: string; patch: { enabled?: boolean; cronExpr?: string } }) => {
+      const r = await fetch(`/api/schedule/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
-      }).then((r) => {
-        if (!r.ok) throw new Error("Update failed")
-        return r.json() as Promise<ScheduledTaskResponse>
-      }),
+      })
+      if (!r.ok) throw new Error("Update failed")
+      return (await r.json()) as ScheduledTaskResponse
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(
         ["scheduled-tasks"],
@@ -458,11 +458,11 @@ export default function SchedulePage() {
   })
 
   const runNowMutation = useMutation({
-    mutationFn: (id: string) =>
-      fetch(`/api/schedule/${id}/run`, { method: "POST" }).then((r) => {
-        if (!r.ok) throw new Error("Run failed")
-        return r.json() as Promise<ScheduledTaskResponse>
-      }),
+    mutationFn: async (id: string) => {
+      const r = await fetch(`/api/schedule/${id}/run`, { method: "POST" })
+      if (!r.ok) throw new Error("Run failed")
+      return (await r.json()) as ScheduledTaskResponse
+    },
     // Optimistically mark the task as running so the button flips immediately.
     // Cancel any in-flight background polls first — otherwise a poll that lands
     // between onMutate and the POST reaching the server would overwrite the
@@ -506,7 +506,7 @@ export default function SchedulePage() {
       <header className="flex h-14 items-center gap-2 px-4 border-b shrink-0">
         <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1" />
         <Separator orientation="vertical" className="h-4" />
-        <h1 className="text-sm font-medium">Scheduled Tasks</h1>
+        <h1 className="text-sm font-medium">Tasks</h1>
       </header>
 
       <main id="main-content" className="flex-1 p-6">

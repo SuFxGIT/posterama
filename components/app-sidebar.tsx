@@ -26,7 +26,7 @@ import type { AssetFolder } from "@/lib/schema"
 async function fetchFolders(signal: AbortSignal): Promise<AssetFolder[]> {
   const res = await fetch("/api/asset-folders", { signal })
   if (!res.ok) return []
-  return res.json() as Promise<AssetFolder[]>
+  return (await res.json()) as AssetFolder[]
 }
 
 function ThemeToggle() {
@@ -166,11 +166,11 @@ export function AppSidebar() {
                 <SidebarMenuButton
                   asChild
                   isActive={pathname === "/schedule"}
-                  tooltip="Scheduled Tasks"
+                  tooltip="Tasks"
                 >
                   <Link href="/schedule">
                     <Clock aria-hidden="true" />
-                    <span>Scheduled Tasks</span>
+                    <span>Tasks</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

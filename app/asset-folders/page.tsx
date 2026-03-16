@@ -30,7 +30,7 @@ import { parsePlexKeys } from "@/lib/schema"
 async function fetchFolders(): Promise<AssetFolder[]> {
   const res = await fetch("/api/asset-folders")
   if (!res.ok) throw new Error("Failed to load asset folders")
-  return res.json() as Promise<AssetFolder[]>
+  return (await res.json()) as AssetFolder[]
 }
 
 async function deleteFolder(id: string): Promise<void> {
@@ -66,7 +66,7 @@ export default function AssetFoldersPage() {
     mutationFn: async (id: string) => {
       const res = await fetch(`/api/asset-folders/${id}/clean-empty`, { method: "POST" })
       if (!res.ok) throw new Error("Failed to clean empty folders")
-      return res.json() as Promise<{ deleted: number }>
+      return (await res.json()) as { deleted: number }
     },
     onSuccess: ({ deleted }, id) => {
       toast.success(
@@ -87,7 +87,7 @@ export default function AssetFoldersPage() {
         const err = (await res.json()) as { error: string }
         throw new Error(err.error)
       }
-      return res.json() as Promise<{ created: number; skipped: number }>
+      return (await res.json()) as { created: number; skipped: number }
     },
     onSuccess: ({ created }, id) => {
       toast.success(

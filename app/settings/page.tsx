@@ -5,12 +5,8 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, XCircle, KeyRound, Trash2 } from "lucide-react"
+import { Check, XCircle, KeyRound } from "lucide-react"
 import { toast } from "sonner"
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
@@ -28,13 +24,7 @@ type TestResult = { ok: boolean; message?: string }
 async function fetchSettings(): Promise<SettingsData> {
   const res = await fetch("/api/settings")
   if (!res.ok) throw new Error("Failed to load settings")
-  return res.json() as Promise<SettingsData>
-}
-
-async function clearCache(): Promise<{ deleted: number }> {
-  const res = await fetch("/api/maintenance/clear-cache", { method: "POST" })
-  if (!res.ok) throw new Error("Failed to clear cache")
-  return res.json() as Promise<{ deleted: number }>
+  return (await res.json()) as SettingsData
 }
 
 // ---------- helpers ----------
@@ -104,7 +94,7 @@ function IntegrationSection({ apiName, label, description, initialKey }: Integra
         body: JSON.stringify({ key }),
       })
       if (!res.ok) throw new Error("Test request failed")
-      return res.json() as Promise<TestResult>
+      return (await res.json()) as TestResult
     },
     onMutate: (key) => { setLastTestedKey(key) },
   })
@@ -229,7 +219,7 @@ function PlexSection({ initialUrl, initialToken }: PlexSectionProps) {
         body: JSON.stringify({ url: values.url, token: values.token }),
       })
       if (!res.ok) throw new Error("Test request failed")
-      return res.json() as Promise<TestResult>
+      return (await res.json()) as TestResult
     },
     onMutate: (values) => {
       setLastTestedUrl(values.url)
@@ -335,25 +325,9 @@ function PlexSection({ initialUrl, initialToken }: PlexSectionProps) {
 // ---------- Page ----------
 
 export default function SettingsPage() {
-  const qc = useQueryClient()
-  const [confirmClearOpen, setConfirmClearOpen] = React.useState(false)
-
   const { data: settingsData, isLoading } = useQuery({
     queryKey: ["settings"],
     queryFn: fetchSettings,
-  })
-
-  const clearMutation = useMutation({
-    mutationFn: clearCache,
-    onSuccess: (data) => {
-      toast.success(`Cleared ${data.deleted} thumbnail${data.deleted === 1 ? "" : "s"}`)
-      setConfirmClearOpen(false)
-      // Poster thumbnails are gone — invalidate so grids refetch
-      void qc.invalidateQueries({ queryKey: ["posters"] })
-    },
-    onError: () => {
-      toast.error("Failed to clear cache")
-    },
   })
 
   const tmdbKey = settingsData?.tmdbApiKey ?? ""
@@ -409,75 +383,8 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
-          {/* Maintenance */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Trash2 className="size-4" aria-hidden="true" />
-                Maintenance
-              </CardTitle>
-              <CardDescription>
-                Manage cached and synced data.
-              </CardDescription>
-            </CardHeader>
-            <Separator />
-            <CardContent>
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <div>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      disabled={clearMutation.isPending}
-                      onClick={() => setConfirmClearOpen(true)}
-                    >
-                      Clear Thumbnail Cache
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Delete all generated WebP thumbnails. They will be regenerated automatically on next view.
-                  </p>
-                </div>
-
-                <Separator />
-
-                <div className="flex flex-col gap-1.5">
-                  <div>
-                    <Button variant="destructive" size="sm" disabled>
-                      Clear Synced Data
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Remove all TMDB metadata stored for your library. Available once Library Sync is configured.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
         </div>
       </main>
-
-      <AlertDialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Clear thumbnail cache?</AlertDialogTitle>
-            <AlertDialogDescription>
-              All cached WebP thumbnails will be deleted. They will be regenerated automatically the next time each poster is viewed.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={clearMutation.isPending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => clearMutation.mutate()}
-              disabled={clearMutation.isPending}
-              variant="destructive"
-            >
-              {clearMutation.isPending ? "Clearing…" : "Clear Cache"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }
