@@ -5,7 +5,7 @@ import { cacheGet, cacheSet } from "@/lib/cache"
 
 const TMDB_BASE = "https://api.themoviedb.org"
 const CACHE_NAME = "tmdb"
-const TTL_SHORT  = 60 * 60 * 1000        // 1 h — search results
+const TTL_SHORT  = 6 * 60 * 60 * 1000    // 6 h — search results
 const TTL_LONG   = 24 * 60 * 60 * 1000   // 24 h — ID lookups & details
 
 export class TmdbConfigError extends Error {
