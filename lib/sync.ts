@@ -62,12 +62,12 @@ export async function syncFolder(
 
   // Get already-matched titles
   const existingRows = db
-    .select({ title: posterMatches.title, isManual: posterMatches.isManual })
+    .select({ title: posterMatches.title, matchSource: posterMatches.matchSource })
     .from(posterMatches)
     .where(eq(posterMatches.folderId, folderId))
     .all()
   const matchedSet = new Set(existingRows.map((r) => r.title))
-  const manualSet = new Set(existingRows.filter((r) => r.isManual === 1).map((r) => r.title))
+  const manualSet = new Set(existingRows.filter((r) => r.matchSource === "manual").map((r) => r.title))
 
   const targets = force
     ? allTitles.filter((t) => !manualSet.has(t))
@@ -158,10 +158,10 @@ export async function syncFolder(
           .run()
 
         tx.insert(posterMatches)
-          .values({ folderId, title, tmdbId: resolvedTmdbId!, mediaType, isManual: 0, matchedAt: now })
+          .values({ folderId, title, tmdbId: resolvedTmdbId!, mediaType, matchSource, matchedAt: now })
           .onConflictDoUpdate({
             target: [posterMatches.folderId, posterMatches.title],
-            set: { tmdbId: resolvedTmdbId!, mediaType, isManual: 0, matchedAt: now },
+            set: { tmdbId: resolvedTmdbId!, mediaType, matchSource, matchedAt: now },
           })
           .run()
       })
@@ -201,12 +201,12 @@ export async function syncAllFolders(
     if (!f) continue
     try {
       const existing = db
-        .select({ title: posterMatches.title, isManual: posterMatches.isManual })
+        .select({ title: posterMatches.title, matchSource: posterMatches.matchSource })
         .from(posterMatches)
         .where(eq(posterMatches.folderId, fid))
         .all()
       const matchedSet = new Set(existing.map((r) => r.title))
-      const manualSet = new Set(existing.filter((r) => r.isManual === 1).map((r) => r.title))
+      const manualSet = new Set(existing.filter((r) => r.matchSource === "manual").map((r) => r.title))
       const dirs = readdirSync(f.path, { withFileTypes: true })
         .filter((e) => e.isDirectory())
         .map((e) => e.name)

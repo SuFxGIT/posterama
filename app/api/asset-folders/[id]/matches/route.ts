@@ -121,10 +121,10 @@ export async function POST(
         .run()
 
       tx.insert(posterMatches)
-        .values({ folderId: id, title, tmdbId, mediaType, isManual: 1, matchedAt: now })
+        .values({ folderId: id, title, tmdbId, mediaType, matchSource: "manual", matchedAt: now })
         .onConflictDoUpdate({
           target: [posterMatches.folderId, posterMatches.title],
-          set: { tmdbId, mediaType, isManual: 1, matchedAt: now },
+          set: { tmdbId, mediaType, matchSource: "manual", matchedAt: now },
         })
         .run()
     })
