@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm"
 import { db, getAssetFolderById } from "@/lib/db"
 import { POSTER_FILENAMES } from "@/lib/posters"
 import type { PosterItem } from "@/lib/posters"
-import { mediaItems, posterMatches } from "@/lib/schema"
+import { mediaItems, posterMatches, plexCollections } from "@/lib/schema"
 import { parseDirectoryTitle } from "@/lib/utils"
 
 export async function GET(
@@ -42,6 +42,14 @@ export async function GET(
 
     const matchMap = new Map(matchRows.map((r) => [r.dirTitle, r]))
 
+    const collectionRows = db
+      .select({ title: plexCollections.title })
+      .from(plexCollections)
+      .where(eq(plexCollections.folderId, id))
+      .all()
+
+    const collectionSet = new Set(collectionRows.map((r) => r.title))
+
     const posters: PosterItem[] = entries
       .filter((e) => e.isDirectory())
       .map((e) => {
@@ -53,28 +61,32 @@ export async function GET(
           : statSync(join(folder.path, e.name)).mtimeMs
 
         const match = matchMap.get(e.name)
+        const isCollection = collectionSet.has(e.name)
         let displayTitle: string
         let year: number | null
+        let isMatched: boolean
 
-        if (match) {
+        if (isCollection) {
+          displayTitle = e.name
+          year = null
+          isMatched = true
+        } else if (match) {
           displayTitle = match.mediaTitle
           year = match.year
+          isMatched = true
         } else {
           const parsed = parseDirectoryTitle(e.name)
-          if (parsed.strategy === "search") {
-            displayTitle = parsed.title
-            year = parsed.year
-          } else {
-            displayTitle = e.name
-            year = null
-          }
+          displayTitle = parsed.strategy === "search" ? parsed.title : e.name
+          year = parsed.strategy === "search" ? parsed.year : null
+          isMatched = false
         }
 
         return {
           dirTitle: e.name,
           displayTitle,
           year,
-          isMatched: match != null,
+          isMatched,
+          isCollection,
           thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}?v=${mtime}`,
           hasPoster: !!posterFile,
           modifiedAt: mtime,

@@ -34,6 +34,7 @@ type PosterCardProps = {
   displayTitle: string   // rendered in the <p> title element
   year: number | null
   isMatched: boolean     // controls both badge and the link/unlink icon
+  isCollection: boolean
   thumbUrl: string
   cardWidth: number
   hasPoster: boolean
@@ -45,6 +46,7 @@ type PosterCardProps = {
 
 export function PosterCard({
   dirTitle, displayTitle, year, isMatched,
+  isCollection,
   thumbUrl, cardWidth, hasPoster,
   onDeleteFolder, onEditPoster,
   isMatchEligible, onMatchClick,
@@ -101,12 +103,10 @@ export function PosterCard({
           {displayTitle}
         </p>
         <div className="flex items-center gap-1">
-          {isMatched ? (
-            year ? (
-              <Badge variant="secondary">{year}</Badge>
-            ) : (
-              <Badge variant="outline">Collection</Badge>
-            )
+          {isCollection ? (
+            <Badge variant="outline">Collection</Badge>
+          ) : isMatched ? (
+            year ? <Badge variant="secondary">{year}</Badge> : null
           ) : (
             <Badge variant="destructive">Unmatched</Badge>
           )}

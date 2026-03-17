@@ -3,6 +3,7 @@ export type PosterItem = {
   displayTitle: string    // TMDB title if matched; folder title stripped of year suffix if not
   year: number | null     // TMDB year if matched; year from folder name if parseable; null otherwise
   isMatched: boolean      // true → matched in DB; false → show Unmatched badge
+  isCollection: boolean   // true when this directory is in plex_collections
   thumbUrl: string
   hasPoster: boolean
   modifiedAt: number
