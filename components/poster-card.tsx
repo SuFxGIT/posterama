@@ -30,34 +30,28 @@ const LOAD_DELAY_MS = 150
 type ImgState = "waiting" | "loading" | "loaded" | "error" | "missing"
 
 type PosterCardProps = {
-  title: string
+  dirTitle: string       // used for: img alt, delete, match dialog key — never rendered
+  displayTitle: string   // rendered in the <p> title element
+  year: number | null
+  isMatched: boolean     // controls both badge and the link/unlink icon
   thumbUrl: string
   cardWidth: number
   hasPoster: boolean
   onDeleteFolder?: () => void
   onEditPoster?: () => void
-  isMatchEligible?: boolean  // false or undefined → no indicator shown
-  isMatched?: boolean        // true → Link icon; false → Unlink icon
-  onMatchClick?: () => void  // opens match dialog
-}
-
-const YEAR_RE = /\((\d{4})\)$/
-
-function parsePosterTitle(title: string): { displayTitle: string; year: string | null } {
-  const match = YEAR_RE.exec(title)
-  if (!match) return { displayTitle: title, year: null }
-  return { displayTitle: title.slice(0, -match[0].length).trimEnd(), year: match[1] }
+  isMatchEligible?: boolean
+  onMatchClick?: () => void
 }
 
 export function PosterCard({
-  title, thumbUrl, cardWidth, hasPoster,
+  dirTitle, displayTitle, year, isMatched,
+  thumbUrl, cardWidth, hasPoster,
   onDeleteFolder, onEditPoster,
-  isMatchEligible, isMatched, onMatchClick,
+  isMatchEligible, onMatchClick,
 }: PosterCardProps) {
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
-  const { displayTitle, year } = parsePosterTitle(title)
 
   React.useEffect(() => {
     if (!hasPoster) return
@@ -78,7 +72,7 @@ export function PosterCard({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={thumbUrl}
-            alt={title}
+            alt={dirTitle}
             loading="lazy"
             className={cn(
               "absolute inset-0 size-full object-cover transition-opacity duration-200",
@@ -107,10 +101,14 @@ export function PosterCard({
           {displayTitle}
         </p>
         <div className="flex items-center gap-1">
-          {year ? (
-            <Badge variant="secondary">{year}</Badge>
+          {isMatched ? (
+            year ? (
+              <Badge variant="secondary">{year}</Badge>
+            ) : (
+              <Badge variant="outline">Collection</Badge>
+            )
           ) : (
-            <Badge variant="outline">Collection</Badge>
+            <Badge variant="destructive">Unmatched</Badge>
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
