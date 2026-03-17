@@ -158,23 +158,25 @@ export function PosterToolbar({
 
       <Separator orientation="vertical" className="h-6" />
 
-      <ToggleGroup
-        type="single"
-        value={cardSize}
-        onValueChange={(v) => { if (v) onSizeChange(v as CardSize) }}
-        aria-label="Poster size"
-        disabled={disabled}
-      >
-        <ToggleGroupItem value="sm" aria-label="Small"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Grid3x3 /></span></TooltipTrigger><TooltipContent>Small</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="md" aria-label="Medium"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><LayoutGrid /></span></TooltipTrigger><TooltipContent>Medium</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="lg" aria-label="Large"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Columns2 /></span></TooltipTrigger><TooltipContent>Large</TooltipContent></Tooltip></ToggleGroupItem>
-      </ToggleGroup>
-
-      <Separator orientation="vertical" className="h-6" />
-
-      <span className="text-xs text-muted-foreground ml-auto min-w-[7rem] text-right tabular-nums">
+      <span className="text-xs text-muted-foreground min-w-[7rem] text-right tabular-nums">
         {total > 0 ? `${displayed} of ${total}` : ""}
       </span>
+
+      <div className="ml-auto flex items-center gap-2">
+        <Separator orientation="vertical" className="h-6" />
+
+        <ToggleGroup
+          type="single"
+          value={cardSize}
+          onValueChange={(v) => { if (v) onSizeChange(v as CardSize) }}
+          aria-label="Poster size"
+          disabled={disabled}
+        >
+          <ToggleGroupItem value="sm" aria-label="Small"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Grid3x3 /></span></TooltipTrigger><TooltipContent>Small</TooltipContent></Tooltip></ToggleGroupItem>
+          <ToggleGroupItem value="md" aria-label="Medium"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><LayoutGrid /></span></TooltipTrigger><TooltipContent>Medium</TooltipContent></Tooltip></ToggleGroupItem>
+          <ToggleGroupItem value="lg" aria-label="Large"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Columns2 /></span></TooltipTrigger><TooltipContent>Large</TooltipContent></Tooltip></ToggleGroupItem>
+        </ToggleGroup>
+      </div>
     </div>
   )
 }
