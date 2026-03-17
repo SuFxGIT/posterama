@@ -17,6 +17,7 @@
 | File | Action | Notes |
 |------|--------|-------|
 | `vitest.config.ts` | Create | Vitest config with jsdom environment |
+| `tsconfig.test.json` | Create | Extends root tsconfig, adds vitest/globals types |
 | `vitest.setup.ts` | Create | @testing-library/jest-dom import |
 | `hooks/use-poster-filters.ts` | Modify | Full rewrite — new types, new state, updated memo |
 | `hooks/__tests__/use-poster-filters.test.ts` | Create | Unit tests for all filter combinations |
@@ -40,19 +41,20 @@
 npm install -D vitest @vitejs/plugin-react @testing-library/react @testing-library/user-event @testing-library/jest-dom jsdom
 ```
 
-- [ ] **Step 2: Add `vitest/globals` to `tsconfig.json`**
+- [ ] **Step 2: Create `tsconfig.test.json`**
 
-In `tsconfig.json`, add `"vitest/globals"` to `compilerOptions.types` (create the array if it doesn't exist):
+Do NOT modify `tsconfig.json` — adding `types` there would suppress `@types/node` and other auto-inclusions needed by Next.js. Instead create a separate tsconfig for tests:
 
 ```json
 {
+  "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["vitest/globals"]
   }
 }
 ```
 
-This makes `describe`, `it`, `expect` etc. available to TypeScript without explicit imports.
+This makes `describe`, `it`, `expect` etc. available to TypeScript in test files without explicit imports, while leaving the root tsconfig untouched.
 
 - [ ] **Step 3: Create `vitest.config.ts`**
 
@@ -67,6 +69,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     globals: true,
+    typecheck: {
+      tsconfig: "./tsconfig.test.json",
+    },
   },
   resolve: {
     alias: {
@@ -102,7 +107,7 @@ Expected: "No test files found" (no failures)
 - [ ] **Step 7: Commit**
 
 ```bash
-git add vitest.config.ts vitest.setup.ts tsconfig.json package.json package-lock.json
+git add vitest.config.ts tsconfig.test.json vitest.setup.ts package.json package-lock.json
 git commit -m "chore: add Vitest + testing-library setup"
 ```
 
@@ -348,10 +353,19 @@ git commit -m "feat: rewrite usePosterFilters with per-dimension filter state"
 
 - [ ] **Step 1: Update imports**
 
-Add to the lucide-react import line:
+Add `CircleCheck, CircleX, Library, X` to the lucide-react import line. The existing line already imports `Image as ImageIcon` and `ImageOff` — do NOT add a bare `ImageIcon` import, that would create a duplicate binding. The updated import should look like:
+
 ```ts
-CircleCheck, CircleX, Library, X,
+import {
+  Search, ChevronDown,
+  ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
+  CircleCheck, CircleX, Library, X,
+  LayoutList, Image as ImageIcon, ImageOff,
+  Grid3x3, LayoutGrid, Columns2,
+} from "lucide-react"
 ```
+
+(`LayoutList` was used for the old `all` filter item which is being removed. Remove it from the import unless it's used elsewhere in the file — do a quick search before deleting.)
 
 Update the type import from `use-poster-filters`:
 ```ts
