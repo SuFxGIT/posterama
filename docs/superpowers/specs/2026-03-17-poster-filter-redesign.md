@@ -132,17 +132,25 @@ onClearFilters: () => void
 1. **Search input** — unchanged
 2. **Sort dropdown** — unchanged
 3. `Separator`
-4. **Match ToggleGroup** (`type="single"`) — `Matched` | `Unmatched`
-5. **Poster ToggleGroup** (`type="single"`) — `Has Poster` | `Missing`
-6. **Type ToggleGroup** (`type="single"`) — `Collection`
-7. **Clear button** — renders only when `isFiltered`; icon `X`, label "Clear"; calls `onClearFilters`
+4. **Match ToggleGroup** (`type="single"`) — `Matched` (icon: `CircleCheck`) | `Unmatched` (icon: `CircleX`)
+5. **Poster ToggleGroup** (`type="single"`) — `Has Poster` (icon: `ImageIcon`) | `Missing` (icon: `ImageOff`)
+6. **Type ToggleGroup** (`type="single"`) — `Collection` (icon: `Library`)
+7. **Clear button** — renders only when `isFiltered`; icon `X`, label "Clear"; calls `onClearFilters`; respects `disabled` prop
 8. `Separator`
 9. **Size ToggleGroup** — unchanged
 10. **Count badge** — unchanged
 
+All toggle items are icon-only with tooltip labels, using the existing `IconToggleItem` helper component already defined in `poster-toolbar.tsx`. Do not add text labels inline — keep consistent with the current size group pattern.
+
 ### ToggleGroup deselect behaviour
 
-shadcn `ToggleGroup type="single"` does not deactivate the selected item on re-click by default. Handle this by passing `value={filter ?? ""}` and in `onValueChange`: if the new value equals the current value (or is empty string), call the setter with `null`; otherwise call the setter with the new value. This enables click-to-deselect.
+shadcn `ToggleGroup type="single"` fires `onValueChange("")` (empty string) when the active item is clicked again, and fires the value string otherwise. Handle this uniformly:
+
+```tsx
+onValueChange={(v) => setter(v ? v as MatchFilter : null)}
+```
+
+Passing `value={filter ?? ""}` ensures no item appears selected when the filter is null.
 
 ---
 
