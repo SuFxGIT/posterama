@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 import type { SortKey, MatchFilter, TypeFilter, PosterFilter } from "@/hooks/use-poster-filters"
 import type { CardSize } from "@/lib/posters"
 
@@ -114,8 +115,8 @@ export function PosterToolbar({
         aria-label="Filter by match status"
         disabled={disabled}
       >
-        <ToggleGroupItem value="matched" aria-label="Matched"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><CircleCheck /></span></TooltipTrigger><TooltipContent>Matched</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="unmatched" aria-label="Unmatched"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><CircleX /></span></TooltipTrigger><TooltipContent>Unmatched</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="matched" aria-label="Matched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><CircleCheck /></span></TooltipTrigger><TooltipContent>Matched</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="unmatched" aria-label="Unmatched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><CircleX /></span></TooltipTrigger><TooltipContent>Unmatched</TooltipContent></Tooltip></ToggleGroupItem>
       </ToggleGroup>
 
       {/* Poster state filter */}
@@ -127,8 +128,8 @@ export function PosterToolbar({
         aria-label="Filter by poster state"
         disabled={disabled}
       >
-        <ToggleGroupItem value="has-poster" aria-label="Has poster"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><ImageIcon /></span></TooltipTrigger><TooltipContent>Has poster</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="missing" aria-label="Missing poster"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><ImageOff /></span></TooltipTrigger><TooltipContent>Missing poster</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="has-poster" aria-label="Has poster"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><ImageIcon /></span></TooltipTrigger><TooltipContent>Has poster</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="missing" aria-label="Missing poster"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><ImageOff /></span></TooltipTrigger><TooltipContent>Missing poster</TooltipContent></Tooltip></ToggleGroupItem>
       </ToggleGroup>
 
       {/* Type filter */}
@@ -140,21 +141,20 @@ export function PosterToolbar({
         aria-label="Filter by type"
         disabled={disabled}
       >
-        <ToggleGroupItem value="collection" aria-label="Collection"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><Library /></span></TooltipTrigger><TooltipContent>Collection</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="collection" aria-label="Collection"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Library /></span></TooltipTrigger><TooltipContent>Collection</TooltipContent></Tooltip></ToggleGroupItem>
       </ToggleGroup>
 
-      {isFiltered && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onClearFilters}
-          disabled={disabled}
-          aria-label="Clear all filters"
-        >
-          <X data-icon="inline-start" />
-          Clear
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onClearFilters}
+        disabled={disabled || !isFiltered}
+        aria-label="Clear all filters"
+        className={cn(!isFiltered && "invisible pointer-events-none")}
+      >
+        <X data-icon="inline-start" />
+        Clear
+      </Button>
 
       <Separator orientation="vertical" className="h-6" />
 
@@ -165,9 +165,9 @@ export function PosterToolbar({
         aria-label="Poster size"
         disabled={disabled}
       >
-        <ToggleGroupItem value="sm" aria-label="Small"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><Grid3x3 /></span></TooltipTrigger><TooltipContent>Small</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="md" aria-label="Medium"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><LayoutGrid /></span></TooltipTrigger><TooltipContent>Medium</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="lg" aria-label="Large"><Tooltip><TooltipTrigger asChild><span aria-hidden="true"><Columns2 /></span></TooltipTrigger><TooltipContent>Large</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="sm" aria-label="Small"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Grid3x3 /></span></TooltipTrigger><TooltipContent>Small</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="md" aria-label="Medium"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><LayoutGrid /></span></TooltipTrigger><TooltipContent>Medium</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="lg" aria-label="Large"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Columns2 /></span></TooltipTrigger><TooltipContent>Large</TooltipContent></Tooltip></ToggleGroupItem>
       </ToggleGroup>
 
       <Separator orientation="vertical" className="h-6" />
