@@ -94,7 +94,7 @@ export const plexCollections = sqliteTable(
     summary: text("summary"),
     tmdbId: integer("tmdb_id"),
     tmdbPosterPath: text("tmdb_poster_path"),
-    matchedAt: integer("matched_at").notNull(),
+    matchedAt: integer("matched_at").notNull().default(sql`(unixepoch() * 1000)`),
   },
   (t) => [uniqueIndex("uq_plex_collections_folder_title").on(t.folderId, t.title)]
 )

@@ -6,7 +6,7 @@ CREATE TABLE plex_collections (
   summary TEXT,
   tmdb_id INTEGER,
   tmdb_poster_path TEXT,
-  matched_at INTEGER NOT NULL,
+  matched_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
   UNIQUE(folder_id, title)
 );
 --> statement-breakpoint

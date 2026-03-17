@@ -9,6 +9,11 @@ import { fetchPlexCollections, fetchPlexCollectionMembers } from "@/lib/plex"
 import { searchCollections } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
+/** Replaces characters invalid as filesystem directory names (Linux: only '/'). */
+function sanitizeDirName(title: string): string {
+  return title.replace(/\//g, "-")
+}
+
 function cleanTitle(title: string): string {
   return title
     .replace(/[:\-–—!?'"",]/g, " ")
@@ -107,7 +112,7 @@ export async function plexCollectionSync(
       // Sanitize title for use as a filesystem directory name.
       // Plex collection titles can contain '/' (e.g. "28 Days/Weeks/Years Later"),
       // which path.join would interpret as a path separator.
-      const dirName = title.replace(/\//g, "-")
+      const dirName = sanitizeDirName(title)
 
       // Create directory — no-op if already exists
       const dirPath = join(folder.path, dirName)
@@ -207,7 +212,7 @@ export async function plexCollectionSync(
   // Only runs for folders where all library key fetches succeeded (syncedFolders).
   for (const folderId of syncedFolders) {
     if (signal.aborted) break
-    const seenTitles = pending.filter((p) => p.folder.id === folderId).map((p) => p.title.replace(/\//g, "-"))
+    const seenTitles = pending.filter((p) => p.folder.id === folderId).map((p) => sanitizeDirName(p.title))
 
     const result =
       seenTitles.length > 0
