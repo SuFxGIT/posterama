@@ -4,7 +4,7 @@ import { join } from "path"
 import { eq, and } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { assetFolders, posterMatches, scheduledTasks, parsePlexKeys } from "@/lib/schema"
-import { fetchRecentlyAdded } from "@/lib/plex"
+import { fetchRecentlyAdded, parseTmdbGuid } from "@/lib/plex"
 import { getMovieDetails, getTvDetails } from "@/lib/tmdb"
 import { upsertMediaAndMatch } from "@/lib/sync"
 import { logger } from "@/lib/logger"
@@ -119,18 +119,9 @@ export async function plexRecentlyAddedSync(
       }
 
       // Match via Plex TMDB GUID if available
-      const tmdbGuid = guids.find((g) => g.startsWith("tmdb://"))
-      if (!tmdbGuid) {
+      const tmdbId = parseTmdbGuid(guids)
+      if (tmdbId === null) {
         logger.debug({ msg: "plex_watcher_skip_no_guid", folderId: folder.id, title: dirName, guids })
-        skipped++
-        processed++
-        onProgress(processed, total)
-        continue
-      }
-
-      const tmdbId = parseInt(tmdbGuid.slice("tmdb://".length), 10)
-      if (!Number.isFinite(tmdbId)) {
-        logger.debug({ msg: "plex_watcher_skip_invalid_guid", folderId: folder.id, title: dirName, tmdbGuid })
         skipped++
         processed++
         onProgress(processed, total)

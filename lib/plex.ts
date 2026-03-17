@@ -6,6 +6,9 @@ import { logger } from "@/lib/logger"
 type PlexGuid = { id: string }
 
 type PlexMetadata = {
+  ratingKey?: string
+  title?: string
+  summary?: string
   addedAt?: number
   Guid?: PlexGuid[]
   Media?: Array<{ Part?: Array<{ file?: string }> }>
@@ -16,6 +19,17 @@ type PlexAllResponse = {
     totalSize: number
     Metadata?: PlexMetadata[]
   }
+}
+
+/**
+ * Extracts a TMDB numeric ID from a Plex GUID array.
+ * Returns null if no tmdb:// GUID is present or if the ID is not a valid integer.
+ */
+export function parseTmdbGuid(guids: string[]): number | null {
+  const guid = guids.find((g) => g.startsWith("tmdb://"))
+  if (!guid) return null
+  const id = parseInt(guid.slice("tmdb://".length), 10)
+  return Number.isFinite(id) ? id : null
 }
 
 const PAGE_SIZE = 200
@@ -130,6 +144,94 @@ export async function fetchRecentlyAdded(
 }
 
 /**
+ * Fetches all collections from a Plex library section (type=18), paginated.
+ * Returns title, ratingKey, and summary for each collection.
+ */
+export async function fetchPlexCollections(
+  baseUrl: string,
+  token: string,
+  libraryKey: string
+): Promise<Array<{ title: string; ratingKey: string; summary: string | null }>> {
+  const results: Array<{ title: string; ratingKey: string; summary: string | null }> = []
+  let offset = 0
+
+  while (true) {
+    const url = new URL(`${baseUrl}/library/sections/${libraryKey}/all`)
+    url.searchParams.set("type", "18")
+    url.searchParams.set("X-Plex-Container-Start", String(offset))
+    url.searchParams.set("X-Plex-Container-Size", String(PAGE_SIZE))
+
+    const res = await fetch(url.toString(), {
+      headers: { "X-Plex-Token": token, Accept: "application/json" },
+      signal: AbortSignal.timeout(30000),
+    })
+
+    if (!res.ok) {
+      throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey} collections`)
+    }
+
+    const data = (await res.json()) as PlexAllResponse
+    const metadata = data.MediaContainer.Metadata ?? []
+
+    for (const item of metadata) {
+      if (!item.ratingKey || !item.title) continue
+      results.push({
+        title: item.title,
+        ratingKey: item.ratingKey,
+        summary: item.summary ?? null,
+      })
+    }
+
+    if (metadata.length < PAGE_SIZE) break
+    offset += metadata.length
+  }
+
+  return results
+}
+
+/**
+ * Fetches the member items of a Plex collection, paginated.
+ * Returns the directory name of each member movie derived from its file path.
+ */
+export async function fetchPlexCollectionMembers(
+  baseUrl: string,
+  token: string,
+  ratingKey: string
+): Promise<Array<{ dirName: string }>> {
+  const results: Array<{ dirName: string }> = []
+  let offset = 0
+
+  while (true) {
+    const url = new URL(`${baseUrl}/library/metadata/${ratingKey}/children`)
+    url.searchParams.set("X-Plex-Container-Start", String(offset))
+    url.searchParams.set("X-Plex-Container-Size", String(PAGE_SIZE))
+
+    const res = await fetch(url.toString(), {
+      headers: { "X-Plex-Token": token, Accept: "application/json" },
+      signal: AbortSignal.timeout(30000),
+    })
+
+    if (!res.ok) {
+      throw new Error(`Plex returned HTTP ${res.status} for collection ${ratingKey} children`)
+    }
+
+    const data = (await res.json()) as PlexAllResponse
+    const metadata = data.MediaContainer.Metadata ?? []
+
+    for (const item of metadata) {
+      const file = item.Media?.[0]?.Part?.[0]?.file
+      if (!file) continue
+      results.push({ dirName: basename(dirname(file)) })
+    }
+
+    if (metadata.length < PAGE_SIZE) break
+    offset += metadata.length
+  }
+
+  return results
+}
+
+/**
  * Paginates all items across the given Plex library keys and returns a
  * `dirName → tmdbId` map built from `tmdb://` GUIDs.
  *
@@ -154,10 +256,8 @@ export async function fetchPlexTmdbMap(
       total = t
 
       for (const { dirName, guids } of items) {
-        const tmdbGuid = guids.find((g) => g.startsWith("tmdb://"))
-        if (!tmdbGuid) continue
-        const tmdbId = parseInt(tmdbGuid.slice("tmdb://".length), 10)
-        if (Number.isFinite(tmdbId)) map[dirName] = tmdbId
+        const tmdbId = parseTmdbGuid(guids)
+        if (tmdbId !== null) map[dirName] = tmdbId
       }
 
       offset += items.length
