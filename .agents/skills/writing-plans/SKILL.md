@@ -62,15 +62,25 @@ This structure informs the task decomposition. Each task should produce self-con
 
 ## Task Structure
 
+Every task block **must** include a `**Skills:**` field listing every applicable skill from the project skills table, and a `Load skills` first step. Use `none` only when truly no skill applies (and omit the load step in that case). Tasks that skip this are invalid.
+
 ````markdown
 ### Task N: [Component Name]
+
+**Skills:** `skill-name`, `other-skill-name`
 
 **Files:**
 - Create: `exact/path/to/file.py`
 - Modify: `exact/path/to/existing.py:123-145`
 - Test: `tests/exact/path/to/test.py`
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Load skills**
+
+Read the following skills in full before proceeding:
+- `superpowers:skill-name`
+- `superpowers:other-skill-name`
+
+- [ ] **Step 2: Write the failing test**
 
 ```python
 def test_specific_behavior():
@@ -102,6 +112,16 @@ git add tests/path/test.py src/path/file.py
 git commit -m "feat: add specific feature"
 ```
 ````
+
+## Code Block Correctness
+
+Every code block written into the plan **must use correct patterns for the codebase** — not invented or assumed ones. Before writing any code into the plan:
+
+1. **Read the relevant existing files** — find analogous implementations in the codebase and mirror their patterns (imports, naming, error handling, data fetching, ORM usage, component structure, etc.).
+2. **Load every applicable skill** — skills contain the authoritative patterns for their domain. A code block that contradicts a loaded skill is wrong.
+3. **Do not guess API shapes** — if you're unsure how a utility, hook, or library is used, read its source or an existing caller before writing the code block.
+
+The goal is that a worker executing the plan never has to stop and fix a broken pattern. Code in the plan should be copy-paste correct.
 
 ## Remember
 - Exact file paths always
