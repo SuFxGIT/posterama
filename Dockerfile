@@ -15,6 +15,10 @@ WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# Create /config so the DB can open during "next build" page-data collection.
+# This build-time DB is discarded; the real one comes from the volume at runtime.
+RUN mkdir -p /config
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
