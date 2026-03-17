@@ -255,7 +255,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
       </AlertDialog>
       {matchDialogTitle !== null && (
         <MatchDialog
-          open={matchDialogTitle !== null}
+          open
           onOpenChange={(open) => { if (!open) setMatchDialogTitle(null) }}
           dirTitle={matchDialogTitle}
           folderId={folderId}
@@ -267,5 +267,3 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     </div>
   )
 }
-
-
