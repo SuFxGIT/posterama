@@ -9,7 +9,7 @@ CREATE TABLE plex_collections (
   matched_at INTEGER NOT NULL,
   UNIQUE(folder_id, title)
 );
-
+--> statement-breakpoint
 CREATE TABLE collection_members (
   collection_id TEXT NOT NULL REFERENCES plex_collections(id) ON DELETE CASCADE,
   member_title TEXT NOT NULL,
