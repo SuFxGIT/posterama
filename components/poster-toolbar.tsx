@@ -172,11 +172,9 @@ export function PosterToolbar({
 
       <Separator orientation="vertical" className="h-6" />
 
-      {total > 0 && (
-        <span className="text-xs text-muted-foreground ml-auto">
-          {displayed} of {total}
-        </span>
-      )}
+      <span className="text-xs text-muted-foreground ml-auto min-w-[7rem] text-right tabular-nums">
+        {total > 0 ? `${displayed} of ${total}` : ""}
+      </span>
     </div>
   )
 }
