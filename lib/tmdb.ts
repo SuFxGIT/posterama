@@ -155,6 +155,25 @@ export async function searchTv(
   }))
 }
 
+export type TmdbCollectionSearchResult = {
+  tmdbId: number
+  title: string
+  posterPath: string | null
+}
+
+export async function searchCollections(
+  query: string,
+  apiKey: string
+): Promise<TmdbCollectionSearchResult[]> {
+  const data = await tmdbFetch("/3/search/collection", { query }, apiKey, TTL_SHORT)
+  const results = (data as { results: Record<string, unknown>[] }).results ?? []
+  return results.map((r) => ({
+    tmdbId: r.id as number,
+    title: (r.name as string) ?? "",
+    posterPath: (r.poster_path as string | null) ?? null,
+  }))
+}
+
 export async function findByImdbId(
   imdbId: string,
   mediaType: "movie" | "tv",
