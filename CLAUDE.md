@@ -73,12 +73,19 @@ npm run format    # prettier --write
 | Task | Skill |
 |------|-------|
 | Planning / feature design | `brainstorming` |
+| Writing implementation plans from specs | `writing-plans` |
+| Executing an approved implementation plan | `executing-plans` |
 | UI implementation / shadcn components | `shadcn` |
 | UI quality review | `web-design-guidelines` |
+| Distinctive / production-grade frontend UI | `frontend-design` |
 | Next.js App Router | `nextjs-app-router-fundamentals` |
 | Next.js performance | `nextjs-performance` |
 | Image optimisation | `optimize-images` |
 | TanStack Query | `tanstack-query` |
 | Drizzle ORM | `drizzle-orm` |
 | Application logging | `application-logging` |
+| Cron / scheduled tasks | `cron-scheduling` |
+| Plex Media Server integration | `plex` |
+| VS Code agent customization files | `agent-customization` |
+| Establishing skill workflows at session start | `using-superpowers` |
 | Find a skill for any other task | `find-skills` |
