@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 
 export const assetFolders = sqliteTable("asset_folders", {
   id: text("id").primaryKey(),
@@ -81,6 +81,39 @@ export const posterMatches = sqliteTable(
 )
 
 export type PosterMatch = typeof posterMatches.$inferSelect
+
+export const plexCollections = sqliteTable(
+  "plex_collections",
+  {
+    id: text("id").primaryKey(),
+    folderId: text("folder_id")
+      .notNull()
+      .references(() => assetFolders.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    plexRatingKey: text("plex_rating_key"),
+    summary: text("summary"),
+    tmdbId: integer("tmdb_id"),
+    tmdbPosterPath: text("tmdb_poster_path"),
+    matchedAt: integer("matched_at").notNull(),
+  },
+  (t) => [uniqueIndex("uq_plex_collections_folder_title").on(t.folderId, t.title)]
+)
+
+export type PlexCollection = typeof plexCollections.$inferSelect
+export type NewPlexCollection = typeof plexCollections.$inferInsert
+
+export const collectionMembers = sqliteTable(
+  "collection_members",
+  {
+    collectionId: text("collection_id")
+      .notNull()
+      .references(() => plexCollections.id, { onDelete: "cascade" }),
+    memberTitle: text("member_title").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.collectionId, t.memberTitle] })]
+)
+
+export type CollectionMember = typeof collectionMembers.$inferSelect
 
 export const scheduledTasks = sqliteTable("scheduled_tasks", {
   id: text("id").primaryKey(),            // "library-sync" | "library-resync" | "clear-thumbnails"
