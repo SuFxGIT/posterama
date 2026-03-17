@@ -910,14 +910,16 @@ Currently `fetchPlexTmdbMap` has inline GUID extraction that the new `fetchPlexC
 
 ### Task 7: Register the scheduled task
 
-**Skills:** `none`
+**Skills:** `cron-scheduling`
 
 **Files:**
 - Modify: `lib/scheduler.ts:8,20`
 - Modify: `lib/db.ts:29-32`
 - Modify: `app/schedule/page.tsx` (SYNC_DESCRIPTIONS object)
 
-- [ ] **Step 4: Add import + handler to `lib/scheduler.ts`**
+- [ ] **Step 4: Load skills** — Read the `cron-scheduling` skill in full before proceeding.
+
+- [ ] **Step 5: Add import + handler to `lib/scheduler.ts`**
 
   Add import at line 8 (after the `plexRecentlyAddedSync` import):
   ```ts
@@ -929,7 +931,7 @@ Currently `fetchPlexTmdbMap` has inline GUID extraction that the new `fetchPlexC
   "plex-collection-sync": (sig, onP) => plexCollectionSync(sig, onP),
   ```
 
-- [ ] **Step 5: Add seed row to `lib/db.ts`**
+- [ ] **Step 6: Add seed row to `lib/db.ts`**
 
   Add `"plex-collection-sync"` to the `.values([...])` array (after the `"plex-recently-added"` row, line 29):
   ```ts
@@ -941,7 +943,7 @@ Currently `fetchPlexTmdbMap` has inline GUID extraction that the new `fetchPlexC
   db.update(scheduledTasks).set({ label: "Plex Collection Sync" }).where(eq(scheduledTasks.id, "plex-collection-sync")).run()
   ```
 
-- [ ] **Step 6: Wire the task into `app/schedule/page.tsx`**
+- [ ] **Step 7: Wire the task into `app/schedule/page.tsx`**
 
   The schedule page hardcodes each card — adding to `SYNC_DESCRIPTIONS` alone is not enough. Make three targeted changes:
 
@@ -1032,14 +1034,14 @@ Currently `fetchPlexTmdbMap` has inline GUID extraction that the new `fetchPlexC
   )}
   ```
 
-- [ ] **Step 7: Run typecheck**
+- [ ] **Step 9: Run typecheck**
 
   ```bash
   npm run typecheck
   ```
   Expected: zero errors.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 10: Commit**
 
   ```bash
   git add lib/plex-collection-sync.ts lib/scheduler.ts lib/db.ts app/schedule/page.tsx
