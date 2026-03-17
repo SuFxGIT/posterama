@@ -104,14 +104,19 @@ export async function plexCollectionSync(
   for (const { folder, title, ratingKey, summary } of pending) {
     if (signal.aborted) break
     try {
+      // Sanitize title for use as a filesystem directory name.
+      // Plex collection titles can contain '/' (e.g. "28 Days/Weeks/Years Later"),
+      // which path.join would interpret as a path separator.
+      const dirName = title.replace(/\//g, "-")
+
       // Create directory — no-op if already exists
-      const dirPath = join(folder.path, title)
+      const dirPath = join(folder.path, dirName)
       try {
         await mkdir(dirPath, { recursive: false })
         logger.info({
           msg: "plex_collection_dir_created",
           folderId: folder.id,
-          title,
+          title: dirName,
           path: dirPath,
         })
       } catch (err) {
@@ -134,14 +139,15 @@ export async function plexCollectionSync(
         logger.debug({ msg: "plex_collection_tmdb_no_match", folderId: folder.id, title })
       }
 
-      // Upsert collection row + replace members in one atomic transaction
+      // Upsert collection row + replace members in one atomic transaction.
+      // Store dirName (filesystem-safe) as title — it's the key that matches e.name in the poster API.
       db.transaction((tx) => {
         const row = tx
           .insert(plexCollections)
           .values({
             id: nanoid(),
             folderId: folder.id,
-            title,
+            title: dirName,
             plexRatingKey: ratingKey,
             summary: summary ?? null,
             tmdbId: enriched?.tmdbId ?? null,
@@ -167,9 +173,9 @@ export async function plexCollectionSync(
         tx.delete(collectionMembers)
           .where(eq(collectionMembers.collectionId, collectionId))
           .run()
-        for (const { dirName } of members) {
+        for (const { dirName: memberDir } of members) {
           tx.insert(collectionMembers)
-            .values({ collectionId, memberTitle: dirName })
+            .values({ collectionId, memberTitle: memberDir })
             .run()
         }
       })
@@ -177,7 +183,7 @@ export async function plexCollectionSync(
       logger.info({
         msg: "plex_collection_synced",
         folderId: folder.id,
-        title,
+        title: dirName,
         memberCount: members.length,
         hasTmdb: enriched !== null,
       })
@@ -201,7 +207,7 @@ export async function plexCollectionSync(
   // Only runs for folders where all library key fetches succeeded (syncedFolders).
   for (const folderId of syncedFolders) {
     if (signal.aborted) break
-    const seenTitles = pending.filter((p) => p.folder.id === folderId).map((p) => p.title)
+    const seenTitles = pending.filter((p) => p.folder.id === folderId).map((p) => p.title.replace(/\//g, "-"))
 
     const result =
       seenTitles.length > 0

@@ -64,6 +64,13 @@
       "when": 1773686400000,
       "tag": "0008_match_source",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1742169600000,
+      "tag": "0009_collection_sync",
+      "breakpoints": true
     }
   ]
 }
