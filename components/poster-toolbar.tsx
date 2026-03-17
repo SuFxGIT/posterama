@@ -49,14 +49,9 @@ const SORT_OPTIONS = [
 
 function IconToggleItem({ value, label, children }: { value: string; label: string; children: React.ReactNode }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <ToggleGroupItem value={value} aria-label={label}>
-          {children}
-        </ToggleGroupItem>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <ToggleGroupItem value={value} aria-label={label}>
+      {children}
+    </ToggleGroupItem>
   )
 }
 
@@ -121,6 +116,7 @@ export function PosterToolbar({
       {/* Match filter */}
       <ToggleGroup
         type="single"
+        variant="outline"
         value={matchFilter ?? ""}
         onValueChange={(v) => onMatchFilterChange(v ? v as MatchFilter : null)}
         aria-label="Filter by match status"
@@ -133,6 +129,7 @@ export function PosterToolbar({
       {/* Poster state filter */}
       <ToggleGroup
         type="single"
+        variant="outline"
         value={posterFilter ?? ""}
         onValueChange={(v) => onPosterFilterChange(v ? v as PosterFilter : null)}
         aria-label="Filter by poster state"
@@ -145,6 +142,7 @@ export function PosterToolbar({
       {/* Type filter */}
       <ToggleGroup
         type="single"
+        variant="outline"
         value={typeFilter ?? ""}
         onValueChange={(v) => onTypeFilterChange(v ? v as TypeFilter : null)}
         aria-label="Filter by type"
