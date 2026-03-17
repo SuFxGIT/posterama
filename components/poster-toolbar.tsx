@@ -16,7 +16,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { SortKey, MatchFilter, TypeFilter, PosterFilter } from "@/hooks/use-poster-filters"
 import type { CardSize } from "@/lib/posters"
 
@@ -46,14 +45,6 @@ const SORT_OPTIONS = [
   { value: "newest" as SortKey, icon: ArrowDown10, label: "Newest first" },
   { value: "oldest" as SortKey, icon: ArrowUp01, label: "Oldest first" },
 ]
-
-function IconToggleItem({ value, label, children }: { value: string; label: string; children: React.ReactNode }) {
-  return (
-    <ToggleGroupItem value={value} aria-label={label}>
-      {children}
-    </ToggleGroupItem>
-  )
-}
 
 export function PosterToolbar({
   searchQuery, onSearchChange,
@@ -122,8 +113,8 @@ export function PosterToolbar({
         aria-label="Filter by match status"
         disabled={disabled}
       >
-        <IconToggleItem value="matched" label="Matched"><CircleCheck /></IconToggleItem>
-        <IconToggleItem value="unmatched" label="Unmatched"><CircleX /></IconToggleItem>
+        <ToggleGroupItem value="matched" aria-label="Matched"><CircleCheck /></ToggleGroupItem>
+        <ToggleGroupItem value="unmatched" aria-label="Unmatched"><CircleX /></ToggleGroupItem>
       </ToggleGroup>
 
       {/* Poster state filter */}
@@ -135,8 +126,8 @@ export function PosterToolbar({
         aria-label="Filter by poster state"
         disabled={disabled}
       >
-        <IconToggleItem value="has-poster" label="Has poster"><ImageIcon /></IconToggleItem>
-        <IconToggleItem value="missing" label="Missing poster"><ImageOff /></IconToggleItem>
+        <ToggleGroupItem value="has-poster" aria-label="Has poster"><ImageIcon /></ToggleGroupItem>
+        <ToggleGroupItem value="missing" aria-label="Missing poster"><ImageOff /></ToggleGroupItem>
       </ToggleGroup>
 
       {/* Type filter */}
@@ -148,7 +139,7 @@ export function PosterToolbar({
         aria-label="Filter by type"
         disabled={disabled}
       >
-        <IconToggleItem value="collection" label="Collection"><Library /></IconToggleItem>
+        <ToggleGroupItem value="collection" aria-label="Collection"><Library /></ToggleGroupItem>
       </ToggleGroup>
 
       {isFiltered && (
@@ -173,9 +164,9 @@ export function PosterToolbar({
         aria-label="Poster size"
         disabled={disabled}
       >
-        <IconToggleItem value="sm" label="Small"><Grid3x3 /></IconToggleItem>
-        <IconToggleItem value="md" label="Medium"><LayoutGrid /></IconToggleItem>
-        <IconToggleItem value="lg" label="Large"><Columns2 /></IconToggleItem>
+        <ToggleGroupItem value="sm" aria-label="Small"><Grid3x3 /></ToggleGroupItem>
+        <ToggleGroupItem value="md" aria-label="Medium"><LayoutGrid /></ToggleGroupItem>
+        <ToggleGroupItem value="lg" aria-label="Large"><Columns2 /></ToggleGroupItem>
       </ToggleGroup>
 
       <Separator orientation="vertical" className="h-6" />
