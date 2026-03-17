@@ -61,11 +61,7 @@ export async function plexRecentlyAddedSync(
       logger.debug({ msg: "plex_watcher_fetching", folderId: folder.id, libraryKey: key })
       try {
         const items = await fetchRecentlyAdded(plexUrl, plexToken, key, sinceSeconds, folder.type)
-        if (items.length > 0) {
-          logger.info({ msg: "plex_watcher_section_fetched", folderId: folder.id, libraryKey: key, count: items.length })
-        } else {
-          logger.debug({ msg: "plex_watcher_section_fetched", folderId: folder.id, libraryKey: key, count: 0 })
-        }
+        logger.info({ msg: "plex_watcher_section_fetched", folderId: folder.id, libraryKey: key, count: items.length })
         for (const item of items) pending.push({ folder, ...item })
       } catch (err) {
         logger.warn({
@@ -139,7 +135,7 @@ export async function plexRecentlyAddedSync(
       matched++
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
-      logger.error({ msg: "plex_watcher_item_failed", folderId: folder.id, title: dirName, reason })
+      logger.warn({ msg: "plex_watcher_item_failed", folderId: folder.id, title: dirName, reason })
       errors++
     }
 

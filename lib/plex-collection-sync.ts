@@ -69,23 +69,15 @@ export async function plexCollectionSync(
     let allFetched = true
     for (const key of libraryKeys) {
       if (signal.aborted) break
+      logger.debug({ msg: "plex_collection_sync_fetching", folderId: folder.id, libraryKey: key })
       try {
         const items = await fetchPlexCollections(plexUrl, plexToken, key)
-        if (items.length > 0) {
-          logger.info({
-            msg: "plex_collection_sync_section_fetched",
-            folderId: folder.id,
-            libraryKey: key,
-            count: items.length,
-          })
-        } else {
-          logger.debug({
-            msg: "plex_collection_sync_section_fetched",
-            folderId: folder.id,
-            libraryKey: key,
-            count: 0,
-          })
-        }
+        logger.info({
+          msg: "plex_collection_sync_section_fetched",
+          folderId: folder.id,
+          libraryKey: key,
+          count: items.length,
+        })
         for (const item of items) pending.push({ folder, ...item })
       } catch (err) {
         allFetched = false
@@ -225,11 +217,9 @@ export async function plexCollectionSync(
         : db.delete(plexCollections).where(eq(plexCollections.folderId, folderId)).run()
 
     if (result.changes > 0) {
-      logger.info({
-        msg: "plex_collection_stale_deleted",
-        folderId,
-        count: result.changes,
-      })
+      logger.info({ msg: "plex_collection_stale_deleted", folderId, count: result.changes })
+    } else {
+      logger.debug({ msg: "plex_collection_stale_none", folderId })
     }
   }
 
