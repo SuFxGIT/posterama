@@ -34,8 +34,8 @@ export async function plexRecentlyAddedSync(
     .where(eq(scheduledTasks.id, "plex-recently-added"))
     .get()
   const sinceSeconds = taskRow?.lastRunAt
-    ? Math.floor(taskRow.lastRunAt / 1000)
-    : Math.floor(Date.now() / 1000) - 86400 // fallback: last 24 h on first run
+    ? Math.floor(taskRow.lastRunAt / 1000) - 600   // lastRunAt is ms; convert to sec, subtract 10-min buffer
+    : Math.floor(Date.now() / 1000) - 86400         // fallback: last 24 h on first run
 
   const sinceIso = new Date(sinceSeconds * 1000).toISOString()
   logger.info({ msg: "plex_watcher_start", sinceSeconds, sinceIso })
@@ -60,7 +60,7 @@ export async function plexRecentlyAddedSync(
       if (signal.aborted) break
       logger.debug({ msg: "plex_watcher_fetching", folderId: folder.id, libraryKey: key })
       try {
-        const items = await fetchRecentlyAdded(plexUrl, plexToken, key, sinceSeconds)
+        const items = await fetchRecentlyAdded(plexUrl, plexToken, key, sinceSeconds, folder.type)
         if (items.length > 0) {
           logger.info({ msg: "plex_watcher_section_fetched", folderId: folder.id, libraryKey: key, count: items.length })
         } else {
