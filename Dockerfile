@@ -30,15 +30,15 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
-# Non-root user — ensure host volume mounts for /config are writable by UID 1001
-RUN groupadd --system --gid 1001 nodejs && \
-    useradd --system --uid 1001 --gid 1001 --no-create-home nextjs
+# Unraid convention: nobody:users (UID 99 / GID 100) matches host volume ownership
+RUN groupadd --system --gid 100 users && \
+    useradd --system --uid 99 --gid 100 --no-create-home nobody || true
 
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=99:100 /app/.next/standalone ./
+COPY --from=builder --chown=99:100 /app/.next/static ./.next/static
+COPY --from=builder --chown=99:100 /app/public ./public
 
-USER nextjs
+USER 99
 
 EXPOSE 3000
 
