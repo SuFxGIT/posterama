@@ -1,0 +1,237 @@
+// lib/plex-collection-sync.ts — server-only
+import { mkdir } from "fs/promises"
+import { join } from "path"
+import { eq, and, notInArray } from "drizzle-orm"
+import { nanoid } from "nanoid"
+import { db, getSettings } from "@/lib/db"
+import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from "@/lib/schema"
+import { fetchPlexCollections, fetchPlexCollectionMembers } from "@/lib/plex"
+import { searchCollections } from "@/lib/tmdb"
+import { logger } from "@/lib/logger"
+
+function cleanTitle(title: string): string {
+  return title
+    .replace(/[:\-–—!?'"",]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+}
+
+async function tryTmdbEnrich(
+  title: string,
+  apiKey: string
+): Promise<{ tmdbId: number; tmdbPosterPath: string | null } | null> {
+  if (!apiKey) return null
+  try {
+    const results = await searchCollections(title, apiKey)
+    const cleaned = cleanTitle(title)
+    const match = results.find((r) => cleanTitle(r.title) === cleaned) ?? null
+    if (!match) return null
+    return { tmdbId: match.tmdbId, tmdbPosterPath: match.posterPath }
+  } catch (err) {
+    // TMDB enrichment is optional — never let it block the sync
+    logger.debug({ msg: "plex_collection_tmdb_enrich_failed", title, err: err instanceof Error ? err.message : String(err) })
+    return null
+  }
+}
+
+export async function plexCollectionSync(
+  signal: AbortSignal,
+  onProgress: (current: number, total: number) => void
+): Promise<void> {
+  const settings = getSettings()
+  if (!settings?.plexUrl || !settings.plexToken) {
+    logger.info({ msg: "plex_collection_sync_skipped", reason: "plex_not_configured" })
+    return
+  }
+
+  const apiKey = settings.tmdbApiKey ?? ""
+  const plexUrl = settings.plexUrl.replace(/\/+$/, "")
+  const { plexToken } = settings
+
+  const folders = db.select().from(assetFolders).all().filter((f) => f.plexLibraryKeys)
+
+  // Pass 1: collect all pending collections; track folders with fully successful fetches
+  type PendingItem = {
+    folder: typeof folders[number]
+    title: string
+    ratingKey: string
+    summary: string | null
+  }
+  const pending: PendingItem[] = []
+  const syncedFolders = new Set<string>()
+
+  for (const folder of folders) {
+    if (signal.aborted) break
+    const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
+    if (libraryKeys.length === 0) continue
+
+    let allFetched = true
+    for (const key of libraryKeys) {
+      if (signal.aborted) break
+      try {
+        const items = await fetchPlexCollections(plexUrl, plexToken, key)
+        if (items.length > 0) {
+          logger.info({
+            msg: "plex_collection_sync_section_fetched",
+            folderId: folder.id,
+            libraryKey: key,
+            count: items.length,
+          })
+        } else {
+          logger.debug({
+            msg: "plex_collection_sync_section_fetched",
+            folderId: folder.id,
+            libraryKey: key,
+            count: 0,
+          })
+        }
+        for (const item of items) pending.push({ folder, ...item })
+      } catch (err) {
+        allFetched = false
+        logger.warn({
+          msg: "plex_collection_sync_fetch_failed",
+          folderId: folder.id,
+          libraryKey: key,
+          err: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+    if (allFetched) syncedFolders.add(folder.id)
+  }
+
+  const total = pending.length
+  let processed = 0
+  let matched = 0
+  let errors = 0
+
+  onProgress(0, total)
+  logger.info({ msg: "plex_collection_sync_start", total })
+
+  // Pass 2: process each collection against the fixed total
+  for (const { folder, title, ratingKey, summary } of pending) {
+    if (signal.aborted) break
+    try {
+      // Create directory — no-op if already exists
+      const dirPath = join(folder.path, title)
+      try {
+        await mkdir(dirPath, { recursive: false })
+        logger.info({
+          msg: "plex_collection_dir_created",
+          folderId: folder.id,
+          title,
+          path: dirPath,
+        })
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err
+      }
+
+      // Fetch member movies from Plex (paginated)
+      const members = await fetchPlexCollectionMembers(plexUrl, plexToken, ratingKey)
+
+      // Optional TMDB exact-match enrichment (non-blocking)
+      const enriched = await tryTmdbEnrich(title, apiKey)
+      if (enriched) {
+        logger.info({
+          msg: "plex_collection_tmdb_matched",
+          folderId: folder.id,
+          title,
+          tmdbId: enriched.tmdbId,
+        })
+      } else {
+        logger.debug({ msg: "plex_collection_tmdb_no_match", folderId: folder.id, title })
+      }
+
+      // Upsert collection row + replace members in one atomic transaction
+      db.transaction((tx) => {
+        const row = tx
+          .insert(plexCollections)
+          .values({
+            id: nanoid(),
+            folderId: folder.id,
+            title,
+            plexRatingKey: ratingKey,
+            summary: summary ?? null,
+            tmdbId: enriched?.tmdbId ?? null,
+            tmdbPosterPath: enriched?.tmdbPosterPath ?? null,
+            matchedAt: Date.now(),
+          })
+          .onConflictDoUpdate({
+            target: [plexCollections.folderId, plexCollections.title],
+            set: {
+              plexRatingKey: ratingKey,
+              summary: summary ?? null,
+              tmdbId: enriched?.tmdbId ?? null,
+              tmdbPosterPath: enriched?.tmdbPosterPath ?? null,
+              matchedAt: Date.now(),
+            },
+          })
+          .returning({ id: plexCollections.id })
+          .get()
+
+        if (!row) throw new Error("upsert returned no row")
+        const collectionId = row.id
+
+        tx.delete(collectionMembers)
+          .where(eq(collectionMembers.collectionId, collectionId))
+          .run()
+        for (const { dirName } of members) {
+          tx.insert(collectionMembers)
+            .values({ collectionId, memberTitle: dirName })
+            .run()
+        }
+      })
+
+      logger.info({
+        msg: "plex_collection_synced",
+        folderId: folder.id,
+        title,
+        memberCount: members.length,
+        hasTmdb: enriched !== null,
+      })
+      matched++
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      logger.warn({
+        msg: "plex_collection_sync_item_failed",
+        folderId: folder.id,
+        title,
+        reason,
+      })
+      errors++
+    }
+
+    processed++
+    onProgress(processed, total)
+  }
+
+  // Stale cleanup: remove DB rows for collections no longer in Plex.
+  // Only runs for folders where all library key fetches succeeded (syncedFolders).
+  for (const folderId of syncedFolders) {
+    if (signal.aborted) break
+    const seenTitles = pending.filter((p) => p.folder.id === folderId).map((p) => p.title)
+
+    const result =
+      seenTitles.length > 0
+        ? db
+            .delete(plexCollections)
+            .where(
+              and(
+                eq(plexCollections.folderId, folderId),
+                notInArray(plexCollections.title, seenTitles)
+              )
+            )
+            .run()
+        : db.delete(plexCollections).where(eq(plexCollections.folderId, folderId)).run()
+
+    if (result.changes > 0) {
+      logger.info({
+        msg: "plex_collection_stale_deleted",
+        folderId,
+        count: result.changes,
+      })
+    }
+  }
+
+  logger.info({ msg: "plex_collection_sync_done", processed, matched, errors })
+}
