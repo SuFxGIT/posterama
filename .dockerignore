@@ -1,4 +1,8 @@
 node_modules
 .next
 .git
+.agents
+.worktrees
+.claude
 config_temp_for-testing
+
