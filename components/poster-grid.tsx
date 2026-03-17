@@ -99,7 +99,11 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const {
     searchQuery, setSearchQuery,
     sortKey, setSortKey,
+    matchFilter, setMatchFilter,
+    typeFilter, setTypeFilter,
     posterFilter, setPosterFilter,
+    clearFilters,
+    isFiltered,
     displayPosters,
   } = usePosterFilters(posters)
 
@@ -151,8 +155,14 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
         onSearchChange={setSearchQuery}
         sortKey={sortKey}
         onSortChange={setSortKey}
+        matchFilter={matchFilter}
+        onMatchFilterChange={setMatchFilter}
+        typeFilter={typeFilter}
+        onTypeFilterChange={setTypeFilter}
         posterFilter={posterFilter}
-        onFilterChange={setPosterFilter}
+        onPosterFilterChange={setPosterFilter}
+        isFiltered={isFiltered}
+        onClearFilters={clearFilters}
         cardSize={cardSize}
         onSizeChange={setCardSize}
         total={posters.length}

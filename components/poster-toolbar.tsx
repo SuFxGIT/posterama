@@ -4,7 +4,8 @@ import * as React from "react"
 import {
   Search, ChevronDown,
   ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
-  LayoutList, Image as ImageIcon, ImageOff,
+  CircleCheck, CircleX, Library, X,
+  Image as ImageIcon, ImageOff,
   Grid3x3, LayoutGrid, Columns2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import type { SortKey, PosterFilter } from "@/hooks/use-poster-filters"
+import type { SortKey, MatchFilter, TypeFilter, PosterFilter } from "@/hooks/use-poster-filters"
 import type { CardSize } from "@/lib/posters"
 
 type PosterToolbarProps = {
@@ -24,8 +25,14 @@ type PosterToolbarProps = {
   onSearchChange: (value: string) => void
   sortKey: SortKey
   onSortChange: (value: SortKey) => void
-  posterFilter: PosterFilter
-  onFilterChange: (value: PosterFilter) => void
+  matchFilter: MatchFilter | null
+  onMatchFilterChange: (value: MatchFilter | null) => void
+  typeFilter: TypeFilter | null
+  onTypeFilterChange: (value: TypeFilter | null) => void
+  posterFilter: PosterFilter | null
+  onPosterFilterChange: (value: PosterFilter | null) => void
+  isFiltered: boolean
+  onClearFilters: () => void
   cardSize: CardSize
   onSizeChange: (value: CardSize) => void
   total: number
@@ -56,7 +63,10 @@ function IconToggleItem({ value, label, children }: { value: string; label: stri
 export function PosterToolbar({
   searchQuery, onSearchChange,
   sortKey, onSortChange,
-  posterFilter, onFilterChange,
+  matchFilter, onMatchFilterChange,
+  typeFilter, onTypeFilterChange,
+  posterFilter, onPosterFilterChange,
+  isFiltered, onClearFilters,
   cardSize, onSizeChange,
   total, displayed,
   disabled = false,
@@ -108,17 +118,53 @@ export function PosterToolbar({
 
       <Separator orientation="vertical" className="h-6" />
 
+      {/* Match filter */}
       <ToggleGroup
         type="single"
-        value={posterFilter}
-        onValueChange={(v) => { if (v) onFilterChange(v as PosterFilter) }}
-        aria-label="Filter by poster"
+        value={matchFilter ?? ""}
+        onValueChange={(v) => onMatchFilterChange(v ? v as MatchFilter : null)}
+        aria-label="Filter by match status"
         disabled={disabled}
       >
-        <IconToggleItem value="all" label="All"><LayoutList /></IconToggleItem>
+        <IconToggleItem value="matched" label="Matched"><CircleCheck /></IconToggleItem>
+        <IconToggleItem value="unmatched" label="Unmatched"><CircleX /></IconToggleItem>
+      </ToggleGroup>
+
+      {/* Poster state filter */}
+      <ToggleGroup
+        type="single"
+        value={posterFilter ?? ""}
+        onValueChange={(v) => onPosterFilterChange(v ? v as PosterFilter : null)}
+        aria-label="Filter by poster state"
+        disabled={disabled}
+      >
         <IconToggleItem value="has-poster" label="Has poster"><ImageIcon /></IconToggleItem>
         <IconToggleItem value="missing" label="Missing poster"><ImageOff /></IconToggleItem>
       </ToggleGroup>
+
+      {/* Type filter */}
+      <ToggleGroup
+        type="single"
+        value={typeFilter ?? ""}
+        onValueChange={(v) => onTypeFilterChange(v ? v as TypeFilter : null)}
+        aria-label="Filter by type"
+        disabled={disabled}
+      >
+        <IconToggleItem value="collection" label="Collection"><Library /></IconToggleItem>
+      </ToggleGroup>
+
+      {isFiltered && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onClearFilters}
+          disabled={disabled}
+          aria-label="Clear all filters"
+        >
+          <X data-icon="inline-start" />
+          Clear
+        </Button>
+      )}
 
       <Separator orientation="vertical" className="h-6" />
 
