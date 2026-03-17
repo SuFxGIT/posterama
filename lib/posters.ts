@@ -1,8 +1,11 @@
 export type PosterItem = {
-  title: string      // directory name, e.g. "Dune (2021)"
-  thumbUrl: string   // "/api/asset-folders/{id}/thumb/{encodedTitle}"
+  dirTitle: string        // raw filesystem dir name — key for mutations, thumb URL, match lookups
+  displayTitle: string    // TMDB title if matched; folder title stripped of year suffix if not
+  year: number | null     // TMDB year if matched; year from folder name if parseable; null otherwise
+  isMatched: boolean      // true → matched in DB; false → show Unmatched badge
+  thumbUrl: string
   hasPoster: boolean
-  modifiedAt: number // poster file mtime (ms), or folder mtime if no poster
+  modifiedAt: number
 }
 
 // Supported poster filenames, checked in priority order.
