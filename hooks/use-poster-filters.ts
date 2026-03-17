@@ -14,13 +14,13 @@ export function usePosterFilters(posters: PosterItem[]) {
   const displayPosters = React.useMemo(() => {
     let result = posters
     const q = searchQuery.trim().toLowerCase()
-    if (q) result = result.filter((p) => p.title.toLowerCase().includes(q))
+    if (q) result = result.filter((p) => p.displayTitle.toLowerCase().includes(q))
     if (posterFilter === "has-poster") result = result.filter((p) => p.hasPoster)
     if (posterFilter === "missing") result = result.filter((p) => !p.hasPoster)
     return result.slice().sort((a, b) => {
       switch (sortKey) {
-        case "asc":    return a.title.localeCompare(b.title)
-        case "desc":   return b.title.localeCompare(a.title)
+        case "asc":    return a.displayTitle.localeCompare(b.displayTitle)
+        case "desc":   return b.displayTitle.localeCompare(a.displayTitle)
         case "newest": return b.modifiedAt - a.modifiedAt
         case "oldest": return a.modifiedAt - b.modifiedAt
       }
