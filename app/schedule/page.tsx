@@ -17,10 +17,105 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Progress } from "@/components/ui/progress"
+import { Skeleton } from "@/components/ui/skeleton"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { TaskProgress } from "@/lib/progress"
 import type { CacheStats } from "@/lib/cache"
+
+// ---------- Skeleton components ----------
+
+function TaskSectionSkeleton() {
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Header row: title + description + button */}
+      <div className="flex flex-row items-start justify-between gap-4">
+        <div className="flex flex-col gap-0.5">
+          <Skeleton className="h-3 w-32" />
+          <Skeleton className="h-3 w-48" />
+        </div>
+        <Skeleton className="h-8 w-20 shrink-0" />
+      </div>
+      {/* Schedule picker */}
+      <Skeleton className="h-8 w-48" />
+      {/* Footer row: run times */}
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <Skeleton className="h-3 w-40" />
+          <Skeleton className="h-3 w-40" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CacheStatsRowSkeleton() {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-8 w-24" />
+      </div>
+      <div className="border divide-x grid grid-cols-3 sm:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="flex flex-col gap-0.5 p-3">
+            <Skeleton className="h-3 w-10" />
+            <Skeleton className="h-3 w-8" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SkeletonCard({ children }: { children: React.ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <Skeleton className="h-4 w-28" />
+        </CardTitle>
+      </CardHeader>
+      <Separator />
+      <CardContent>
+        <div className="flex flex-col gap-6">
+          {children}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function MetadataSkeleton() {
+  return (
+    <SkeletonCard>
+      <TaskSectionSkeleton />
+      <Separator />
+      <TaskSectionSkeleton />
+      <Separator />
+      {/* Unconditional: TMDB cache is always present in practice */}
+      <CacheStatsRowSkeleton />
+    </SkeletonCard>
+  )
+}
+
+function PlexSkeleton() {
+  return (
+    <SkeletonCard>
+      <TaskSectionSkeleton />
+      <Separator />
+      <TaskSectionSkeleton />
+    </SkeletonCard>
+  )
+}
+
+function ImageCacheSkeleton() {
+  return (
+    <SkeletonCard>
+      <TaskSectionSkeleton />
+    </SkeletonCard>
+  )
+}
 
 // ---------- helpers ----------
 
@@ -437,12 +532,14 @@ export default function SchedulePage() {
 
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ["scheduled-tasks"],
+    staleTime: 30_000,
     queryFn: async (): Promise<ScheduledTaskResponse[]> => {
       const r = await fetch("/api/schedule")
       if (!r.ok) throw new Error("Failed to load tasks")
       return (await r.json()) as ScheduledTaskResponse[]
     },
-    // Poll at 2 s while any task is running; idle otherwise (window focus refetch still applies)
+    // Poll at 2 s while any task is running; idle otherwise.
+    // staleTime suppresses focus/reconnect refetches; refetchInterval fires independently.
     refetchInterval: (query) => {
       const data = query.state.data as ScheduledTaskResponse[] | undefined
       return data?.some((t) => t.running) ? 2_000 : false
@@ -451,12 +548,13 @@ export default function SchedulePage() {
 
   const { data: cacheStats = [] } = useQuery({
     queryKey: ["cache-stats"],
+    staleTime: 60_000,
     queryFn: async (): Promise<CacheStats[]> => {
       const r = await fetch("/api/cache")
       if (!r.ok) throw new Error("Failed to load cache stats")
       return (await r.json()) as CacheStats[]
     },
-    refetchInterval: 5_000,
+    refetchInterval: 60_000,
   })
 
   const tmdbCache = cacheStats.find((c) => c.name === "tmdb") ?? null
@@ -569,7 +667,11 @@ export default function SchedulePage() {
       <main id="main-content" className="flex-1 p-6">
         <div className="flex flex-col gap-6 max-w-2xl">
           {isLoading ? (
-            <p className="text-xs text-muted-foreground">Loading…</p>
+            <>
+              <MetadataSkeleton />
+              <PlexSkeleton />
+              <ImageCacheSkeleton />
+            </>
           ) : (
             <>
               {syncTask && resyncTask && (
