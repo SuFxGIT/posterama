@@ -3,10 +3,11 @@
 import { readdirSync } from "fs"
 import { eq } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { assetFolders, mediaItems, posterMatches, parsePlexKeys } from "@/lib/schema"
+import { assetFolders, mediaItems, posterMatches, parsePlexKeys, plexCollections } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
 import { parseDirectoryTitle } from "@/lib/utils"
 import {
+  findBestCollectionMatch,
   findByImdbId,
   searchMovies,
   searchTv,
@@ -124,6 +125,14 @@ export async function syncFolder(
     }
   }
 
+  // Build collection lookup for strategy-"none" directories
+  const collectionRows = db
+    .select({ id: plexCollections.id, title: plexCollections.title, tmdbId: plexCollections.tmdbId })
+    .from(plexCollections)
+    .where(eq(plexCollections.folderId, folderId))
+    .all()
+  const collectionMap = new Map(collectionRows.map((r) => [r.title, { id: r.id, tmdbId: r.tmdbId }]))
+
   let matched = 0
   let skipped = 0
   const errors: SyncError[] = []
@@ -165,9 +174,24 @@ export async function syncFolder(
         resolvedTmdbId = results[0]!.tmdbId
         matchSource = "search"
       }
-      // Priority 5: skip
+      // Priority 5: collection enrichment or skip
       else {
-        skipped++
+        const col = collectionMap.get(title)
+        if (col && (force || col.tmdbId === null)) {
+          const enriched = await findBestCollectionMatch(title, apiKey)
+          if (enriched) {
+            db.update(plexCollections)
+              .set({ tmdbId: enriched.tmdbId, tmdbPosterPath: enriched.tmdbPosterPath, matchedAt: Date.now() })
+              .where(eq(plexCollections.id, col.id))
+              .run()
+            matched++
+            logger.info({ msg: "collection_tmdb_enriched", folderId, title, tmdbId: enriched.tmdbId })
+          } else {
+            skipped++
+          }
+        } else {
+          skipped++
+        }
         onProgress?.(1)
         continue
       }
