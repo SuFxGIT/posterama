@@ -1,0 +1,5 @@
+ALTER TABLE asset_folders ADD COLUMN total_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE asset_folders ADD COLUMN matched_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE asset_folders ADD COLUMN unmatched_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE asset_folders ADD COLUMN with_poster_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE asset_folders ADD COLUMN collection_count INTEGER NOT NULL DEFAULT 0;

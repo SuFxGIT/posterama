@@ -9,6 +9,11 @@ export const assetFolders = sqliteTable("asset_folders", {
   plexLibraryKeys: text("plex_library_keys"),
   createdAt: integer("created_at").notNull().default(sql`(unixepoch() * 1000)`),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
+  totalCount:      integer("total_count").notNull().default(0),
+  matchedCount:    integer("matched_count").notNull().default(0),
+  unmatchedCount:  integer("unmatched_count").notNull().default(0),
+  withPosterCount: integer("with_poster_count").notNull().default(0),
+  collectionCount: integer("collection_count").notNull().default(0),
 })
 
 export type AssetFolder = typeof assetFolders.$inferSelect
