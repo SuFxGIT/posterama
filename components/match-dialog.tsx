@@ -3,19 +3,7 @@
 import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ImageOff } from "lucide-react"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
-import { SearchResultList } from "@/components/dialog-search"
+import { SearchDialog, SearchSection } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
 import type { ParsedTitle } from "@/lib/utils"
 
@@ -48,32 +36,25 @@ type TmdbPreviewDetails = {
   voteAverage: number
 }
 
-async function fetchDetails(tmdbId: number, type: string): Promise<TmdbPreviewDetails> {
-  const params = new URLSearchParams({ id: String(tmdbId), type })
-  const res = await fetch(`/api/tmdb/details?${params.toString()}`)
-  if (!res.ok) throw new Error("Details fetch failed")
-  return (await res.json()) as TmdbPreviewDetails
+type SelectedMatch = {
+  tmdbId: number
+  mediaType: "movie" | "tv"
+  title: string
+  year: number | null
+  voteAverage: number
 }
 
-type MatchDialogProps = {
+export type MatchDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  dirTitle: string // raw filesystem directory name
+  dirTitle: string
   folderId: string
   folderType: "movie" | "tv"
   parsedTitle: ParsedTitle
   currentMatch: MatchResult | null
 }
 
-type DialogMode = "matched" | "auto-confirm" | "search"
-
-const POSTER_BASE = "https://image.tmdb.org/t/p/w92"
-
-async function fetchSearch(
-  q: string,
-  type: string,
-  year?: number
-): Promise<TmdbResult[]> {
+async function fetchSearch(q: string, type: string, year?: number): Promise<TmdbResult[]> {
   const params = new URLSearchParams({ q, type })
   if (year != null) params.set("year", String(year))
   const res = await fetch(`/api/tmdb/search?${params.toString()}`)
@@ -86,6 +67,13 @@ async function fetchFindByImdb(imdbId: string, type: string): Promise<TmdbResult
   const res = await fetch(`/api/tmdb/find?${params.toString()}`)
   if (!res.ok) throw new Error("IMDB lookup failed")
   return (await res.json()) as TmdbResult
+}
+
+async function fetchDetails(tmdbId: number, type: string): Promise<TmdbPreviewDetails> {
+  const params = new URLSearchParams({ id: String(tmdbId), type })
+  const res = await fetch(`/api/tmdb/details?${params.toString()}`)
+  if (!res.ok) throw new Error("Details fetch failed")
+  return (await res.json()) as TmdbPreviewDetails
 }
 
 async function postMatch(
@@ -109,46 +97,12 @@ async function deleteMatch(folderId: string, title: string): Promise<void> {
   if (!res.ok) throw new Error("Failed to remove match")
 }
 
-function PosterThumb({ posterPath, title }: { posterPath: string | null; title: string }) {
-  return posterPath ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={`${POSTER_BASE}${posterPath}`}
-      alt={title}
-      className="h-20 w-[53px] shrink-0 rounded object-cover"
-    />
-  ) : (
-    <div className="flex h-20 w-[53px] shrink-0 items-center justify-center rounded bg-muted">
-      <ImageOff className="size-4 text-muted-foreground" aria-hidden="true" />
-    </div>
-  )
+function matchLabel(m: SelectedMatch): string {
+  return m.year ? `${m.title} (${m.year})` : m.title
 }
 
-function ResultRow({
-  result,
-  onSelect,
-  disabled,
-}: {
-  result: TmdbResult
-  onSelect: () => void
-  disabled: boolean
-}) {
-  return (
-    <Button
-      variant="ghost"
-      className="h-auto w-full justify-start p-2"
-      onClick={onSelect}
-      disabled={disabled}
-    >
-      <PosterThumb posterPath={result.posterPath} title={result.title} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{result.title}</p>
-        <p className="text-xs text-muted-foreground">
-          {result.year ?? "Unknown year"} · ★ {result.voteAverage.toFixed(1)}
-        </p>
-      </div>
-    </Button>
-  )
+function resultDescription(r: TmdbResult): string {
+  return `${r.year ?? "Unknown year"} · ★ ${r.voteAverage.toFixed(1)}`
 }
 
 export function MatchDialog({
@@ -162,97 +116,89 @@ export function MatchDialog({
 }: MatchDialogProps) {
   const qc = useQueryClient()
 
-  const initialMode = (): DialogMode => {
-    if (currentMatch !== null) return "matched"
-    if (parsedTitle.strategy === "tmdb-id" || parsedTitle.strategy === "imdb-id")
-      return "auto-confirm"
-    return "search"
-  }
-
-  const [mode, setMode] = React.useState<DialogMode>(initialMode)
-  const [searchInput, setSearchInput] = React.useState(
+  const [selectedMatch, setSelectedMatch] = React.useState<SelectedMatch | null>(
+    currentMatch ?? null
+  )
+  const [query, setQuery] = React.useState(
     parsedTitle.strategy === "search" ? parsedTitle.title : ""
   )
   const [userHasEdited, setUserHasEdited] = React.useState(false)
 
-  const debouncedInput = useDebounce(searchInput, 250)
+  const debouncedQuery = useDebounce(query, 250)
 
-  // Reset state each time the dialog opens
+  // Reset and pre-populate on open
   React.useEffect(() => {
     if (!open) return
-    setMode(initialMode())
-    const initial = parsedTitle.strategy === "search" ? parsedTitle.title : ""
-    setSearchInput(initial)
+    setSelectedMatch(currentMatch ?? null)
+    setQuery(parsedTitle.strategy === "search" ? parsedTitle.title : "")
     setUserHasEdited(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  // IMDB ID resolution query (auto-confirm, imdb-id strategy only)
-  const imdbQuery = useQuery({
-    queryKey: [
-      "tmdb-find",
-      parsedTitle.strategy === "imdb-id" ? parsedTitle.imdbId : null,
-      folderType,
-    ],
-    queryFn: () =>
-      parsedTitle.strategy === "imdb-id"
-        ? fetchFindByImdb(parsedTitle.imdbId, folderType)
-        : Promise.reject(new Error("not imdb-id")),
-    enabled: open && mode === "auto-confirm" && parsedTitle.strategy === "imdb-id",
-    retry: false,
-  })
-
-  // tmdb-id details query (auto-confirm, tmdb-id strategy only)
-  const tmdbIdDetailsQuery = useQuery({
-    queryKey: [
-      "tmdb-details",
-      parsedTitle.strategy === "tmdb-id" ? parsedTitle.tmdbId : null,
-      folderType,
-    ],
+  // Auto-resolve: tmdb-id strategy
+  const tmdbIdQuery = useQuery({
+    queryKey: ["tmdb-details", parsedTitle.strategy === "tmdb-id" ? parsedTitle.tmdbId : null, folderType],
     queryFn: () =>
       parsedTitle.strategy === "tmdb-id"
         ? fetchDetails(parsedTitle.tmdbId, folderType)
         : Promise.reject(new Error("not tmdb-id")),
-    enabled: open && mode === "auto-confirm" && parsedTitle.strategy === "tmdb-id",
+    enabled: open && !currentMatch && parsedTitle.strategy === "tmdb-id",
     retry: false,
   })
 
-  // imdb-id details query — runs after imdbQuery resolves, fetches certification
-  const imdbDetailsQuery = useQuery({
-    queryKey: [
-      "tmdb-details",
-      imdbQuery.data?.tmdbId ?? null,
-      folderType,
-    ],
+  // Auto-resolve: imdb-id strategy
+  const imdbQuery = useQuery({
+    queryKey: ["tmdb-find", parsedTitle.strategy === "imdb-id" ? parsedTitle.imdbId : null, folderType],
     queryFn: () =>
-      imdbQuery.data
-        ? fetchDetails(imdbQuery.data.tmdbId, folderType)
-        : Promise.reject(new Error("no imdb result")),
-    enabled:
-      open &&
-      mode === "auto-confirm" &&
-      parsedTitle.strategy === "imdb-id" &&
-      !!imdbQuery.data,
+      parsedTitle.strategy === "imdb-id"
+        ? fetchFindByImdb(parsedTitle.imdbId, folderType)
+        : Promise.reject(new Error("not imdb-id")),
+    enabled: open && !currentMatch && parsedTitle.strategy === "imdb-id",
     retry: false,
   })
 
-  // Search query (debounced, search mode only)
+  // When auto-resolve succeeds, pre-populate the badge
+  React.useEffect(() => {
+    if (currentMatch || userHasEdited) return
+    if (parsedTitle.strategy === "tmdb-id" && tmdbIdQuery.data) {
+      setSelectedMatch(tmdbIdQuery.data)
+    } else if (parsedTitle.strategy === "imdb-id" && imdbQuery.data) {
+      setSelectedMatch(imdbQuery.data)
+    }
+  }, [tmdbIdQuery.data, imdbQuery.data, currentMatch, userHasEdited, parsedTitle.strategy])
+
+  // Toast on auto-resolve error
+  const autoResolveError =
+    (parsedTitle.strategy === "tmdb-id" && tmdbIdQuery.isError) ||
+    (parsedTitle.strategy === "imdb-id" && imdbQuery.isError)
+
+  React.useEffect(() => {
+    if (!autoResolveError || currentMatch) return
+    toast.error("Could not auto-detect match — search manually")
+  }, [autoResolveError, currentMatch])
+
+  const isResolving =
+    !currentMatch &&
+    ((parsedTitle.strategy === "tmdb-id" && tmdbIdQuery.isLoading) ||
+      (parsedTitle.strategy === "imdb-id" && imdbQuery.isLoading))
+
+  // Search query (only fires after user edits, or for search-strategy directories)
   const searchYear =
     !userHasEdited && parsedTitle.strategy === "search" ? parsedTitle.year : undefined
 
   const searchQuery = useQuery({
-    queryKey: ["tmdb-search", debouncedInput, folderType, searchYear],
-    queryFn: () => fetchSearch(debouncedInput, folderType, searchYear),
-    enabled: open && mode === "search" && debouncedInput.length > 0,
+    queryKey: ["tmdb-search", debouncedQuery, folderType, searchYear],
+    queryFn: () => fetchSearch(debouncedQuery, folderType, searchYear),
+    enabled: open && debouncedQuery.length > 0 && (userHasEdited || parsedTitle.strategy === "search"),
     staleTime: 60_000,
   })
 
-  const matchMutation = useMutation({
-    mutationFn: (result: { tmdbId: number; mediaType: "movie" | "tv" }) =>
+  const saveMutation = useMutation({
+    mutationFn: () =>
       postMatch(folderId, {
         title: dirTitle,
-        tmdbId: result.tmdbId,
-        mediaType: result.mediaType,
+        tmdbId: selectedMatch!.tmdbId,
+        mediaType: selectedMatch!.mediaType,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["matches", folderId] })
@@ -262,7 +208,7 @@ export function MatchDialog({
     onError: () => toast.error("Failed to save match"),
   })
 
-  const unmatchMutation = useMutation({
+  const removeMutation = useMutation({
     mutationFn: () => deleteMatch(folderId, dirTitle),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["matches", folderId] })
@@ -272,164 +218,41 @@ export function MatchDialog({
     onError: () => toast.error("Failed to remove match"),
   })
 
-  const isPending = matchMutation.isPending || unmatchMutation.isPending
-
-  const autoConfirmResult: TmdbPreviewDetails | null =
-    parsedTitle.strategy === "tmdb-id"
-      ? (tmdbIdDetailsQuery.data ?? null)
-      : parsedTitle.strategy === "imdb-id"
-        ? (imdbDetailsQuery.data ?? null)
-        : null
-
-  const isAutoConfirmLoading =
-    (parsedTitle.strategy === "tmdb-id" && tmdbIdDetailsQuery.isLoading) ||
-    (parsedTitle.strategy === "imdb-id" &&
-      (imdbQuery.isLoading || (!!imdbQuery.data && imdbDetailsQuery.isLoading)))
-
-  const isAutoConfirmError =
-    (parsedTitle.strategy === "tmdb-id" && tmdbIdDetailsQuery.isError) ||
-    (parsedTitle.strategy === "imdb-id" && (imdbQuery.isError || imdbDetailsQuery.isError))
-
-  // On auto-confirm error: toast + redirect to search (spec §6b)
-  React.useEffect(() => {
-    if (!isAutoConfirmError) return
-    toast.error("Could not resolve ID — try searching instead")
-    setMode("search")
-  }, [isAutoConfirmError])
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="truncate pr-6 text-sm">{dirTitle}</DialogTitle>
-        </DialogHeader>
-
-        {/* ── Matched state ──────────────────────────────────────── */}
-        {mode === "matched" && currentMatch !== null && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3 rounded-md border p-3">
-              <PosterThumb posterPath={currentMatch.posterPath} title={currentMatch.title} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{currentMatch.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {currentMatch.year ?? "Unknown year"}
-                  {currentMatch.certification ? ` · ${currentMatch.certification}` : ""}
-                  {" · ★ "}
-                  {currentMatch.voteAverage.toFixed(1)}
-                </p>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => unmatchMutation.mutate()}
-                disabled={isPending}
-              >
-                Remove match
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setMode("search")}
-                disabled={isPending}
-              >
-                Change match
-              </Button>
-            </DialogFooter>
-          </div>
-        )}
-
-        {/* ── Auto-confirm (tmdb-id or imdb-id strategy) ─────────── */}
-        {mode === "auto-confirm" && (
-          <div className="flex flex-col gap-4">
-            {isAutoConfirmLoading ? (
-              <div className="flex items-center gap-3 rounded-md border p-3">
-                <Skeleton className="h-20 w-[53px] shrink-0 rounded" />
-                <div className="flex flex-1 flex-col gap-2">
-                  <Skeleton className="h-4 w-3/4" />
-                  <Skeleton className="h-3 w-1/2" />
-                </div>
-              </div>
-            ) : autoConfirmResult ? (
-              <div className="flex items-center gap-3 rounded-md border p-3">
-                <PosterThumb posterPath={autoConfirmResult.posterPath} title={autoConfirmResult.title} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{autoConfirmResult.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {autoConfirmResult.year ?? "Unknown year"}
-                    {autoConfirmResult.certification ? ` · ${autoConfirmResult.certification}` : ""}
-                    {" · ★ "}
-                    {autoConfirmResult.voteAverage.toFixed(1)}
-                  </p>
-                </div>
-              </div>
-            ) : null}
-            <DialogFooter>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setMode("search")}
-                disabled={isPending || isAutoConfirmLoading}
-              >
-                Search instead
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => autoConfirmResult && matchMutation.mutate(autoConfirmResult)}
-                disabled={isPending || !autoConfirmResult || isAutoConfirmLoading}
-              >
-                {matchMutation.isPending && <Spinner data-icon="inline-start" />}
-                Confirm match
-              </Button>
-            </DialogFooter>
-          </div>
-        )}
-
-        {/* ── Search flow ─────────────────────────────────────────── */}
-        {mode === "search" && (
-          <div className="flex flex-col gap-3">
-            <Input
-              value={searchInput}
-              onChange={(e) => {
-                setSearchInput(e.target.value)
-                setUserHasEdited(true)
-              }}
-              placeholder="Search TMDB…"
-              autoFocus
-            />
-            <div className="max-h-72 overflow-y-auto">
-              {searchQuery.isLoading && (
-                <div className="flex flex-col gap-1 p-1">
-                  {[...Array(3)].map((_, i) => (
-                    <div key={i} className="flex items-center gap-3 p-2">
-                      <Skeleton className="h-20 w-[53px] shrink-0 rounded" />
-                      <div className="flex flex-1 flex-col gap-2">
-                        <Skeleton className="h-4 w-3/4" />
-                        <Skeleton className="h-3 w-1/2" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <SearchResultList
-                show={!searchQuery.isLoading}
-                isFetching={false}
-                results={searchQuery.data}
-                getKey={(r) => r.tmdbId}
-                emptyText="No results found — try adjusting your search"
-                renderItem={(result) => (
-                  <ResultRow
-                    result={result}
-                    onSelect={() => matchMutation.mutate(result)}
-                    disabled={isPending}
-                  />
-                )}
-              />
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    <SearchDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={dirTitle}
+      titleClassName="text-sm"
+      canSave={!!selectedMatch}
+      isSaving={saveMutation.isPending}
+      onSave={() => saveMutation.mutate()}
+      onRemove={currentMatch ? () => removeMutation.mutate() : undefined}
+      isRemoving={removeMutation.isPending}
+    >
+      <SearchSection<TmdbResult>
+        label="TMDB"
+        placeholder="Search TMDB…"
+        notLinkedText="Not matched"
+        selectedLabel={selectedMatch ? matchLabel(selectedMatch) : null}
+        onRemove={() => setSelectedMatch(null)}
+        isResolving={isResolving}
+        query={query}
+        onQueryChange={(q) => {
+          setQuery(q)
+          setUserHasEdited(true)
+        }}
+        isFetching={searchQuery.isFetching}
+        results={searchQuery.data}
+        getKey={(r) => r.tmdbId}
+        getLabel={(r) => r.title}
+        getDescription={resultDescription}
+        onSelect={(r) => {
+          setSelectedMatch(r)
+          setQuery("")
+        }}
+        emptyText="No results found — try adjusting your search"
+      />
+    </SearchDialog>
   )
 }

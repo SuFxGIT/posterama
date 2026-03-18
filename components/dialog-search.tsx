@@ -4,7 +4,16 @@ import * as React from "react"
 import { X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
 // ─── SelectedBadge ────────────────────────────────────────────────────────────
@@ -97,5 +106,146 @@ export function SearchResultList<T>({
             )
           })}
     </div>
+  )
+}
+
+// ─── SearchSection ────────────────────────────────────────────────────────────
+// A self-contained section: label + current selection + search input + results.
+// State for `query`, `selectedLabel`, and results all live in the parent.
+
+export type SearchSectionProps<T> = {
+  label: string
+  placeholder: string
+  notLinkedText?: string
+  // Current selection
+  selectedLabel: string | null
+  onRemove: () => void
+  /** Show a skeleton in place of the badge/placeholder while auto-resolving */
+  isResolving?: boolean
+  // Search
+  query: string
+  onQueryChange: (q: string) => void
+  minLength?: number
+  isFetching: boolean
+  results: T[] | undefined
+  getKey: (item: T) => string | number
+  getLabel: (item: T) => string
+  getDescription?: (item: T) => string | null | undefined
+  onSelect: (item: T) => void
+  emptyText?: string
+}
+
+export function SearchSection<T>({
+  label,
+  placeholder,
+  notLinkedText = "Not linked",
+  selectedLabel,
+  onRemove,
+  isResolving,
+  query,
+  onQueryChange,
+  minLength = 2,
+  isFetching,
+  results,
+  getKey,
+  getLabel,
+  getDescription,
+  onSelect,
+  emptyText,
+}: SearchSectionProps<T>) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-medium">{label}</p>
+      {isResolving ? (
+        <Skeleton className="h-8 w-full" />
+      ) : selectedLabel ? (
+        <SelectedBadge label={selectedLabel} onRemove={onRemove} />
+      ) : (
+        <p className="text-sm text-muted-foreground">{notLinkedText}</p>
+      )}
+      <Input
+        placeholder={placeholder}
+        value={query}
+        onChange={(e) => onQueryChange(e.target.value)}
+      />
+      <SearchResultList
+        show={query.length >= minLength}
+        isFetching={isFetching}
+        results={results}
+        getKey={getKey}
+        getLabel={getLabel}
+        getDescription={getDescription}
+        onSelect={onSelect}
+        emptyText={emptyText}
+        className="max-h-48 overflow-y-auto"
+      />
+    </div>
+  )
+}
+
+// ─── SearchDialog ─────────────────────────────────────────────────────────────
+// Dialog shell with consistent header + footer.
+// Pass one or more <SearchSection>s (with optional <Separator>) as children.
+
+export type SearchDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  titleClassName?: string
+  children: React.ReactNode
+  // Footer
+  canSave: boolean
+  isSaving: boolean
+  onSave: () => void
+  /** Show a "Remove match" button on the left of the footer */
+  onRemove?: () => void
+  isRemoving?: boolean
+}
+
+export function SearchDialog({
+  open,
+  onOpenChange,
+  title,
+  titleClassName,
+  children,
+  canSave,
+  isSaving,
+  onSave,
+  onRemove,
+  isRemoving,
+}: SearchDialogProps) {
+  const isPending = isSaving || (isRemoving ?? false)
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className={cn("truncate pr-6", titleClassName)}>{title}</DialogTitle>
+        </DialogHeader>
+
+        {children}
+
+        <DialogFooter>
+          {onRemove && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mr-auto"
+              onClick={onRemove}
+              disabled={isPending}
+            >
+              Remove match
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button onClick={onSave} disabled={!canSave || isPending}>
+            {isSaving && <Spinner data-icon="inline-start" />}
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
