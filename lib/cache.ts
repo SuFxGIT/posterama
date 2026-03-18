@@ -61,6 +61,17 @@ export function cacheSet(
 ): void {
   const serialized = JSON.stringify(data)
   const expiresAt = Date.now() + ttlMs
+
+  // O(log n) indexed PK lookup — read current byte length before overwriting.
+  // Two separate DB calls are safe: Node.js is single-threaded and better-sqlite3
+  // serialises all writes, so no other writer can interleave between these two calls.
+  const existing = db
+    .select({ len: sql<number>`LENGTH(${apiCache.data})` })
+    .from(apiCache)
+    .where(and(eq(apiCache.cacheName, cacheName), eq(apiCache.key, key)))
+    .get()
+  const oldLen = existing?.len ?? 0
+
   db.insert(apiCache)
     .values({ cacheName, key, data: serialized, expiresAt })
     .onConflictDoUpdate({
@@ -68,12 +79,21 @@ export function cacheSet(
       set: { data: serialized, expiresAt },
     })
     .run()
+
+  const newLen = serialized.length
+  db.insert(apiCacheStats)
+    .values({ name: cacheName, hits: 0, misses: 0, sizeBytes: newLen })
+    .onConflictDoUpdate({
+      target: apiCacheStats.name,
+      set: { sizeBytes: sql`${apiCacheStats.sizeBytes} + ${newLen} - ${oldLen}` },
+    })
+    .run()
 }
 
 export function cacheFlush(cacheName: string): number {
   const result = db.delete(apiCache).where(eq(apiCache.cacheName, cacheName)).run()
   db.update(apiCacheStats)
-    .set({ hits: 0, misses: 0 })
+    .set({ hits: 0, misses: 0, sizeBytes: 0 })
     .where(eq(apiCacheStats.name, cacheName))
     .run()
   return result.changes
@@ -87,11 +107,8 @@ export function getAllCacheStats(): CacheStats[] {
       .where(eq(apiCacheStats.name, name))
       .get()
 
-    const keyStats = db
-      .select({
-        totalKeys: sql<number>`COUNT(*)`,
-        sizeBytes: sql<number>`COALESCE(SUM(LENGTH(${apiCache.data})), 0)`,
-      })
+    const keyCount = db
+      .select({ totalKeys: sql<number>`COUNT(*)` })
       .from(apiCache)
       .where(eq(apiCache.cacheName, name))
       .get()
@@ -102,8 +119,8 @@ export function getAllCacheStats(): CacheStats[] {
       ttl: config.ttl,
       hits: stats?.hits ?? 0,
       misses: stats?.misses ?? 0,
-      totalKeys: keyStats?.totalKeys ?? 0,
-      sizeBytes: keyStats?.sizeBytes ?? 0,
+      totalKeys: keyCount?.totalKeys ?? 0,
+      sizeBytes: stats?.sizeBytes ?? 0,
     }
   })
 }
