@@ -6,38 +6,12 @@ import { nanoid } from "nanoid"
 import { db, getSettings } from "@/lib/db"
 import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from "@/lib/schema"
 import { fetchPlexCollections, fetchPlexCollectionMembers } from "@/lib/plex"
-import { searchCollections } from "@/lib/tmdb"
+import { findBestCollectionMatch } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
 /** Replaces characters invalid as filesystem directory names (Linux: only '/'). */
 export function sanitizeDirName(title: string): string {
   return title.replace(/\//g, "-")
-}
-
-function cleanTitle(title: string): string {
-  return title
-    .replace(/[:\-–—!?'"",]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase()
-}
-
-async function tryTmdbEnrich(
-  title: string,
-  apiKey: string
-): Promise<{ tmdbId: number; tmdbPosterPath: string | null } | null> {
-  if (!apiKey) return null
-  try {
-    const results = await searchCollections(title, apiKey)
-    const cleaned = cleanTitle(title)
-    const match = results.find((r) => cleanTitle(r.title) === cleaned) ?? null
-    if (!match) return null
-    return { tmdbId: match.tmdbId, tmdbPosterPath: match.posterPath }
-  } catch (err) {
-    // TMDB enrichment is optional — never let it block the sync
-    logger.debug({ msg: "plex_collection_tmdb_enrich_failed", title, err: err instanceof Error ? err.message : String(err) })
-    return null
-  }
 }
 
 export async function plexCollectionSync(
@@ -132,7 +106,7 @@ export async function plexCollectionSync(
       const members = await fetchPlexCollectionMembers(plexUrl, plexToken, ratingKey)
 
       // Optional TMDB exact-match enrichment (non-blocking)
-      const enriched = await tryTmdbEnrich(title, apiKey)
+      const enriched = await findBestCollectionMatch(title, apiKey)
       if (enriched) {
         logger.info({
           msg: "plex_collection_tmdb_matched",
