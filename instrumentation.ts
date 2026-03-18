@@ -5,7 +5,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { startScheduler } = await import("./lib/scheduler")
     startScheduler()
-    const { runStartupTasks } = await import("@/lib/startup")
+    const { runStartupTasks } = await import("./lib/startup")
     runStartupTasks()
   }
 }
