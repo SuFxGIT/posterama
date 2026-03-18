@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
+import { StatsGrid } from "@/components/stats-grid"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { TaskProgress } from "@/lib/progress"
@@ -339,21 +340,17 @@ function CacheStatsRow({
           {isFlushing ? <><Spinner data-icon="inline-start" />Flushing…</> : "Flush Cache"}
         </Button>
       </div>
-      <div className="border divide-x grid grid-cols-3 sm:grid-cols-6 text-xs">
-        {[
+      <StatsGrid
+        className="sm:grid-cols-6"
+        items={[
           { label: "Hits",     value: stat.hits.toLocaleString() },
           { label: "Misses",   value: stat.misses.toLocaleString() },
           { label: "Hit rate", value: hitRate(stat.hits, stat.misses) },
           { label: "Keys",     value: stat.totalKeys.toLocaleString() },
           { label: "Size",     value: formatBytes(stat.sizeBytes) },
           { label: "Requests", value: (stat.hits + stat.misses).toLocaleString() },
-        ].map(({ label, value }) => (
-          <div key={label} className="flex flex-col gap-0.5 p-3">
-            <span className="text-muted-foreground">{label}</span>
-            <span className="font-medium tabular-nums">{value}</span>
-          </div>
-        ))}
-      </div>
+        ]}
+      />
     </div>
   )
 }
