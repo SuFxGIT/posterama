@@ -8,6 +8,9 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Card, CardHeader, CardTitle, CardAction, CardContent } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup,
   DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -39,6 +42,28 @@ async function deleteFolder(id: string): Promise<void> {
   if (!res.ok && res.status !== 404) throw new Error("Failed to delete asset folder")
 }
 
+function FolderSkeletonCard() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <Skeleton className="h-4 w-40" />
+        </CardTitle>
+      </CardHeader>
+      <Separator />
+      <CardContent>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-3 w-64" />
+            <Skeleton className="h-5 w-16" />
+          </div>
+          <StatsGridSkeleton count={5} className="sm:grid-cols-5" />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function AssetFoldersPage() {
   const qc = useQueryClient()
   const [dialogOpen, setDialogOpen] = React.useState(false)
@@ -50,6 +75,7 @@ export default function AssetFoldersPage() {
   const { data: folders = [], isLoading } = useQuery({
     queryKey: ["asset-folders"],
     queryFn: fetchFolders,
+    staleTime: 30_000,
   })
 
   const deleteMutation = useMutation({
@@ -75,6 +101,7 @@ export default function AssetFoldersPage() {
           : "No empty folders found"
       )
       void qc.invalidateQueries({ queryKey: ["posters", id] })
+      void qc.invalidateQueries({ queryKey: ["asset-folders"] })
       setCleanTarget(null)
     },
     onError: () => { toast.error("Failed to clean empty folders") },
@@ -96,6 +123,7 @@ export default function AssetFoldersPage() {
           : "No new folders to create"
       )
       void qc.invalidateQueries({ queryKey: ["posters", id] })
+      void qc.invalidateQueries({ queryKey: ["asset-folders"] })
       setCreateTarget(null)
     },
     onError: () => { toast.error("Failed to create folders") },
@@ -127,8 +155,10 @@ export default function AssetFoldersPage() {
       {/* Content */}
       <main id="main-content" className="flex-1 p-6">
         {isLoading ? (
-          <div className="flex items-center justify-center h-40">
-            <p className="text-sm text-muted-foreground">Loading…</p>
+          <div className="flex flex-col gap-4 max-w-2xl">
+            <FolderSkeletonCard />
+            <FolderSkeletonCard />
+            <FolderSkeletonCard />
           </div>
         ) : folders.length === 0 ? (
           /* Empty state */
@@ -152,71 +182,84 @@ export default function AssetFoldersPage() {
           </Empty>
         ) : (
           /* Folder list */
-          <div className="flex flex-col gap-2 max-w-2xl">
+          <div className="flex flex-col gap-4 max-w-2xl">
             {folders.map((folder) => (
-              <div
-                key={folder.id}
-                className="flex items-center gap-3 rounded-none border bg-card px-4 py-3"
-              >
-                {folder.type === "movie" ? (
-                  <Film className="size-5 text-muted-foreground shrink-0" aria-hidden="true" />
-                ) : (
-                  <Tv className="size-5 text-muted-foreground shrink-0" aria-hidden="true" />
-                )}
-
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{folder.label}</p>
-                  <p className="text-xs text-muted-foreground truncate">{folder.path}</p>
-                </div>
-
-                <Badge variant="secondary" className="shrink-0">
-                  {folder.type === "movie" ? "Movie" : "TV Show"}
-                </Badge>
-
-                <div className="shrink-0">
-                  {(deleteMutation.isPending && deleteMutation.variables === folder.id) ||
-                   (cleanMutation.isPending && cleanMutation.variables === folder.id) ||
-                   (createMutation.isPending && createMutation.variables === folder.id) ? (
-                    <div className="flex size-8 items-center justify-center">
-                      <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+              <Card key={folder.id}>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    {folder.type === "movie" ? (
+                      <Film className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Tv className="size-4" aria-hidden="true" />
+                    )}
+                    {folder.label}
+                  </CardTitle>
+                  <CardAction>
+                    {(deleteMutation.isPending && deleteMutation.variables === folder.id) ||
+                     (cleanMutation.isPending && cleanMutation.variables === folder.id) ||
+                     (createMutation.isPending && createMutation.variables === folder.id) ? (
+                      <div className="flex size-8 items-center justify-center">
+                        <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+                      </div>
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="size-8" aria-label={`Options for ${folder.label}`}>
+                            <MoreHorizontal className="size-4" aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuGroup>
+                            <DropdownMenuItem onSelect={() => openEdit(folder)}>
+                              <Pencil />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => setCreateTarget(folder)}
+                              disabled={parsePlexKeys(folder.plexLibraryKeys).length === 0}
+                            >
+                              <FolderPlus />
+                              Create Empty Folders
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setCleanTarget(folder)}>
+                              <FolderX />
+                              Delete Empty Folders
+                            </DropdownMenuItem>
+                          </DropdownMenuGroup>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuGroup>
+                            <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(folder)}>
+                              <Trash2 />
+                              Remove
+                            </DropdownMenuItem>
+                          </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </CardAction>
+                </CardHeader>
+                <Separator />
+                <CardContent>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground truncate">{folder.path}</p>
+                      <Badge variant="secondary" className="shrink-0">
+                        {folder.type === "movie" ? "Movie" : "TV Show"}
+                      </Badge>
                     </div>
-                  ) : (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Options for ${folder.label}`}>
-                          <MoreHorizontal className="size-4" aria-hidden="true" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem onSelect={() => openEdit(folder)}>
-                            <Pencil />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => setCreateTarget(folder)}
-                            disabled={parsePlexKeys(folder.plexLibraryKeys).length === 0}
-                          >
-                            <FolderPlus />
-                            Create Empty Folders
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setCleanTarget(folder)}>
-                            <FolderX />
-                            Delete Empty Folders
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(folder)}>
-                            <Trash2 />
-                            Remove
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-              </div>
+                    <StatsGrid
+                      className="sm:grid-cols-5"
+                      items={[
+                        { label: "Total",       value: folder.totalCount.toLocaleString() },
+                        { label: "Matched",     value: folder.matchedCount.toLocaleString() },
+                        { label: "Unmatched",   value: folder.unmatchedCount.toLocaleString() },
+                        { label: "With Poster", value: folder.withPosterCount.toLocaleString() },
+                        { label: "Collections", value: folder.collectionCount.toLocaleString() },
+                      ]}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
             ))}
           </div>
         )}
