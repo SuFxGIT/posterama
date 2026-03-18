@@ -61,12 +61,14 @@ export async function GET(
           : statSync(join(folder.path, e.name)).mtimeMs
 
         const match = matchMap.get(e.name)
-        const isCollection = collectionSet.has(e.name)
+        const isPlexCollection = collectionSet.has(e.name)
+        const parsed = parseDirectoryTitle(e.name)
+        const isCollection = isPlexCollection || parsed.strategy === "none"
         let displayTitle: string
         let year: number | null
         let isMatched: boolean
 
-        if (isCollection) {
+        if (isPlexCollection) {
           displayTitle = e.name
           year = null
           isMatched = true
@@ -75,7 +77,6 @@ export async function GET(
           year = match.year
           isMatched = true
         } else {
-          const parsed = parseDirectoryTitle(e.name)
           displayTitle = parsed.strategy === "search" ? parsed.title : e.name
           year = parsed.strategy === "search" ? parsed.year : null
           isMatched = false

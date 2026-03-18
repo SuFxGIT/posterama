@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, Link, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import { ImageOff, Link, MoreHorizontal, Pencil, Trash2, Unlink } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -103,12 +104,17 @@ export function PosterCard({
           {displayTitle}
         </p>
         <div className="flex items-center gap-1">
-          {isCollection ? (
-            <Badge variant="outline">Collection</Badge>
-          ) : isMatched ? (
-            year ? <Badge variant="secondary">{year}</Badge> : null
-          ) : (
-            <Badge variant="destructive">Unmatched</Badge>
+          {isCollection && <Badge variant="outline">Collection</Badge>}
+          {!isCollection && year && <Badge variant="secondary">{year}</Badge>}
+          {!isMatched && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="flex shrink-0 items-center">
+                  <Unlink className="size-3.5 text-destructive" aria-hidden="true" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>Unmatched</TooltipContent>
+            </Tooltip>
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
