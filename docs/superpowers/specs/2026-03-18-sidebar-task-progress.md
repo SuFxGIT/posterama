@@ -64,7 +64,11 @@ const { data: progress } = useQuery<TaskProgress | null>({
 })
 ```
 
-Remove this entirely. Replace all references to `progress` with `task.progress`.
+Remove this entirely. Also remove the now-unused import:
+
+```ts
+import type { TaskProgress } from "@/lib/progress"
+``` Replace all references to `progress` with `task.progress`.
 
 ```ts
 // Before:
@@ -143,7 +147,7 @@ Replace the existing `SidebarFooter` content with:
 <SidebarFooter>
   {runningTasks.length > 0 && (
     <>
-      <SidebarSeparator />
+      <SidebarSeparator className="group-data-[collapsible=icon]:hidden" />
       <SidebarMenu>
         {runningTasks.map((task, i) => {
           const hasProgress = task.progress != null && task.progress.total > 0
@@ -156,7 +160,7 @@ Replace the existing `SidebarFooter` content with:
               key={task.id}
               className={i > 0 ? "border-t mx-2 pt-1" : undefined}
             >
-              <SidebarMenuButton asChild tooltip={tooltipLabel}>
+              <SidebarMenuButton asChild tooltip={tooltipLabel} className="h-auto">
                 <Link href="/schedule">
                   <Loader2 className="animate-spin shrink-0" aria-hidden="true" />
                   <div className="flex flex-col gap-1 min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
@@ -194,7 +198,7 @@ Replace the existing `SidebarFooter` content with:
 - When `collapsible="icon"` is active, `group-data-[collapsible=icon]:hidden` hides the label/progress/count div
 - Only the `Loader2 animate-spin` icon is visible
 - The `tooltip` prop on `SidebarMenuButton` shows `"Quick Sync (42 / 100)"` or `"Quick Sync"` as appropriate
-- The `SidebarSeparator` above the running section is always rendered when tasks are running; it is hidden automatically by the sidebar primitive when collapsed to icon mode (sidebar primitives handle this natively)
+- The `SidebarSeparator` above the running section carries `className="group-data-[collapsible=icon]:hidden"` so it disappears when the sidebar is collapsed to icon mode (the sidebar outer element carries both `group` and `data-collapsible="icon"` in collapsed state, which activates the Tailwind variant)
 
 ### Partial-width separator between tasks
 
@@ -221,7 +225,6 @@ Tasks like `clear-thumbnails` don't emit `setProgress` calls, so `task.progress`
 ## Invariants
 
 - The sidebar and schedule page share query key `["scheduled-tasks"]` — only one HTTP request fires regardless of which is mounted
-- `refreshFolderStats` errors never surface to the user (already wrapped in outer try-catch)
 - No new API endpoints added
 - The `progress` field is `null` when `running: false` — consumers must guard on `running && progress != null`
 - `border-t mx-2` divider only appears between tasks (not before the first, not after the last)
