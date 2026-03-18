@@ -10,7 +10,7 @@ import { searchCollections } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
 /** Replaces characters invalid as filesystem directory names (Linux: only '/'). */
-function sanitizeDirName(title: string): string {
+export function sanitizeDirName(title: string): string {
   return title.replace(/\//g, "-")
 }
 

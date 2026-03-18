@@ -36,6 +36,15 @@ export const matchPosterSchema = z.object({
 
 export type MatchPosterInput = z.infer<typeof matchPosterSchema>
 
+export const matchCollectionSchema = z.object({
+  dirTitle: z.string().min(1, "dirTitle is required"),
+  plexRatingKey: z.string().nullable(),
+  tmdbId: z.number().int().positive().nullable(),
+  tmdbPosterPath: z.string().nullable(),
+})
+
+export type MatchCollectionInput = z.infer<typeof matchCollectionSchema>
+
 export const patchScheduledTaskSchema = z.object({
   enabled: z.boolean().optional(),
   cronExpr: z.string().min(1).optional(),
