@@ -49,6 +49,9 @@ function FolderSkeletonCard() {
         <CardTitle>
           <Skeleton className="h-4 w-40" />
         </CardTitle>
+        <CardAction>
+          <Skeleton className="h-8 w-8" />
+        </CardAction>
       </CardHeader>
       <Separator />
       <CardContent>
