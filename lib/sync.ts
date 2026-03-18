@@ -67,7 +67,7 @@ export type GlobalSyncResult = {
 
 /**
  * Syncs all unmatched poster directories in one asset folder against TMDB.
- * Priority chain: Plex GUID → embedded tmdb-id → embedded imdb-id → title+year search → skip.
+ * Priority chain: Plex GUID → embedded tmdb-id → embedded imdb-id → title+year search → collection enrichment → skip.
  *
  * Throws `TmdbConfigError` if no TMDB API key is configured.
  * Throws if the folder is not found.
