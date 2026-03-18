@@ -8,6 +8,7 @@ import { matchCollectionSchema } from "@/lib/validators"
 import { sanitizeDirName } from "@/lib/plex-collection-sync"
 import { fetchPlexCollectionMembers } from "@/lib/plex"
 import { logger } from "@/lib/logger"
+import { refreshFolderStats } from "@/lib/folder-stats"
 
 export async function POST(
   request: Request,
@@ -77,6 +78,7 @@ export async function POST(
     })
 
     logger.info({ msg: "collection_matched", folderId: id, dirTitle: parsed.data.dirTitle, plexRatingKey: parsed.data.plexRatingKey, tmdbId: parsed.data.tmdbId })
+    refreshFolderStats(id)
     return new NextResponse(null, { status: 204 })
   } catch (err) {
     logger.error({ msg: "collection_match_failed", err: err instanceof Error ? err.message : String(err) })

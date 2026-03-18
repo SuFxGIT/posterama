@@ -5,6 +5,7 @@ import { join } from "path"
 import { getAssetFolderById } from "@/lib/db"
 import { POSTER_FILENAMES } from "@/lib/posters"
 import { logger } from "@/lib/logger"
+import { refreshFolderStats } from "@/lib/folder-stats"
 
 export async function POST(
   _request: Request,
@@ -28,6 +29,7 @@ export async function POST(
     }
 
     logger.info({ msg: "clean_empty_completed", folderId: id, deleted: emptyDirs.length })
+    refreshFolderStats(id)
     return NextResponse.json({ deleted: emptyDirs.length })
   } catch (err) {
     logger.error({ msg: "clean_empty_failed", folderId: id, err: err instanceof Error ? err.message : String(err) })

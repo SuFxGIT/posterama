@@ -8,6 +8,7 @@ import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from 
 import { fetchPlexCollections, fetchPlexCollectionMembers } from "@/lib/plex"
 import { findBestCollectionMatch } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
+import { refreshFolderStats } from "@/lib/folder-stats"
 
 /** Replaces characters invalid as filesystem directory names (Linux: only '/'). */
 export function sanitizeDirName(title: string): string {
@@ -206,6 +207,11 @@ export async function plexCollectionSync(
     } else {
       logger.debug({ msg: "plex_collection_stale_none", folderId })
     }
+  }
+
+  const allFolderIds = new Set([...syncedFolders, ...pending.map((p) => p.folder.id)])
+  for (const fid of allFolderIds) {
+    refreshFolderStats(fid)
   }
 
   logger.info({ msg: "plex_collection_sync_done", processed, matched, errors })

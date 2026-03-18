@@ -8,6 +8,7 @@ import { fetchRecentlyAdded, parseTmdbGuid } from "@/lib/plex"
 import { getMovieDetails, getTvDetails } from "@/lib/tmdb"
 import { upsertMediaAndMatch } from "@/lib/sync"
 import { logger } from "@/lib/logger"
+import { refreshFolderStats } from "@/lib/folder-stats"
 
 export async function plexRecentlyAddedSync(
   signal: AbortSignal,
@@ -141,6 +142,11 @@ export async function plexRecentlyAddedSync(
 
     processed++
     onProgress(processed, total)
+  }
+
+  const seenFolderIds = [...new Set(pending.map((p) => p.folder.id))]
+  for (const fid of seenFolderIds) {
+    refreshFolderStats(fid)
   }
 
   logger.info({ msg: "plex_watcher_done", processed, matched, skipped, errors, sinceIso })

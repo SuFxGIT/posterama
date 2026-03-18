@@ -7,6 +7,7 @@ import { getAssetFolderById, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
 import { fetchPagedItems } from "@/lib/plex"
 import { logger } from "@/lib/logger"
+import { refreshFolderStats } from "@/lib/folder-stats"
 
 const PAGE_SIZE = 200
 
@@ -71,6 +72,7 @@ export async function POST(
     }
 
     logger.info({ msg: "plex_create_completed", folderId: id, created, skipped })
+    refreshFolderStats(id)
     return NextResponse.json({ created, skipped })
   } catch (err) {
     logger.error({ msg: "plex_create_failed", folderId: id, err: err instanceof Error ? err.message : String(err) })

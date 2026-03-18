@@ -6,6 +6,7 @@ import { mediaItems, posterMatches } from "@/lib/schema"
 import { matchPosterSchema } from "@/lib/validators"
 import { getMovieDetails, getTvDetails, TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
+import { refreshFolderStats } from "@/lib/folder-stats"
 
 type MatchResponse = {
   tmdbId: number
@@ -141,6 +142,7 @@ export async function POST(
     }
 
     logger.info({ msg: "poster_matched", folderId: id, title, tmdbId, mediaType })
+    refreshFolderStats(id)
     return NextResponse.json(response)
   } catch (err) {
     if (err instanceof TmdbConfigError) {
@@ -183,6 +185,7 @@ export async function DELETE(
     }
 
     logger.info({ msg: "poster_unmatched", folderId: id, title })
+    refreshFolderStats(id)
     return new Response(null, { status: 204 })
   } catch (err) {
     logger.error({ msg: "matches_delete_failed", err: err instanceof Error ? err.message : String(err) })

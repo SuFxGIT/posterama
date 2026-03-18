@@ -18,6 +18,7 @@ import {
   type TmdbTvDetails,
 } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
+import { refreshFolderStats } from "@/lib/folder-stats"
 
 export { TmdbConfigError } from "@/lib/tmdb"
 
@@ -216,6 +217,7 @@ export async function syncFolder(
     }
   }
 
+  refreshFolderStats(folderId)
   return { matched, skipped, errors }
 }
 
