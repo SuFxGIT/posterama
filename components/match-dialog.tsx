@@ -7,12 +7,15 @@ import { ImageOff } from "lucide-react"
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchResultList } from "@/components/dialog-search"
+import { useDebounce } from "@/hooks/use-debounce"
 import type { ParsedTitle } from "@/lib/utils"
 
 type TmdbResult = {
@@ -130,11 +133,11 @@ function ResultRow({
   disabled: boolean
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      className="h-auto w-full justify-start p-2"
       onClick={onSelect}
       disabled={disabled}
-      className="flex w-full items-center gap-3 rounded-md p-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
     >
       <PosterThumb posterPath={result.posterPath} title={result.title} />
       <div className="min-w-0 flex-1">
@@ -143,7 +146,7 @@ function ResultRow({
           {result.year ?? "Unknown year"} · ★ {result.voteAverage.toFixed(1)}
         </p>
       </div>
-    </button>
+    </Button>
   )
 }
 
@@ -169,8 +172,9 @@ export function MatchDialog({
   const [searchInput, setSearchInput] = React.useState(
     parsedTitle.strategy === "search" ? parsedTitle.title : ""
   )
-  const [debouncedInput, setDebouncedInput] = React.useState(searchInput)
   const [userHasEdited, setUserHasEdited] = React.useState(false)
+
+  const debouncedInput = useDebounce(searchInput, 250)
 
   // Reset state each time the dialog opens
   React.useEffect(() => {
@@ -178,15 +182,9 @@ export function MatchDialog({
     setMode(initialMode())
     const initial = parsedTitle.strategy === "search" ? parsedTitle.title : ""
     setSearchInput(initial)
-    setDebouncedInput(initial)
     setUserHasEdited(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
-
-  React.useEffect(() => {
-    const id = setTimeout(() => setDebouncedInput(searchInput), 250)
-    return () => clearTimeout(id)
-  }, [searchInput])
 
   // IMDB ID resolution query (auto-confirm, imdb-id strategy only)
   const imdbQuery = useQuery({
@@ -320,7 +318,7 @@ export function MatchDialog({
                 </p>
               </div>
             </div>
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button
                 variant="ghost"
                 size="sm"
@@ -337,7 +335,7 @@ export function MatchDialog({
               >
                 Change match
               </Button>
-            </div>
+            </DialogFooter>
           </div>
         )}
 
@@ -347,7 +345,7 @@ export function MatchDialog({
             {isAutoConfirmLoading ? (
               <div className="flex items-center gap-3 rounded-md border p-3">
                 <Skeleton className="h-20 w-[53px] shrink-0 rounded" />
-                <div className="flex-1 space-y-2">
+                <div className="flex flex-1 flex-col gap-2">
                   <Skeleton className="h-4 w-3/4" />
                   <Skeleton className="h-3 w-1/2" />
                 </div>
@@ -366,7 +364,7 @@ export function MatchDialog({
                 </div>
               </div>
             ) : null}
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button
                 variant="ghost"
                 size="sm"
@@ -382,7 +380,7 @@ export function MatchDialog({
               >
                 {matchMutation.isPending ? "Saving…" : "Confirm match"}
               </Button>
-            </div>
+            </DialogFooter>
           </div>
         )}
 
@@ -400,11 +398,11 @@ export function MatchDialog({
             />
             <div className="max-h-72 overflow-y-auto">
               {searchQuery.isLoading && (
-                <div className="space-y-1 p-1">
+                <div className="flex flex-col gap-1 p-1">
                   {[...Array(3)].map((_, i) => (
                     <div key={i} className="flex items-center gap-3 p-2">
                       <Skeleton className="h-20 w-[53px] shrink-0 rounded" />
-                      <div className="flex-1 space-y-2">
+                      <div className="flex flex-1 flex-col gap-2">
                         <Skeleton className="h-4 w-3/4" />
                         <Skeleton className="h-3 w-1/2" />
                       </div>
@@ -412,19 +410,20 @@ export function MatchDialog({
                   ))}
                 </div>
               )}
-              {!searchQuery.isLoading && searchQuery.data?.length === 0 && (
-                <p className="py-4 text-center text-sm text-muted-foreground">
-                  No results found — try adjusting your search
-                </p>
-              )}
-              {searchQuery.data?.map((result) => (
-                <ResultRow
-                  key={result.tmdbId}
-                  result={result}
-                  onSelect={() => matchMutation.mutate(result)}
-                  disabled={isPending}
-                />
-              ))}
+              <SearchResultList
+                show={!searchQuery.isLoading}
+                isFetching={false}
+                results={searchQuery.data}
+                getKey={(r) => r.tmdbId}
+                emptyText="No results found — try adjusting your search"
+                renderItem={(result) => (
+                  <ResultRow
+                    result={result}
+                    onSelect={() => matchMutation.mutate(result)}
+                    disabled={isPending}
+                  />
+                )}
+              />
             </div>
           </div>
         )}
