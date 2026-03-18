@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, Link, MoreHorizontal, Pencil, Trash2, Unlink } from "lucide-react"
+import { ImageOff, Library, Link, MoreHorizontal, Pencil, Trash2, Unlink } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -43,6 +43,7 @@ type PosterCardProps = {
   onEditPoster?: () => void
   isMatchEligible?: boolean
   onMatchClick?: () => void
+  onCollectionMatchClick?: () => void
 }
 
 export function PosterCard({
@@ -50,7 +51,7 @@ export function PosterCard({
   isCollection,
   thumbUrl, cardWidth, hasPoster,
   onDeleteFolder, onEditPoster,
-  isMatchEligible, onMatchClick,
+  isMatchEligible, onMatchClick, onCollectionMatchClick,
 }: PosterCardProps) {
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const [menuOpen, setMenuOpen] = React.useState(false)
@@ -136,11 +137,18 @@ export function PosterCard({
                   <Pencil />
                   Edit Poster
                 </DropdownMenuItem>
-                {isMatchEligible && (
-                  <DropdownMenuItem onSelect={onMatchClick}>
-                    <Link />
-                    {isMatched ? "Fix Match" : "Match"}
+                {isCollection ? (
+                  <DropdownMenuItem onSelect={onCollectionMatchClick}>
+                    <Library />
+                    {isMatched ? "Fix Match" : "Match Collection"}
                   </DropdownMenuItem>
+                ) : (
+                  isMatchEligible && (
+                    <DropdownMenuItem onSelect={onMatchClick}>
+                      <Link />
+                      {isMatched ? "Fix Match" : "Match"}
+                    </DropdownMenuItem>
+                  )
                 )}
               </DropdownMenuGroup>
               <DropdownMenuSeparator />

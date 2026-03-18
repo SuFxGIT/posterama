@@ -9,6 +9,8 @@ import { toast } from "sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PosterCard } from "@/components/poster-card"
 import { MatchDialog } from "@/components/match-dialog"
+import { CollectionMatchDialog } from "@/components/collection-match-dialog"
+import type { CollectionMatchEntry } from "@/components/collection-match-dialog"
 import { parseDirectoryTitle } from "@/lib/utils"
 import {
   AlertDialog,
@@ -62,6 +64,14 @@ async function fetchMatches(folderId: string): Promise<Record<string, MatchEntry
   return (await res.json()) as Record<string, MatchEntry>
 }
 
+async function fetchCollectionMatches(
+  folderId: string
+): Promise<Record<string, CollectionMatchEntry>> {
+  const res = await fetch(`/api/asset-folders/${folderId}/collections`)
+  if (!res.ok) throw new Error("Failed to load collection matches")
+  return (await res.json()) as Record<string, CollectionMatchEntry>
+}
+
 export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
@@ -79,8 +89,15 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     staleTime: 5 * 60 * 1000,
   })
 
+  const { data: collectionMatches = {} } = useQuery<Record<string, CollectionMatchEntry>>({
+    queryKey: ["collectionMatches", folderId],
+    queryFn: () => fetchCollectionMatches(folderId),
+    staleTime: 5 * 60 * 1000,
+  })
+
   const [pendingDelete, setPendingDelete] = React.useState<string | null>(null)
   const [matchDialogTitle, setMatchDialogTitle] = React.useState<string | null>(null)
+  const [collectionMatchTitle, setCollectionMatchTitle] = React.useState<string | null>(null)
 
   const qc = useQueryClient()
   const deleteMutation = useMutation({
@@ -234,6 +251,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     onDeleteFolder={() => setPendingDelete(poster.dirTitle)}
                     isMatchEligible={!poster.isCollection && (poster.isMatched || parseDirectoryTitle(poster.dirTitle).strategy !== "none")}
                     onMatchClick={() => setMatchDialogTitle(poster.dirTitle)}
+                    onCollectionMatchClick={() => setCollectionMatchTitle(poster.dirTitle)}
                   />
                 </div>
               )
@@ -273,6 +291,15 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           folderType={folderType}
           parsedTitle={parseDirectoryTitle(matchDialogTitle)}
           currentMatch={matches[matchDialogTitle] ?? null}
+        />
+      )}
+      {collectionMatchTitle !== null && (
+        <CollectionMatchDialog
+          open
+          onOpenChange={(open) => { if (!open) setCollectionMatchTitle(null) }}
+          dirTitle={collectionMatchTitle}
+          folderId={folderId}
+          currentMatch={collectionMatches[collectionMatchTitle] ?? null}
         />
       )}
     </div>
