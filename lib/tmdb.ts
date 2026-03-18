@@ -176,6 +176,29 @@ export async function searchCollections(
   }))
 }
 
+function cleanTitle(title: string): string {
+  return title
+    .replace(/[:\-–—!?'"",]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+}
+
+export async function findBestCollectionMatch(
+  title: string,
+  apiKey: string
+): Promise<{ tmdbId: number; tmdbPosterPath: string | null } | null> {
+  try {
+    const results = await searchCollections(title, apiKey)
+    const cleaned = cleanTitle(title)
+    const match = results.find((r) => cleanTitle(r.title) === cleaned) ?? null
+    if (!match) return null
+    return { tmdbId: match.tmdbId, tmdbPosterPath: match.posterPath }
+  } catch {
+    return null
+  }
+}
+
 export async function findByImdbId(
   imdbId: string,
   mediaType: "movie" | "tv",
