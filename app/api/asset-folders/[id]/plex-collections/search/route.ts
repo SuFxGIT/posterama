@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { getAssetFolderById, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
 import { fetchPlexCollections } from "@/lib/plex"
+import { logger } from "@/lib/logger"
 
 export async function GET(
   request: Request,
@@ -42,7 +43,8 @@ export async function GET(
     )
 
     return NextResponse.json(filtered)
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "plex_collections_search_failed", err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }

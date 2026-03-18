@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
 import { db, getAssetFolderById } from "@/lib/db"
 import { plexCollections } from "@/lib/schema"
+import { logger } from "@/lib/logger"
 
 export async function GET(
   _request: Request,
@@ -38,7 +39,8 @@ export async function GET(
     )
 
     return NextResponse.json(result)
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "collections_get_failed", err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }

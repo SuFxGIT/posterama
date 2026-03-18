@@ -36,12 +36,16 @@ export const matchPosterSchema = z.object({
 
 export type MatchPosterInput = z.infer<typeof matchPosterSchema>
 
-export const matchCollectionSchema = z.object({
-  dirTitle: z.string().min(1, "dirTitle is required"),
-  plexRatingKey: z.string().nullable(),
-  tmdbId: z.number().int().positive().nullable(),
-  tmdbPosterPath: z.string().nullable(),
-})
+export const matchCollectionSchema = z
+  .object({
+    dirTitle: z.string().min(1, "dirTitle is required"),
+    plexRatingKey: z.string().nullable(),
+    tmdbId: z.number().int().positive().nullable(),
+    tmdbPosterPath: z.string().nullable(),
+  })
+  .refine((d) => d.plexRatingKey !== null || d.tmdbId !== null, {
+    message: "At least one of plexRatingKey or tmdbId must be provided",
+  })
 
 export type MatchCollectionInput = z.infer<typeof matchCollectionSchema>
 

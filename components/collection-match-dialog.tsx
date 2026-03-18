@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { useDebounce } from "@/hooks/use-debounce"
 
 export type CollectionMatchEntry = {
   plexRatingKey: string | null
@@ -37,6 +38,77 @@ type CollectionMatchDialogProps = {
   folderId: string
   currentMatch: CollectionMatchEntry | null
 }
+
+// ─── Local sub-components ────────────────────────────────────────────────────
+
+function SelectedBadge({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <Badge variant="secondary" className="flex-1 truncate">
+        {label}
+      </Badge>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-6 shrink-0"
+        onClick={onRemove}
+        aria-label="Remove link"
+      >
+        <X />
+      </Button>
+    </div>
+  )
+}
+
+type SearchResultListProps<T> = {
+  show: boolean
+  isFetching: boolean
+  results: T[] | undefined
+  getKey: (item: T) => string | number
+  getLabel: (item: T) => string
+  getDescription?: (item: T) => string | null | undefined
+  onSelect: (item: T) => void
+}
+
+function SearchResultList<T>({
+  show,
+  isFetching,
+  results,
+  getKey,
+  getLabel,
+  getDescription,
+  onSelect,
+}: SearchResultListProps<T>) {
+  if (!show) return null
+  return (
+    <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+      {isFetching && <Skeleton className="h-8 w-full" />}
+      {!isFetching && results?.length === 0 && (
+        <p className="px-2 py-1.5 text-sm text-muted-foreground">No results</p>
+      )}
+      {results?.map((item) => {
+        const desc = getDescription?.(item)
+        return (
+          <Button
+            key={getKey(item)}
+            variant="ghost"
+            className="h-auto justify-start py-1.5"
+            onClick={() => onSelect(item)}
+          >
+            <div className="flex flex-col items-start">
+              <span className="text-sm">{getLabel(item)}</span>
+              {desc && (
+                <span className="max-w-xs truncate text-xs text-muted-foreground">{desc}</span>
+              )}
+            </div>
+          </Button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── Fetch helpers ────────────────────────────────────────────────────────────
 
 async function searchPlex(folderId: string, q: string): Promise<PlexResult[]> {
   const res = await fetch(
@@ -69,6 +141,8 @@ async function saveMatch(
   if (!res.ok) throw new Error("Failed to save match")
 }
 
+// ─── Dialog ───────────────────────────────────────────────────────────────────
+
 export function CollectionMatchDialog({
   open,
   onOpenChange,
@@ -77,12 +151,13 @@ export function CollectionMatchDialog({
   currentMatch,
 }: CollectionMatchDialogProps) {
   const [plexQuery, setPlexQuery] = React.useState("")
-  const [debouncedPlexQuery, setDebouncedPlexQuery] = React.useState("")
   const [selectedPlex, setSelectedPlex] = React.useState<SelectedPlex | null>(null)
 
   const [tmdbQuery, setTmdbQuery] = React.useState("")
-  const [debouncedTmdbQuery, setDebouncedTmdbQuery] = React.useState("")
   const [selectedTmdb, setSelectedTmdb] = React.useState<SelectedTmdb | null>(null)
+
+  const debouncedPlexQuery = useDebounce(plexQuery, 300)
+  const debouncedTmdbQuery = useDebounce(tmdbQuery, 300)
 
   // Reset and pre-populate when dialog opens
   React.useEffect(() => {
@@ -99,34 +174,21 @@ export function CollectionMatchDialog({
       )
       setPlexQuery("")
       setTmdbQuery("")
-      setDebouncedPlexQuery("")
-      setDebouncedTmdbQuery("")
     }
   }, [open, currentMatch, dirTitle])
-
-  // Inline debounce — mirrors MatchDialog pattern
-  React.useEffect(() => {
-    const timer = setTimeout(() => setDebouncedPlexQuery(plexQuery), 300)
-    return () => clearTimeout(timer)
-  }, [plexQuery])
-
-  React.useEffect(() => {
-    const timer = setTimeout(() => setDebouncedTmdbQuery(tmdbQuery), 300)
-    return () => clearTimeout(timer)
-  }, [tmdbQuery])
 
   const { data: plexResults, isFetching: plexFetching } = useQuery({
     queryKey: ["plex-collection-search", folderId, debouncedPlexQuery],
     queryFn: () => searchPlex(folderId, debouncedPlexQuery),
     enabled: debouncedPlexQuery.length >= 2,
-    staleTime: 60 * 1000,
+    staleTime: 60_000,
   })
 
   const { data: tmdbResults, isFetching: tmdbFetching } = useQuery({
     queryKey: ["tmdb-collection-search", debouncedTmdbQuery],
     queryFn: () => searchTmdb(debouncedTmdbQuery),
     enabled: debouncedTmdbQuery.length >= 2,
-    staleTime: 60 * 1000,
+    staleTime: 60_000,
   })
 
   const qc = useQueryClient()
@@ -139,6 +201,8 @@ export function CollectionMatchDialog({
         tmdbPosterPath: selectedTmdb?.posterPath ?? null,
       }),
     onSuccess: () => {
+      // Invalidate both: posters (isMatched changes when plexCollections row is written)
+      // and collectionMatches (pre-population data for next open).
       void qc.invalidateQueries({ queryKey: ["posters", folderId] })
       void qc.invalidateQueries({ queryKey: ["collectionMatches", folderId] })
       onOpenChange(false)
@@ -147,9 +211,6 @@ export function CollectionMatchDialog({
       toast.error("Failed to save match")
     },
   })
-
-  const showPlexResults = debouncedPlexQuery.length >= 2
-  const showTmdbResults = debouncedTmdbQuery.length >= 2
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -162,20 +223,7 @@ export function CollectionMatchDialog({
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium">Plex Collection</p>
           {selectedPlex ? (
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary" className="flex-1 truncate">
-                {selectedPlex.title}
-              </Badge>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-6 shrink-0"
-                onClick={() => setSelectedPlex(null)}
-                aria-label="Remove Plex link"
-              >
-                <X />
-              </Button>
-            </div>
+            <SelectedBadge label={selectedPlex.title} onRemove={() => setSelectedPlex(null)} />
           ) : (
             <p className="text-sm text-muted-foreground">Not linked</p>
           )}
@@ -184,34 +232,18 @@ export function CollectionMatchDialog({
             value={plexQuery}
             onChange={(e) => setPlexQuery(e.target.value)}
           />
-          {showPlexResults && (
-            <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
-              {plexFetching && <Skeleton className="h-8 w-full" />}
-              {!plexFetching && plexResults?.length === 0 && (
-                <p className="px-2 py-1.5 text-sm text-muted-foreground">No results</p>
-              )}
-              {plexResults?.map((r) => (
-                <Button
-                  key={r.ratingKey}
-                  variant="ghost"
-                  className="h-auto justify-start py-1.5"
-                  onClick={() => {
-                    setSelectedPlex({ ratingKey: r.ratingKey, title: r.title })
-                    setPlexQuery("")
-                  }}
-                >
-                  <div className="flex flex-col items-start">
-                    <span className="text-sm">{r.title}</span>
-                    {r.summary && (
-                      <span className="max-w-xs truncate text-xs text-muted-foreground">
-                        {r.summary}
-                      </span>
-                    )}
-                  </div>
-                </Button>
-              ))}
-            </div>
-          )}
+          <SearchResultList
+            show={debouncedPlexQuery.length >= 2}
+            isFetching={plexFetching}
+            results={plexResults}
+            getKey={(r) => r.ratingKey}
+            getLabel={(r) => r.title}
+            getDescription={(r) => r.summary}
+            onSelect={(r) => {
+              setSelectedPlex({ ratingKey: r.ratingKey, title: r.title })
+              setPlexQuery("")
+            }}
+          />
         </div>
 
         <Separator />
@@ -220,20 +252,7 @@ export function CollectionMatchDialog({
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium">TMDB Collection</p>
           {selectedTmdb ? (
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary" className="flex-1 truncate">
-                {selectedTmdb.title}
-              </Badge>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-6 shrink-0"
-                onClick={() => setSelectedTmdb(null)}
-                aria-label="Remove TMDB link"
-              >
-                <X />
-              </Button>
-            </div>
+            <SelectedBadge label={selectedTmdb.title} onRemove={() => setSelectedTmdb(null)} />
           ) : (
             <p className="text-sm text-muted-foreground">Not linked</p>
           )}
@@ -242,27 +261,17 @@ export function CollectionMatchDialog({
             value={tmdbQuery}
             onChange={(e) => setTmdbQuery(e.target.value)}
           />
-          {showTmdbResults && (
-            <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
-              {tmdbFetching && <Skeleton className="h-8 w-full" />}
-              {!tmdbFetching && tmdbResults?.length === 0 && (
-                <p className="px-2 py-1.5 text-sm text-muted-foreground">No results</p>
-              )}
-              {tmdbResults?.map((r) => (
-                <Button
-                  key={r.tmdbId}
-                  variant="ghost"
-                  className="h-auto justify-start py-1.5"
-                  onClick={() => {
-                    setSelectedTmdb({ tmdbId: r.tmdbId, title: r.title, posterPath: r.posterPath })
-                    setTmdbQuery("")
-                  }}
-                >
-                  <span className="text-sm">{r.title}</span>
-                </Button>
-              ))}
-            </div>
-          )}
+          <SearchResultList
+            show={debouncedTmdbQuery.length >= 2}
+            isFetching={tmdbFetching}
+            results={tmdbResults}
+            getKey={(r) => r.tmdbId}
+            getLabel={(r) => r.title}
+            onSelect={(r) => {
+              setSelectedTmdb({ tmdbId: r.tmdbId, title: r.title, posterPath: r.posterPath })
+              setTmdbQuery("")
+            }}
+          />
         </div>
 
         <DialogFooter>
