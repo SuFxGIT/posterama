@@ -97,9 +97,10 @@ CREATE TABLE `plex_collections` (
   `summary` text,
   `tmdb_id` integer,
   `tmdb_poster_path` text,
-  `matched_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-  UNIQUE(`folder_id`, `title`)
+  `matched_at` integer DEFAULT (unixepoch() * 1000) NOT NULL
 );
+--> statement-breakpoint
+CREATE UNIQUE INDEX `uq_plex_collections_folder_title` ON `plex_collections` (`folder_id`, `title`);
 --> statement-breakpoint
 CREATE TABLE `collection_members` (
   `collection_id` text NOT NULL REFERENCES plex_collections(id) ON DELETE CASCADE,
