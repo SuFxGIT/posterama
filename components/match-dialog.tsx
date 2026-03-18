@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { SearchResultList } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
 import type { ParsedTitle } from "@/lib/utils"
@@ -378,7 +379,8 @@ export function MatchDialog({
                 onClick={() => autoConfirmResult && matchMutation.mutate(autoConfirmResult)}
                 disabled={isPending || !autoConfirmResult || isAutoConfirmLoading}
               >
-                {matchMutation.isPending ? "Saving…" : "Confirm match"}
+                {matchMutation.isPending && <Spinner data-icon="inline-start" />}
+                Confirm match
               </Button>
             </DialogFooter>
           </div>

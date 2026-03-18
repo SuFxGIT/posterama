@@ -17,8 +17,8 @@ export function SelectedBadge({ label, onRemove }: { label: string; onRemove: ()
       </Badge>
       <Button
         variant="ghost"
-        size="icon"
-        className="size-6 shrink-0"
+        size="icon-xs"
+        className="shrink-0"
         onClick={onRemove}
         aria-label="Remove link"
       >
