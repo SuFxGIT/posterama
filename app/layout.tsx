@@ -13,7 +13,7 @@ const nunitoSans = Nunito_Sans({ variable: "--font-sans", subsets: ["latin"] })
 const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" })
 
 export const metadata: Metadata = {
-  title: "Posterama",
+  title: { default: "Posterama", template: "%s — Posterama" },
   description: "Poster browser and generator for Plex server owners",
 }
 

@@ -1,3 +1,5 @@
+import { cache } from "react"
+import type { Metadata } from "next"
 import { Film, Tv } from "lucide-react"
 import { notFound } from "next/navigation"
 import { SidebarTrigger } from "@/components/ui/sidebar"
@@ -6,13 +8,26 @@ import { Badge } from "@/components/ui/badge"
 import { getAssetFolderById } from "@/lib/db"
 import { PosterGrid } from "@/components/poster-grid"
 
+const getCachedFolder = cache((id: string) => getAssetFolderById(id))
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}): Promise<Metadata> {
+  const { id } = await params
+  const folder = getCachedFolder(id)
+  if (!folder) return {}
+  return { title: folder.label }
+}
+
 export default async function FolderDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const folder = getAssetFolderById(id)
+  const folder = getCachedFolder(id)
 
   if (!folder) notFound()
 
