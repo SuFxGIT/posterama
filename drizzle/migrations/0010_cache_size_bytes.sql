@@ -1,1 +1,0 @@
-ALTER TABLE api_cache_stats ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0;
