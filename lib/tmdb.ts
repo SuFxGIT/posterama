@@ -158,6 +158,7 @@ export async function searchTv(
 export type TmdbCollectionSearchResult = {
   tmdbId: number
   title: string
+  overview: string
   posterPath: string | null
 }
 
@@ -170,6 +171,7 @@ export async function searchCollections(
   return results.map((r) => ({
     tmdbId: r.id as number,
     title: (r.name as string) ?? "",
+    overview: (r.overview as string) ?? "",
     posterPath: (r.poster_path as string | null) ?? null,
   }))
 }

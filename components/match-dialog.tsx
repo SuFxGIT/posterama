@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { SearchDialog, SearchSection } from "@/components/dialog-search"
+import { PosterResultRow, SearchDialog, SearchSection, TMDB_POSTER_BASE } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
 import type { ParsedTitle } from "@/lib/utils"
 
@@ -12,6 +12,7 @@ type TmdbResult = {
   mediaType: "movie" | "tv"
   title: string
   year: number | null
+  overview: string
   posterPath: string | null
   voteAverage: number
 }
@@ -99,10 +100,6 @@ async function deleteMatch(folderId: string, title: string): Promise<void> {
 
 function matchLabel(m: SelectedMatch): string {
   return m.year ? `${m.title} (${m.year})` : m.title
-}
-
-function resultDescription(r: TmdbResult): string {
-  return `${r.year ?? "Unknown year"} · ★ ${r.voteAverage.toFixed(1)}`
 }
 
 export function MatchDialog({
@@ -245,12 +242,18 @@ export function MatchDialog({
         isFetching={searchQuery.isFetching}
         results={searchQuery.data}
         getKey={(r) => r.tmdbId}
-        getLabel={(r) => r.title}
-        getDescription={resultDescription}
-        onSelect={(r) => {
-          setSelectedMatch(r)
-          setQuery("")
-        }}
+        renderItem={(r) => (
+          <PosterResultRow
+            posterUrl={r.posterPath ? `${TMDB_POSTER_BASE}${r.posterPath}` : null}
+            title={r.title}
+            year={r.year}
+            description={r.overview || null}
+            onSelect={() => {
+              setSelectedMatch(r)
+              setQuery("")
+            }}
+          />
+        )}
         emptyText="No results found — try adjusting your search"
       />
     </SearchDialog>

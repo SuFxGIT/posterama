@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { X } from "lucide-react"
+import { ImageOff, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+
+export const TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w92"
 
 // ─── SelectedBadge ────────────────────────────────────────────────────────────
 
@@ -34,6 +36,57 @@ export function SelectedBadge({ label, onRemove }: { label: string; onRemove: ()
         <X />
       </Button>
     </div>
+  )
+}
+
+// ─── PosterThumb ──────────────────────────────────────────────────────────────
+
+function PosterThumb({ url, title }: { url: string | null; title: string }) {
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt={title} className="h-20 w-[53px] shrink-0 rounded object-cover" />
+  ) : (
+    <div className="flex h-20 w-[53px] shrink-0 items-center justify-center rounded bg-muted">
+      <ImageOff className="size-4 text-muted-foreground" aria-hidden="true" />
+    </div>
+  )
+}
+
+// ─── PosterResultRow ──────────────────────────────────────────────────────────
+// Shared result row used by all search sections: poster + title (year) + description.
+
+export function PosterResultRow({
+  posterUrl,
+  title,
+  year,
+  description,
+  onSelect,
+  disabled,
+}: {
+  posterUrl: string | null
+  title: string
+  year?: number | null
+  description?: string | null
+  onSelect: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className="h-auto w-full justify-start p-2"
+      onClick={onSelect}
+      disabled={disabled}
+    >
+      <PosterThumb url={posterUrl} title={title} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">
+          {year ? `${title} (${year})` : title}
+        </p>
+        {description && (
+          <p className="truncate text-xs text-muted-foreground">{description}</p>
+        )}
+      </div>
+    </Button>
   )
 }
 
@@ -111,7 +164,8 @@ export function SearchResultList<T>({
 
 // ─── SearchSection ────────────────────────────────────────────────────────────
 // A self-contained section: label + current selection + search input + results.
-// State for `query`, `selectedLabel`, and results all live in the parent.
+// Provide either `renderItem` for custom row rendering, or `getLabel` + `onSelect`
+// for the default text-only button rows.
 
 export type SearchSectionProps<T> = {
   label: string
@@ -129,10 +183,12 @@ export type SearchSectionProps<T> = {
   isFetching: boolean
   results: T[] | undefined
   getKey: (item: T) => string | number
-  getLabel: (item: T) => string
-  getDescription?: (item: T) => string | null | undefined
-  onSelect: (item: T) => void
   emptyText?: string
+  // Item rendering — provide renderItem OR getLabel + onSelect
+  renderItem?: (item: T) => React.ReactNode
+  getLabel?: (item: T) => string
+  getDescription?: (item: T) => string | null | undefined
+  onSelect?: (item: T) => void
 }
 
 export function SearchSection<T>({
@@ -148,10 +204,11 @@ export function SearchSection<T>({
   isFetching,
   results,
   getKey,
+  emptyText,
+  renderItem,
   getLabel,
   getDescription,
   onSelect,
-  emptyText,
 }: SearchSectionProps<T>) {
   return (
     <div className="flex flex-col gap-3">
@@ -168,17 +225,29 @@ export function SearchSection<T>({
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
       />
-      <SearchResultList
-        show={query.length >= minLength}
-        isFetching={isFetching}
-        results={results}
-        getKey={getKey}
-        getLabel={getLabel}
-        getDescription={getDescription}
-        onSelect={onSelect}
-        emptyText={emptyText}
-        className="max-h-48 overflow-y-auto"
-      />
+      {renderItem ? (
+        <SearchResultList
+          show={query.length >= minLength}
+          isFetching={isFetching}
+          results={results}
+          getKey={getKey}
+          emptyText={emptyText}
+          className="max-h-48 overflow-y-auto"
+          renderItem={renderItem}
+        />
+      ) : (
+        <SearchResultList
+          show={query.length >= minLength}
+          isFetching={isFetching}
+          results={results}
+          getKey={getKey}
+          emptyText={emptyText}
+          className="max-h-48 overflow-y-auto"
+          getLabel={getLabel!}
+          getDescription={getDescription}
+          onSelect={onSelect!}
+        />
+      )}
     </div>
   )
 }

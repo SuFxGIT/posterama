@@ -151,8 +151,8 @@ export async function fetchPlexCollections(
   baseUrl: string,
   token: string,
   libraryKey: string
-): Promise<Array<{ title: string; ratingKey: string; summary: string | null }>> {
-  const results: Array<{ title: string; ratingKey: string; summary: string | null }> = []
+): Promise<Array<{ title: string; ratingKey: string; summary: string | null; thumbUrl: string }>> {
+  const results: Array<{ title: string; ratingKey: string; summary: string | null; thumbUrl: string }> = []
   let offset = 0
 
   while (true) {
@@ -179,6 +179,7 @@ export async function fetchPlexCollections(
         title: item.title,
         ratingKey: item.ratingKey,
         summary: item.summary ?? null,
+        thumbUrl: `${baseUrl}/library/metadata/${item.ratingKey}/thumb?X-Plex-Token=${token}`,
       })
     }
 

@@ -4,7 +4,7 @@ import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Separator } from "@/components/ui/separator"
-import { SearchDialog, SearchSection } from "@/components/dialog-search"
+import { PosterResultRow, SearchDialog, SearchSection, TMDB_POSTER_BASE } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
 
 export type CollectionMatchEntry = {
@@ -13,8 +13,8 @@ export type CollectionMatchEntry = {
   tmdbPosterPath: string | null
 }
 
-type PlexResult = { ratingKey: string; title: string; summary: string | null }
-type TmdbResult = { tmdbId: number; title: string; posterPath: string | null }
+type PlexResult = { ratingKey: string; title: string; summary: string | null; thumbUrl: string }
+type TmdbResult = { tmdbId: number; title: string; overview: string; posterPath: string | null }
 
 type SelectedPlex = { ratingKey: string; title: string }
 type SelectedTmdb = { tmdbId: number; title: string; posterPath: string | null }
@@ -143,12 +143,17 @@ export function CollectionMatchDialog({
         isFetching={plexFetching}
         results={plexResults}
         getKey={(r) => r.ratingKey}
-        getLabel={(r) => r.title}
-        getDescription={(r) => r.summary}
-        onSelect={(r) => {
-          setSelectedPlex({ ratingKey: r.ratingKey, title: r.title })
-          setPlexQuery("")
-        }}
+        renderItem={(r) => (
+          <PosterResultRow
+            posterUrl={r.thumbUrl}
+            title={r.title}
+            description={r.summary}
+            onSelect={() => {
+              setSelectedPlex({ ratingKey: r.ratingKey, title: r.title })
+              setPlexQuery("")
+            }}
+          />
+        )}
       />
 
       <Separator />
@@ -163,11 +168,17 @@ export function CollectionMatchDialog({
         isFetching={tmdbFetching}
         results={tmdbResults}
         getKey={(r) => r.tmdbId}
-        getLabel={(r) => r.title}
-        onSelect={(r) => {
-          setSelectedTmdb({ tmdbId: r.tmdbId, title: r.title, posterPath: r.posterPath })
-          setTmdbQuery("")
-        }}
+        renderItem={(r) => (
+          <PosterResultRow
+            posterUrl={r.posterPath ? `${TMDB_POSTER_BASE}${r.posterPath}` : null}
+            title={r.title}
+            description={r.overview || null}
+            onSelect={() => {
+              setSelectedTmdb({ tmdbId: r.tmdbId, title: r.title, posterPath: r.posterPath })
+              setTmdbQuery("")
+            }}
+          />
+        )}
       />
     </SearchDialog>
   )
