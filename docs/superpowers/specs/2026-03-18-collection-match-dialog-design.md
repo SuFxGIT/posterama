@@ -113,7 +113,7 @@ Currently private in `lib/plex-collection-sync.ts`. Must be exported so the save
 
 Pre-population follows the same pattern as `MatchDialog`: the parent (`poster-grid.tsx`) loads all collection match data for the folder in a single bulk query `["collectionMatches", folderId]` (mirroring `["matches", folderId]`), passes the current match as a prop to `CollectionMatchDialog`.
 
-A new route `GET /api/asset-folders/[id]/collections` returns all `plexCollections` rows for the folder as `Record<string, { plexRatingKey, plexTitle, tmdbId, tmdbPosterPath }>` keyed by `title`. `poster-grid.tsx` loads this alongside the existing matches query. The dialog receives `currentMatch: { plexRatingKey, plexTitle, tmdbId, tmdbPosterPath } | null` as a prop — no on-mount fetch needed.
+A new route `GET /api/asset-folders/[id]/collections` returns all `plexCollections` rows for the folder as `Record<string, { plexRatingKey, tmdbId, tmdbPosterPath }>` keyed by `title`. `poster-grid.tsx` loads this alongside the existing matches query. The dialog receives `currentMatch: { plexRatingKey, plexTitle, tmdbId, tmdbPosterPath } | null` as a prop — no on-mount fetch needed.
 
 ---
 
