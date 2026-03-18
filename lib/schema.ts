@@ -139,7 +139,8 @@ export const apiCache = sqliteTable(
 )
 
 export const apiCacheStats = sqliteTable("api_cache_stats", {
-  name:   text("name").primaryKey(),
-  hits:   integer("hits").notNull().default(0),
-  misses: integer("misses").notNull().default(0),
+  name:      text("name").primaryKey(),
+  hits:      integer("hits").notNull().default(0),
+  misses:    integer("misses").notNull().default(0),
+  sizeBytes: integer("size_bytes").notNull().default(0),
 })
