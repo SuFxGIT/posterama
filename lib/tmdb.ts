@@ -2,6 +2,7 @@
 // Server-only module — never import in Client Components.
 
 import { cacheGet, cacheSet } from "@/lib/cache"
+import { logger } from "@/lib/logger"
 
 const TMDB_BASE = "https://api.themoviedb.org"
 const CACHE_NAME = "tmdb"
@@ -194,7 +195,8 @@ export async function findBestCollectionMatch(
     const match = results.find((r) => cleanTitle(r.title) === cleaned) ?? null
     if (!match) return null
     return { tmdbId: match.tmdbId, tmdbPosterPath: match.posterPath }
-  } catch {
+  } catch (err) {
+    logger.debug({ msg: "collection_tmdb_enrich_failed", title, err: err instanceof Error ? err.message : String(err) })
     return null
   }
 }

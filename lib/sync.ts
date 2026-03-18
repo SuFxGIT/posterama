@@ -187,6 +187,7 @@ export async function syncFolder(
             matched++
             logger.info({ msg: "collection_tmdb_enriched", folderId, title, tmdbId: enriched.tmdbId })
           } else {
+            logger.debug({ msg: "collection_tmdb_no_match", folderId, title })
             skipped++
           }
         } else {
