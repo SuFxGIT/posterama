@@ -84,7 +84,7 @@
   // lib/folder-stats.ts — server-only
   import { readdirSync, existsSync } from "fs"
   import { join } from "path"
-  import { eq, count } from "drizzle-orm"
+  import { eq, sql } from "drizzle-orm"
   import { db, getAssetFolderById } from "@/lib/db"
   import { assetFolders, posterMatches, plexCollections } from "@/lib/schema"
   import { POSTER_FILENAMES } from "@/lib/posters"
@@ -118,14 +118,14 @@
     }
 
     const matchedRow = db
-      .select({ value: count() })
+      .select({ value: sql<number>`COUNT(*)` })
       .from(posterMatches)
       .where(eq(posterMatches.folderId, folderId))
       .get()
     const matched = matchedRow?.value ?? 0
 
     const collectionRow = db
-      .select({ value: count() })
+      .select({ value: sql<number>`COUNT(*)` })
       .from(plexCollections)
       .where(eq(plexCollections.folderId, folderId))
       .get()
@@ -176,15 +176,12 @@
       }
     }
     ```
-  - [ ] Identify where the server process initialises. Check `instrumentation.ts` or `instrumentation.node.ts` if present; otherwise check `app/api/*/route.ts` for a top-level init pattern.
-
-    > In this codebase `lib/db.ts` is the init module (imported by every route via `@/lib/db`). Since we cannot import from `folder-stats` there, look for `instrumentation.ts` at the project root or `src/` directory.
-
-  - [ ] If `instrumentation.ts` exists: add `import { runStartupTasks } from "@/lib/startup"` and call `runStartupTasks()` inside the `register()` function for `nodejs` runtime.
-  - [ ] If `instrumentation.ts` does **not** exist: create it at the project root:
+  - [ ] `instrumentation.ts` exists at the project root. It already calls `startScheduler()` inside the `nodejs` guard. Add `runStartupTasks()` after it:
     ```ts
     export async function register() {
       if (process.env.NEXT_RUNTIME === "nodejs") {
+        const { startScheduler } = await import("./lib/scheduler")
+        startScheduler()
         const { runStartupTasks } = await import("@/lib/startup")
         runStartupTasks()
       }
@@ -225,22 +222,18 @@
 **4c — `lib/plex-collection-sync.ts` (after stale cleanup loop)**
 
 - [ ] Add import: `import { refreshFolderStats } from "@/lib/folder-stats"`
-- [ ] After the stale cleanup loop (just before the final `logger.info({ msg: "plex_collection_sync_done" ... })`), refresh all folders that were synced:
+- [ ] After the stale cleanup loop (just before the final `logger.info({ msg: "plex_collection_sync_done" ... })`), refresh all folders that were touched (union of pending items and stale-cleaned folders):
   ```ts
-  for (const folderId of syncedFolders) {
-    refreshFolderStats(folderId)
-  }
-  // Also refresh folders that had items processed but weren't in syncedFolders
-  const processedFolderIds = [...new Set(pending.map((p) => p.folder.id))]
-  for (const fid of processedFolderIds) {
-    if (!syncedFolders.has(fid)) refreshFolderStats(fid)
+  const allFolderIds = new Set([...syncedFolders, ...pending.map((p) => p.folder.id)])
+  for (const fid of allFolderIds) {
+    refreshFolderStats(fid)
   }
   ```
 
 **4d — `app/api/asset-folders/[id]/create-from-plex/route.ts`**
 
 - [ ] Add import: `import { refreshFolderStats } from "@/lib/folder-stats"`
-- [ ] After `logger.info({ msg: "plex_create_completed" ... })` and before `return NextResponse.json({ created, skipped })`, add:
+- [ ] Inside the `try` block, after `logger.info({ msg: "plex_create_completed" ... })` and before `return NextResponse.json({ created, skipped })`, add:
   ```ts
   refreshFolderStats(id)
   ```
