@@ -35,6 +35,10 @@ export async function findBestCollectionMatch(
 
 ### 3. `lib/sync.ts` — collection enrichment in `syncFolder`
 
+**Import addition:**
+
+Add `plexCollections` to the existing schema import in `lib/sync.ts` (currently imports `assetFolders`, `mediaItems`, `posterMatches`, `parsePlexKeys`).
+
 **Before the main loop:**
 
 Query `plexCollections` for the current `folderId` and build a `Map<title, { id: string; tmdbId: number | null }>`.
