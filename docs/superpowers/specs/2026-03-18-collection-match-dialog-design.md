@@ -34,21 +34,21 @@ In `PosterCard`, the dropdown menu shows:
 A new standalone component at `components/collection-match-dialog.tsx`. Two independent sections:
 
 **Plex section**
-- Search input (debounced)
+- Search input (debounced — use the same inline `useEffect` + `setTimeout`/`clearTimeout` pattern as `MatchDialog`, not a hook or library)
 - Results list: title + summary
 - If a Plex collection is currently linked: shown as a chip/row with a "Remove" button
-- Selecting a result replaces the pending Plex selection
+- Selecting a result replaces the pending Plex selection; the selection persists if the search query changes
 
 **TMDB section**
-- Search input (debounced)
+- Search input (debounced — same inline pattern)
 - Results list: poster thumbnail + collection name
 - If a TMDB collection is currently linked: shown as a chip/row with a "Remove" button
-- Selecting a result replaces the pending TMDB selection
+- Selecting a result replaces the pending TMDB selection; the selection persists if the search query changes
 
 **Footer**
 - Cancel + Save buttons
 - Save commits both matches in a single API call
-- On success: close dialog, invalidate `["posters", folderId]`
+- Returns `204 No Content` — dialog closes on success and invalidates `["posters", folderId]`. The dialog does not consume a response body (intentional divergence from `MatchDialog`'s 200 + JSON pattern, since no response data is needed to update local state)
 
 ---
 
@@ -57,20 +57,21 @@ A new standalone component at `components/collection-match-dialog.tsx`. Two inde
 ### `GET /api/asset-folders/[id]/plex-collections/search?q=...`
 
 - Reads `folder.plexLibraryKeys` from DB
-- Calls `fetchPlexCollections` for each library key (reuses existing lib function)
+- Calls `fetchPlexCollections` for each library key (reuses existing lib function, no search param — function fetches all and route filters server-side)
 - Filters results server-side by query string (case-insensitive title match)
 - Returns `{ ratingKey: string; title: string; summary: string }[]`
 - Returns `[]` if Plex is not configured or no library keys set
+- Note: `fetchPlexCollections` fetches all collections per library key on every search call. For large Plex libraries this may be slow; acceptable for the initial implementation.
 
 ### `GET /api/tmdb/collections/search?q=...`
 
 - Calls `searchCollections(q)` from `lib/tmdb.ts`
-- Returns `{ id: number; name: string; posterPath: string | null }[]`
-- Returns `[]` if TMDB API key not configured
+- Returns `{ tmdbId: number; title: string; posterPath: string | null }[]` — matches the shape of `TmdbCollectionSearchResult` from `lib/tmdb.ts`
+- Follows the same error-handling pattern as `app/api/tmdb/search/route.ts`: catches `TmdbConfigError` → 422, `TmdbUpstreamError` → 502, falls through to 500
 
 ### `POST /api/asset-folders/[id]/collections/match`
 
-Request body:
+Request body validated with a named Zod schema `matchCollectionSchema` added to `lib/validators.ts` (consistent with `matchPosterSchema` used by the existing match route):
 ```ts
 {
   dirTitle: string          // raw directory name (unsanitized)
@@ -81,11 +82,12 @@ Request body:
 ```
 
 Server behaviour:
-1. Sanitize `dirTitle` using `sanitizeDirName` (exported from `lib/plex-collection-sync.ts`)
-2. Upsert `plexCollections` row for `(folderId, sanitizedTitle)` — sets `plex_rating_key`, `tmdb_id`, `tmdb_poster_path`; updates `matched_at`
-3. If `plexRatingKey` is provided: fetch members via `fetchPlexCollectionMembers(ratingKey)`, replace `collection_members` rows in a DB transaction (delete existing, insert new)
-4. If `plexRatingKey` is null: delete all `collection_members` for the collection row
-5. Returns `204 No Content` on success
+1. Parse body with `matchCollectionSchema.safeParse` — return 400 on failure
+2. Sanitize `dirTitle` using `sanitizeDirName` (exported from `lib/plex-collection-sync.ts`)
+3. Upsert `plexCollections` row for `(folderId, sanitizedTitle)` — sets `plex_rating_key`, `tmdb_id`, `tmdb_poster_path`; updates `matched_at`
+4. If `plexRatingKey` is provided: fetch members via `fetchPlexCollectionMembers(ratingKey)`, replace `collection_members` rows in a DB transaction (delete existing, insert new)
+5. If `plexRatingKey` is null: delete all `collection_members` for the collection row (no-op if none exist)
+6. Returns `204 No Content` on success
 
 ---
 
@@ -109,7 +111,9 @@ Currently private in `lib/plex-collection-sync.ts`. Must be exported so the save
 
 ## Dialog Pre-population
 
-When the dialog opens for "Fix Match" (collection already linked), it must show the current Plex and TMDB values. The dialog fetches existing data on mount via `GET /api/asset-folders/[id]/collections/current?dirTitle=...`, which reads the `plexCollections` row for `(folderId, sanitizeDirName(dirTitle))` and returns `{ plexRatingKey, plexTitle, tmdbId, tmdbPosterPath } | null`. This drives the initial "currently linked" chips for both sections.
+Pre-population follows the same pattern as `MatchDialog`: the parent (`poster-grid.tsx`) loads all collection match data for the folder in a single bulk query `["collectionMatches", folderId]` (mirroring `["matches", folderId]`), passes the current match as a prop to `CollectionMatchDialog`.
+
+A new route `GET /api/asset-folders/[id]/collections` returns all `plexCollections` rows for the folder as `Record<string, { plexRatingKey, plexTitle, tmdbId, tmdbPosterPath }>` keyed by `title`. `poster-grid.tsx` loads this alongside the existing matches query. The dialog receives `currentMatch: { plexRatingKey, plexTitle, tmdbId, tmdbPosterPath } | null` as a prop — no on-mount fetch needed.
 
 ---
 
@@ -121,7 +125,7 @@ Add `collectionMatchTitle` state alongside the existing `matchDialogTitle`:
 const [collectionMatchTitle, setCollectionMatchTitle] = React.useState<string | null>(null)
 ```
 
-Pass `onCollectionMatchClick` to `PosterCard`. Render `<CollectionMatchDialog>` when `collectionMatchTitle !== null`, similar to the existing `<MatchDialog>` pattern.
+Add `["collectionMatches", folderId]` query (bulk fetch of all collection match data for the folder). Pass `onCollectionMatchClick` to `PosterCard`. Render `<CollectionMatchDialog>` when `collectionMatchTitle !== null`, passing `currentMatch` from the bulk query result — same pattern as `<MatchDialog currentMatch={matches[matchDialogTitle] ?? null} />`.
 
 ---
 
@@ -130,13 +134,14 @@ Pass `onCollectionMatchClick` to `PosterCard`. Render `<CollectionMatchDialog>` 
 | File | Change |
 |---|---|
 | `lib/plex-collection-sync.ts` | Export `sanitizeDirName` |
+| `lib/validators.ts` | Add `matchCollectionSchema` |
+| `app/api/asset-folders/[id]/collections/route.ts` | New (GET — bulk pre-populate) |
 | `app/api/asset-folders/[id]/plex-collections/search/route.ts` | New |
 | `app/api/tmdb/collections/search/route.ts` | New |
-| `app/api/asset-folders/[id]/collections/current/route.ts` | New (GET — pre-populate dialog) |
 | `app/api/asset-folders/[id]/collections/match/route.ts` | New |
 | `components/collection-match-dialog.tsx` | New |
 | `components/poster-card.tsx` | Add collection match trigger to dropdown |
-| `components/poster-grid.tsx` | Add `collectionMatchTitle` state + render dialog |
+| `components/poster-grid.tsx` | Add `collectionMatchTitle` state + `collectionMatches` query + render dialog |
 
 ---
 
