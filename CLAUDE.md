@@ -70,22 +70,35 @@ npm run format    # prettier --write
 
 ## Skills
 
-| Task | Skill |
-|------|-------|
-| Planning / feature design | `brainstorming` |
-| Writing implementation plans from specs | `writing-plans` |
-| Executing an approved implementation plan | `executing-plans` |
-| UI implementation / shadcn components | `shadcn` |
-| UI quality review | `web-design-guidelines` |
-| Distinctive / production-grade frontend UI | `frontend-design` |
-| Next.js App Router | `nextjs-app-router-fundamentals` |
-| Next.js performance | `nextjs-performance` |
-| Image optimisation | `optimize-images` |
-| TanStack Query | `tanstack-query` |
-| Drizzle ORM | `drizzle-orm` |
-| Application logging | `application-logging` |
-| Cron / scheduled tasks | `cron-scheduling` |
-| Plex Media Server integration | `plex` |
-| VS Code agent customization files | `agent-customization` |
-| Establishing skill workflows at session start | `using-superpowers` |
-| Find a skill for any other task | `find-skills` |
+All skill files live under `.agents/skills/<skill-name>/SKILL.md`.
+
+| Task | Skill | Path |
+|------|-------|------|
+| Planning / feature design | `brainstorming` | `.agents/skills/brainstorming/SKILL.md` |
+| Writing implementation plans from specs | `writing-plans` | `.agents/skills/writing-plans/SKILL.md` |
+| Executing an approved implementation plan | `executing-plans` | `.agents/skills/executing-plans/SKILL.md` |
+| Executing plans with independent parallel tasks | `subagent-driven-development` | `.agents/skills/subagent-driven-development/SKILL.md` |
+| Dispatching 2+ independent parallel tasks | `dispatching-parallel-agents` | `.agents/skills/dispatching-parallel-agents/SKILL.md` |
+| UI implementation / shadcn components | `shadcn` | `.agents/skills/shadcn/SKILL.md` |
+| UI quality review | `web-design-guidelines` | `.agents/skills/web-design-guidelines/SKILL.md` |
+| Distinctive / production-grade frontend UI | `frontend-design` | `.agents/skills/frontend-design/SKILL.md` |
+| Next.js App Router | `nextjs-app-router-fundamentals` | `.agents/skills/nextjs-app-router-fundamentals/SKILL.md` |
+| Next.js performance | `nextjs-performance` | `.agents/skills/nextjs-performance/SKILL.md` |
+| Image optimisation | `optimize-images` | `.agents/skills/optimize-images/SKILL.md` |
+| TanStack Query | `tanstack-query` | `.agents/skills/tanstack-query/SKILL.md` |
+| Drizzle ORM | `drizzle-orm` | `.agents/skills/drizzle-orm/SKILL.md` |
+| Application logging | `application-logging` | `.agents/skills/application-logging/SKILL.md` |
+| Cron / scheduled tasks | `cron-scheduling` | `.agents/skills/cron-scheduling/SKILL.md` |
+| Plex Media Server integration | `plex` | `.agents/skills/plex/SKILL.md` |
+| Docker containerization | `docker-expert` | `.agents/skills/docker-expert/SKILL.md` |
+| Multi-stage Dockerfiles | `multi-stage-dockerfile` | `.agents/skills/multi-stage-dockerfile/SKILL.md` |
+| Debugging bugs / unexpected behavior | `systematic-debugging` | `.agents/skills/systematic-debugging/SKILL.md` |
+| Test-driven development | `test-driven-development` | `.agents/skills/test-driven-development/SKILL.md` |
+| Requesting a code review | `requesting-code-review` | `.agents/skills/requesting-code-review/SKILL.md` |
+| Receiving code review feedback | `receiving-code-review` | `.agents/skills/receiving-code-review/SKILL.md` |
+| Verifying work before claiming completion | `verification-before-completion` | `.agents/skills/verification-before-completion/SKILL.md` |
+| Finishing / merging a development branch | `finishing-a-development-branch` | `.agents/skills/finishing-a-development-branch/SKILL.md` |
+| VS Code agent customization files | `agent-customization` | `.agents/skills/agent-customization/SKILL.md` |
+| Creating or editing skills | `writing-skills` | `.agents/skills/writing-skills/SKILL.md` |
+| Establishing skill workflows at session start | `using-superpowers` | `.agents/skills/using-superpowers/SKILL.md` |
+| Find a skill for any other task | `find-skills` | `.agents/skills/find-skills/SKILL.md` |

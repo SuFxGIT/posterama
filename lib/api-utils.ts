@@ -20,7 +20,7 @@ export function sanitizeTitlePath(
     return { ok: false, status: 400 }
   }
 
-  if (decodedTitle.includes("..") || decodedTitle.includes("/") || decodedTitle.includes("\\")) {
+  if (decodedTitle.includes("/") || decodedTitle.includes("\\")) {
     return { ok: false, status: 400 }
   }
 

@@ -15,6 +15,10 @@ const TMDB_ID_RE = /\btmdb-(\d+)\b/i
 const IMDB_ID_RE = /\bimdb-(tt\d+)\b/i
 const DIR_YEAR_RE = /\((\d{4})\)/
 
+export function formatTitleWithYear(title: string, year?: number | null): string {
+  return year ? `${title} (${year})` : title
+}
+
 export function parseDirectoryTitle(name: string): ParsedTitle {
   const tmdbMatch = TMDB_ID_RE.exec(name)
   if (tmdbMatch) return { strategy: "tmdb-id", tmdbId: Number(tmdbMatch[1]) }

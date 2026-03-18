@@ -14,9 +14,10 @@ import {
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { cn } from "@/lib/utils"
+import { cn, formatTitleWithYear } from "@/lib/utils"
+import { TMDB_POSTER_BASE } from "@/lib/constants"
 
-export const TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w92"
+export { TMDB_POSTER_BASE }
 
 // ─── SelectedBadge ────────────────────────────────────────────────────────────
 
@@ -73,14 +74,14 @@ export function PosterResultRow({
   return (
     <Button
       variant="ghost"
-      className="h-auto w-full justify-start p-2"
+      className="h-auto w-full justify-start p-2 text-left"
       onClick={onSelect}
       disabled={disabled}
     >
       <PosterThumb url={posterUrl} title={title} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">
-          {year ? `${title} (${year})` : title}
+          {formatTitleWithYear(title, year)}
         </p>
         {description && (
           <p className="truncate text-xs text-muted-foreground">{description}</p>
@@ -130,7 +131,7 @@ export function SearchResultList<T>({
 }: SearchResultListProps<T>) {
   if (!show) return null
   return (
-    <div className={cn("flex flex-col gap-0.5", className)}>
+    <div className={cn("flex flex-col gap-0.5 min-w-0", className)}>
       {isFetching && <Skeleton className="h-8 w-full" />}
       {!isFetching && results?.length === 0 && (
         <p className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</p>
@@ -211,7 +212,7 @@ export function SearchSection<T>({
   onSelect,
 }: SearchSectionProps<T>) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 min-w-0">
       <p className="text-sm font-medium">{label}</p>
       {isResolving ? (
         <Skeleton className="h-8 w-full" />

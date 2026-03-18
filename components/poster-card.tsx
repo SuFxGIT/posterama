@@ -36,6 +36,7 @@ type PosterCardProps = {
   year: number | null
   isMatched: boolean     // controls both badge and the link/unlink icon
   isCollection: boolean
+  collectionMatchState?: "full" | "partial" | "none" // only meaningful when isCollection=true
   thumbUrl: string
   cardWidth: number
   hasPoster: boolean
@@ -48,7 +49,7 @@ type PosterCardProps = {
 
 export function PosterCard({
   dirTitle, displayTitle, year, isMatched,
-  isCollection,
+  isCollection, collectionMatchState,
   thumbUrl, cardWidth, hasPoster,
   onDeleteFolder, onEditPoster,
   isMatchEligible, onMatchClick, onCollectionMatchClick,
@@ -56,6 +57,15 @@ export function PosterCard({
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
+
+  let unlinkColor: string | null = null
+  let unlinkTooltip: string | null = null
+  if (isCollection) {
+    if (collectionMatchState === "none") { unlinkColor = "text-destructive"; unlinkTooltip = "Unmatched" }
+    else if (collectionMatchState === "partial") { unlinkColor = "text-warning"; unlinkTooltip = "Partially matched" }
+  } else if (!isMatched) {
+    unlinkColor = "text-destructive"; unlinkTooltip = "Unmatched"
+  }
 
   React.useEffect(() => {
     if (!hasPoster) return
@@ -107,14 +117,14 @@ export function PosterCard({
         <div className="flex items-center gap-1">
           {isCollection && <Badge variant="outline">Collection</Badge>}
           {!isCollection && year && <Badge variant="secondary">{year}</Badge>}
-          {!isMatched && (
+          {unlinkColor && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex shrink-0 items-center">
-                  <Unlink className="size-3.5 text-destructive" aria-hidden="true" />
+                  <Unlink className={cn("size-3.5", unlinkColor)} aria-hidden="true" />
                 </span>
               </TooltipTrigger>
-              <TooltipContent>Unmatched</TooltipContent>
+              <TooltipContent>{unlinkTooltip}</TooltipContent>
             </Tooltip>
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>

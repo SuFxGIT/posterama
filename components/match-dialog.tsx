@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { PosterResultRow, SearchDialog, SearchSection, TMDB_POSTER_BASE } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
-import type { ParsedTitle } from "@/lib/utils"
+import { formatTitleWithYear, type ParsedTitle } from "@/lib/utils"
 
 type TmdbResult = {
   tmdbId: number
@@ -98,9 +98,6 @@ async function deleteMatch(folderId: string, title: string): Promise<void> {
   if (!res.ok) throw new Error("Failed to remove match")
 }
 
-function matchLabel(m: SelectedMatch): string {
-  return m.year ? `${m.title} (${m.year})` : m.title
-}
 
 export function MatchDialog({
   open,
@@ -231,7 +228,7 @@ export function MatchDialog({
         label="TMDB"
         placeholder="Search TMDB…"
         notLinkedText="Not matched"
-        selectedLabel={selectedMatch ? matchLabel(selectedMatch) : null}
+        selectedLabel={selectedMatch ? formatTitleWithYear(selectedMatch.title, selectedMatch.year) : null}
         onRemove={() => setSelectedMatch(null)}
         isResolving={isResolving}
         query={query}
