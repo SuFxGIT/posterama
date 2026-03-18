@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
-import { StatsGrid } from "@/components/stats-grid"
+import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { TaskProgress } from "@/lib/progress"
@@ -57,14 +57,7 @@ function CacheStatsRowSkeleton() {
         <Skeleton className="h-3 w-20" />
         <Skeleton className="h-8 w-24" />
       </div>
-      <div className="border divide-x grid grid-cols-3 sm:grid-cols-6">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-0.5 p-3">
-            <Skeleton className="h-3 w-10" />
-            <Skeleton className="h-3 w-8" />
-          </div>
-        ))}
-      </div>
+      <StatsGridSkeleton count={6} className="sm:grid-cols-6" />
     </div>
   )
 }
