@@ -1,10 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { X } from "lucide-react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -15,8 +13,8 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { SelectedBadge, SearchResultList } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
 
 export type CollectionMatchEntry = {
@@ -37,75 +35,6 @@ type CollectionMatchDialogProps = {
   dirTitle: string
   folderId: string
   currentMatch: CollectionMatchEntry | null
-}
-
-// ─── Local sub-components ────────────────────────────────────────────────────
-
-function SelectedBadge({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <div className="flex items-center gap-2">
-      <Badge variant="secondary" className="flex-1 truncate">
-        {label}
-      </Badge>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-6 shrink-0"
-        onClick={onRemove}
-        aria-label="Remove link"
-      >
-        <X />
-      </Button>
-    </div>
-  )
-}
-
-type SearchResultListProps<T> = {
-  show: boolean
-  isFetching: boolean
-  results: T[] | undefined
-  getKey: (item: T) => string | number
-  getLabel: (item: T) => string
-  getDescription?: (item: T) => string | null | undefined
-  onSelect: (item: T) => void
-}
-
-function SearchResultList<T>({
-  show,
-  isFetching,
-  results,
-  getKey,
-  getLabel,
-  getDescription,
-  onSelect,
-}: SearchResultListProps<T>) {
-  if (!show) return null
-  return (
-    <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
-      {isFetching && <Skeleton className="h-8 w-full" />}
-      {!isFetching && results?.length === 0 && (
-        <p className="px-2 py-1.5 text-sm text-muted-foreground">No results</p>
-      )}
-      {results?.map((item) => {
-        const desc = getDescription?.(item)
-        return (
-          <Button
-            key={getKey(item)}
-            variant="ghost"
-            className="h-auto justify-start py-1.5"
-            onClick={() => onSelect(item)}
-          >
-            <div className="flex flex-col items-start">
-              <span className="text-sm">{getLabel(item)}</span>
-              {desc && (
-                <span className="max-w-xs truncate text-xs text-muted-foreground">{desc}</span>
-              )}
-            </div>
-          </Button>
-        )
-      })}
-    </div>
-  )
 }
 
 // ─── Fetch helpers ────────────────────────────────────────────────────────────
@@ -243,6 +172,7 @@ export function CollectionMatchDialog({
               setSelectedPlex({ ratingKey: r.ratingKey, title: r.title })
               setPlexQuery("")
             }}
+            className="max-h-48 overflow-y-auto"
           />
         </div>
 
@@ -271,6 +201,7 @@ export function CollectionMatchDialog({
               setSelectedTmdb({ tmdbId: r.tmdbId, title: r.title, posterPath: r.posterPath })
               setTmdbQuery("")
             }}
+            className="max-h-48 overflow-y-auto"
           />
         </div>
 
