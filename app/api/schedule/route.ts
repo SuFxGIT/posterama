@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { scheduledTasks } from "@/lib/schema"
 import { computeNextRun } from "@/lib/schedule-presets"
 import { isTaskRunning } from "@/lib/scheduler"
+import { getProgress } from "@/lib/progress"
 import { logger } from "@/lib/logger"
 
 export type ScheduledTaskResponse = {
@@ -17,6 +18,7 @@ export type ScheduledTaskResponse = {
   lastRunError: string | null
   nextRun: string | null
   running: boolean
+  progress: { current: number; total: number } | null
 }
 
 export async function GET() {
@@ -26,6 +28,7 @@ export async function GET() {
       ...row,
       nextRun: computeNextRun(row.enabled, row.cronExpr),
       running: isTaskRunning(row.id),
+      progress: isTaskRunning(row.id) ? getProgress(row.id) : null,
     }))
     return NextResponse.json(result)
   } catch (err) {
