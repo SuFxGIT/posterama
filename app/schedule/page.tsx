@@ -21,7 +21,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
-import type { TaskProgress } from "@/lib/progress"
 import type { CacheStats } from "@/lib/cache"
 
 // ---------- Skeleton components ----------
@@ -190,16 +189,7 @@ function TaskSection({
     }
   }
 
-  const { data: progress } = useQuery<TaskProgress | null>({
-    queryKey: ["task-progress", task.id],
-    queryFn: (): Promise<TaskProgress | null> =>
-      fetch(`/api/schedule/${task.id}/progress`).then((r) => r.json()),
-    enabled: task.running,
-    refetchInterval: 500,
-    refetchIntervalInBackground: false,
-  })
-
-  const showProgress = task.running && progress != null && progress.total > 0
+  const showProgress = task.running && task.progress != null && task.progress.total > 0
 
   return (
     <div className="flex flex-col gap-4">
@@ -295,10 +285,10 @@ function TaskSection({
           {showProgress && (
             <div className="flex flex-col gap-1.5 items-end">
               <span className="text-xs text-muted-foreground">
-                {progress!.current} / {progress!.total}
+                {task.progress!.current} / {task.progress!.total}
               </span>
               <Progress
-                value={Math.round((progress!.current / progress!.total) * 100)}
+                value={Math.round((task.progress!.current / task.progress!.total) * 100)}
                 className="h-2 w-full"
               />
             </div>
@@ -528,11 +518,11 @@ export default function SchedulePage() {
       if (!r.ok) throw new Error("Failed to load tasks")
       return (await r.json()) as ScheduledTaskResponse[]
     },
-    // Poll at 2 s while any task is running; idle otherwise.
+    // Poll at 1 s while any task is running; idle otherwise.
     // staleTime suppresses focus/reconnect refetches; refetchInterval fires independently.
     refetchInterval: (query) => {
       const data = query.state.data as ScheduledTaskResponse[] | undefined
-      return data?.some((t) => t.running) ? 2_000 : false
+      return data?.some((t) => t.running) ? 1_000 : false
     },
   })
 
