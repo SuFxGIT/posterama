@@ -53,9 +53,8 @@ if (group) {
     (tid) => TASK_MUTEX_GROUPS[tid] === group && tid !== id && runPromises.has(tid)
   )
   if (blockingId) {
-    let chained: Promise<void>
-    chained = runPromises.get(blockingId)!.then(() => {
-      if (runPromises.get(id) === chained) runPromises.delete(id)
+    const chained = runPromises.get(blockingId)!.then(() => {
+      runPromises.delete(id)
       return runTask(id)
     })
     runPromises.set(id, chained)
@@ -101,5 +100,6 @@ Because the waiting task runs itself after the blocker finishes (via a fresh `ru
 
 - Same-task deduplication is checked before mutex-group check — order matters
 - Chained promise is stored in `runPromises` immediately so concurrent callers deduplicate against it
-- The chained promise clears itself from `runPromises` before calling `runTask(id)` recursively, preventing the recursive call from seeing a stale entry
+- The chained promise deletes itself from `runPromises` before calling `runTask(id)` recursively, so the recursive call does not see a stale entry (a fresh dedup-eligible entry is then created inside `runTask`)
+- No identity check is needed: JS is single-threaded, so no other caller can replace `runPromises[id]` between `runPromises.set(id, chained)` and the `.then()` callback firing (same-task dedup prevents it)
 - No changes to the API, schema, or UI
