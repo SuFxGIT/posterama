@@ -255,6 +255,7 @@ export function AppSidebar() {
             </SidebarMenu>
           </>
         )}
+        <SidebarSeparator />
         <div className="flex items-center justify-end px-2 py-1">
           <ThemeToggle />
         </div>
