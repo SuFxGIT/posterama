@@ -56,6 +56,16 @@ Configured in `.vscode/mcp.json`. Available to GitHub Copilot in VS Code.
 
 > The same servers are also registered with the Claude Code CLI (`claude mcp list`).
 
+## Scheduler — Task Mutex Groups
+
+Tasks that write to the same data must be in a mutex group in `TASK_MUTEX_GROUPS` in `lib/scheduler.ts`. Tasks in the same group cannot run concurrently — the later one waits and then runs after the earlier one finishes.
+
+| Group | Tasks | Shared resource |
+|-------|-------|-----------------|
+| `"library"` | `library-sync`, `library-resync` | `posterMatches`, `mediaItems`, `syncAllFolders` |
+
+**Rule:** Any new task that calls `syncAllFolders`, `syncFolder`, or writes to `posterMatches`/`mediaItems` must be added to the `"library"` group. Tasks operating on unrelated data (thumb files, Plex state, collection mappings) need no group.
+
 ---
 
 ## Scripts

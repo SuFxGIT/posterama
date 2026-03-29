@@ -36,6 +36,11 @@ const TASK_MUTEX_GROUPS: Record<string, string> = {
 
 Any two tasks sharing the same group value are mutually exclusive. New tasks can be added to existing groups or new groups by editing this map.
 
+**Current group membership rationale:**
+- `library-sync` and `library-resync` share the `"library"` group because both call `syncAllFolders` and write to the same `posterMatches`/`mediaItems` rows.
+- `clear-thumbnails`, `plex-recently-added`, and `plex-collection-sync` have **no group** — they operate on different data surfaces (thumb files, Plex API state, collection mappings) and do not conflict with sync tasks or each other.
+- When adding a new task that writes to `posterMatches`, `mediaItems`, or calls `syncAllFolders`/`syncFolder`, add it to the `"library"` group.
+
 ### 2. Mutex check in `runTask`
 
 Insert after the existing same-task deduplication check (the `if (existing) return existing` block):
