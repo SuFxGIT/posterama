@@ -10,6 +10,7 @@ type PlexMetadata = {
   title?: string
   summary?: string
   addedAt?: number
+  grandparentRatingKey?: string
   Guid?: PlexGuid[]
   Media?: Array<{ Part?: Array<{ file?: string }> }>
 }
@@ -32,6 +33,36 @@ export function parseTmdbGuid(guids: string[]): number | null {
   return Number.isFinite(id) ? id : null
 }
 
+function dirNameFromFile(file: string, folderType: "movie" | "tv"): string {
+  return folderType === "movie"
+    ? basename(dirname(file))
+    : basename(dirname(dirname(file)))
+}
+
+/** Low-level: fetches one page from /library/sections/{key}/all. */
+async function fetchPlexPage(
+  baseUrl: string,
+  token: string,
+  key: string,
+  params: Record<string, string>,
+  offset: number,
+  pageSize: number = PAGE_SIZE
+): Promise<{ total: number; metadata: PlexMetadata[] }> {
+  const url = new URL(`${baseUrl}/library/sections/${key}/all`)
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
+  url.searchParams.set("X-Plex-Container-Start", String(offset))
+  url.searchParams.set("X-Plex-Container-Size", String(pageSize))
+
+  const res = await fetch(url.toString(), {
+    headers: { "X-Plex-Token": token, Accept: "application/json" },
+    signal: AbortSignal.timeout(30000),
+  })
+  if (!res.ok) throw new Error(`Plex returned HTTP ${res.status} for library ${key}`)
+
+  const data = (await res.json()) as PlexAllResponse
+  return { total: data.MediaContainer.totalSize, metadata: data.MediaContainer.Metadata ?? [] }
+}
+
 const PAGE_SIZE = 200
 
 /**
@@ -43,30 +74,20 @@ export async function fetchPagedItems(
   token: string,
   libraryKey: string,
   offset: number,
-  pageSize: number
+  pageSize: number,
+  folderType: "movie" | "tv"
 ): Promise<{ items: Array<{ dirName: string; guids: string[] }>; total: number }> {
-  const url = new URL(`${baseUrl}/library/sections/${libraryKey}/all`)
-  url.searchParams.set("X-Plex-Container-Start", String(offset))
-  url.searchParams.set("X-Plex-Container-Size", String(pageSize))
-  url.searchParams.set("includeGuids", "1")
-
-  const res = await fetch(url.toString(), {
-    headers: { "X-Plex-Token": token, Accept: "application/json" },
-    signal: AbortSignal.timeout(30000),
-  })
-
-  if (!res.ok) {
-    throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey}`)
-  }
-
-  const data = (await res.json()) as PlexAllResponse
-  const total = data.MediaContainer.totalSize
-  const metadata = data.MediaContainer.Metadata ?? []
+  const { total, metadata } = await fetchPlexPage(
+    baseUrl, token, libraryKey,
+    { type: folderType === "movie" ? "1" : "4", includeGuids: "1" },
+    offset,
+    pageSize
+  )
 
   const items = metadata.flatMap((item) => {
     const file = item.Media?.[0]?.Part?.[0]?.file
     if (!file) return []
-    const dirName = basename(dirname(file))
+    const dirName = dirNameFromFile(file, folderType)
     const guids = (item.Guid ?? []).map((g) => g.id)
     return [{ dirName, guids }]
   })
@@ -117,10 +138,7 @@ export async function fetchRecentlyAdded(
     for (const item of metadata) {
       const file = item.Media?.[0]?.Part?.[0]?.file
       if (!file) continue
-      // Movies: parent folder. TV episodes: grandparent folder = show folder.
-      const dirName = folderType === "movie"
-        ? basename(dirname(file))
-        : basename(dirname(dirname(file)))
+      const dirName = dirNameFromFile(file, folderType)
       const guids = (item.Guid ?? []).map((g) => g.id)
       results.push({ dirName, guids })
     }
@@ -156,22 +174,7 @@ export async function fetchPlexCollections(
   let offset = 0
 
   while (true) {
-    const url = new URL(`${baseUrl}/library/sections/${libraryKey}/all`)
-    url.searchParams.set("type", "18")
-    url.searchParams.set("X-Plex-Container-Start", String(offset))
-    url.searchParams.set("X-Plex-Container-Size", String(PAGE_SIZE))
-
-    const res = await fetch(url.toString(), {
-      headers: { "X-Plex-Token": token, Accept: "application/json" },
-      signal: AbortSignal.timeout(30000),
-    })
-
-    if (!res.ok) {
-      throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey} collections`)
-    }
-
-    const data = (await res.json()) as PlexAllResponse
-    const metadata = data.MediaContainer.Metadata ?? []
+    const { metadata } = await fetchPlexPage(baseUrl, token, libraryKey, { type: "18" }, offset)
 
     for (const item of metadata) {
       if (!item.ratingKey || !item.title) continue
@@ -242,27 +245,88 @@ export async function fetchPlexCollectionMembers(
 export async function fetchPlexTmdbMap(
   baseUrl: string,
   token: string,
-  libraryKeys: string[]
+  libraryKeys: string[],
+  folderType: "movie" | "tv"
 ): Promise<Record<string, number>> {
   if (!baseUrl || !token || libraryKeys.length === 0) return {}
 
   const map: Record<string, number> = {}
 
   for (const key of libraryKeys) {
-    let offset = 0
-    let total = Infinity
+    if (folderType === "movie") {
+      // Movie mode: fetchPagedItems handles type=1 and file path extraction
+      let offset = 0
+      let total = Infinity
+      while (offset < total) {
+        const { items, total: t } = await fetchPagedItems(baseUrl, token, key, offset, PAGE_SIZE, "movie")
+        total = t
+        for (const { dirName, guids } of items) {
+          const tmdbId = parseTmdbGuid(guids)
+          if (tmdbId !== null) map[dirName] = tmdbId
+        }
+        offset += items.length
+        if (items.length === 0) break
+      }
+    } else {
+      // TV mode: two-pass
+      // Pass 1 — fetch show items (type=2) for ratingKey → tmdbId mapping
+      const ratingKeyMap = new Map<string, number>()
+      const pendingRatingKeys = new Set<string>()
+      {
+        let offset = 0
+        let total = Infinity
+        while (offset < total) {
+          const { total: t, metadata } = await fetchPlexPage(
+            baseUrl, token, key,
+            { type: "2", includeGuids: "1" },
+            offset
+          )
+          total = t
 
-    while (offset < total) {
-      const { items, total: t } = await fetchPagedItems(baseUrl, token, key, offset, PAGE_SIZE)
-      total = t
+          for (const item of metadata) {
+            if (!item.ratingKey) continue
+            pendingRatingKeys.add(item.ratingKey)
+            const tmdbId = parseTmdbGuid((item.Guid ?? []).map((g) => g.id))
+            if (tmdbId !== null) ratingKeyMap.set(item.ratingKey, tmdbId)
+          }
 
-      for (const { dirName, guids } of items) {
-        const tmdbId = parseTmdbGuid(guids)
-        if (tmdbId !== null) map[dirName] = tmdbId
+          offset += metadata.length
+          if (metadata.length === 0) break
+        }
       }
 
-      offset += items.length
-      if (items.length === 0) break
+      if (pendingRatingKeys.size === 0) continue
+
+      // Pass 2 — fetch episode items (type=4) sorted by grandparentRatingKey.
+      // One episode per show is sufficient; exit early once all shows are covered.
+      {
+        let offset = 0
+        let total = Infinity
+        while (offset < total && pendingRatingKeys.size > 0) {
+          const { total: t, metadata } = await fetchPlexPage(
+            baseUrl, token, key,
+            { type: "4", sort: "grandparentRatingKey:asc" },
+            offset
+          )
+          total = t
+
+          for (const item of metadata) {
+            const gpKey = item.grandparentRatingKey
+            if (!gpKey || !pendingRatingKeys.has(gpKey)) continue
+            const file = item.Media?.[0]?.Part?.[0]?.file
+            if (file) {
+              const dirName = dirNameFromFile(file, "tv")
+              const tmdbId = ratingKeyMap.get(gpKey)
+              if (tmdbId !== undefined) map[dirName] = tmdbId
+            }
+            // Drain regardless of whether a file or tmdbId was found
+            pendingRatingKeys.delete(gpKey)
+          }
+
+          offset += metadata.length
+          if (metadata.length === 0) break
+        }
+      }
     }
   }
 
