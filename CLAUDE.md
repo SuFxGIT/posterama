@@ -43,6 +43,21 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 ---
 
+## MCP Servers
+
+Configured in `.vscode/mcp.json`. Available to GitHub Copilot in VS Code.
+
+| Server | Transport | Purpose |
+|--------|-----------|---------|
+| `airis-mcp-gateway` | SSE `http://192.168.1.8:9400/sse` | 60+ tools gateway (context7, serena, tavily, fetch, etc.) |
+| `context7` | stdio | Live library docs (Next.js, Drizzle, TanStack Query, shadcn, etc.) |
+| `sequential-thinking` | stdio | Multi-step reasoning and systematic analysis |
+| `serena` | stdio | Semantic code analysis and intelligent editing |
+
+> The same servers are also registered with the Claude Code CLI (`claude mcp list`).
+
+---
+
 ## Scripts
 
 ```bash

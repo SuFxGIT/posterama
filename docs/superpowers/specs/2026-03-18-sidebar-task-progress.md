@@ -64,11 +64,13 @@ const { data: progress } = useQuery<TaskProgress | null>({
 })
 ```
 
-Remove this entirely. Also remove the now-unused import:
+Remove this entirely. Also remove the now-unused imports:
 
 ```ts
 import type { TaskProgress } from "@/lib/progress"
-``` Replace all references to `progress` with `task.progress`.
+```
+
+and from the `useQuery` / `useMutation` / `useQueryClient` import line, remove `useQuery` only if it is not used elsewhere in the file (it is used in the main page component, so leave it — only the `TaskProgress` type import is removed). Replace all references to `progress` with `task.progress`.
 
 ```ts
 // Before:
@@ -212,13 +214,22 @@ Tasks like `clear-thumbnails` don't emit `setProgress` calls, so `task.progress`
 
 ---
 
+## 5. Dead code removal
+
+**File:** `app/api/schedule/[id]/progress/route.ts`
+
+Delete this file entirely. Once `progress` is embedded in the main `GET /api/schedule` response, no client polls this endpoint anymore.
+
+---
+
 ## File Map
 
 | File | Change |
 |------|--------|
 | `app/api/schedule/route.ts` | Add `progress` field to type + GET handler |
-| `app/schedule/page.tsx` | Remove per-task progress `useQuery`; read `task.progress` directly; change poll rate to 1s |
+| `app/schedule/page.tsx` | Remove per-task progress `useQuery`; remove `TaskProgress` import; read `task.progress` directly; change poll rate to 1s |
 | `components/app-sidebar.tsx` | Add `["scheduled-tasks"]` query; add running tasks section in `SidebarFooter` |
+| `app/api/schedule/[id]/progress/route.ts` | **Delete** — dead code after progress is inlined into schedule response |
 
 ---
 
