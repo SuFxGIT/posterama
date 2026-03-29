@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { scheduledTasks } from "@/lib/schema"
 import { runTask, isTaskRunning } from "@/lib/scheduler"
+import { getProgress } from "@/lib/progress"
 import { computeNextRun } from "@/lib/schedule-presets"
 import { logger } from "@/lib/logger"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
@@ -27,6 +28,7 @@ export async function POST(
       ...row,
       nextRun: computeNextRun(row.enabled, row.cronExpr),
       running: isTaskRunning(id),
+      progress: isTaskRunning(id) ? getProgress(id) : null,
     }
     return NextResponse.json(result)
   } catch (err) {
