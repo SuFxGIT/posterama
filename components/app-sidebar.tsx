@@ -228,8 +228,8 @@ export function AppSidebar() {
                     key={task.id}
                     className={i > 0 ? "border-t mx-2 pt-1" : "mx-2"}
                   >
-                    <SidebarMenuButton asChild tooltip={tooltipLabel} className="h-auto">
-                      <Link href="/schedule">
+                    <SidebarMenuButton asChild tooltip={tooltipLabel} className="h-auto group-data-[collapsible=icon]:h-8">
+                      <Link href="/schedule" className="items-start group-data-[collapsible=icon]:items-center">
                         <Loader2 className="animate-spin shrink-0" aria-hidden="true" />
                         <div className="flex flex-col gap-1 min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
                           <span className="text-xs font-medium truncate">{task.label}</span>
