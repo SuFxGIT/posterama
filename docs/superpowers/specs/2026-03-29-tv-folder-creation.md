@@ -13,7 +13,7 @@ Fix `fetchPagedItems` in `lib/plex.ts` so that creating empty stub folders from 
 
 `fetchPagedItems` calls `/library/sections/{key}/all` without a `type` filter. For a movie library this works — movie items have `Media.Part.file` paths. For a TV library, the same endpoint returns show-level items which have no `Media.Part.file`, so `items` is always empty and zero folders are created.
 
-`fetchRecentlyAdded` in the same file already solves this for recently-added TV episodes by requesting `type=4` (episodes) and using `basename(dirname(dirname(file)))` to climb from episode file → season folder → show folder. `fetchPagedItems` should use the same logic when `folderType === "tv"`.
+`fetchRecentlyAdded` in the same file uses `type=2` (shows) for TV, which also lacks `Media.Part.file` — it is similarly affected but is out of scope for this spec. The correct Plex type for items that carry `Media.Part.file` is `type=4` (episodes). Using `basename(dirname(dirname(file)))` climbs from the episode file → season folder → show folder, which is the name needed on disk.
 
 ---
 
@@ -41,9 +41,12 @@ The parameter is **required** — making it optional with a default would silent
 **For `folderType === "tv"`:**
 - Add `type=4` to request (Plex type code for episode items, which carry file paths)
 - `dirName = basename(dirname(dirname(file)))` — grandparent folder = show folder
-- After collecting all items across all pages, deduplicate by `dirName` before returning (a multi-season show produces many episodes but one show folder)
 
-`totalSize` from Plex is episode count for TV libraries. The pagination loop in callers remains correct — it iterates until `offset >= total` which still terminates when all episodes have been fetched.
+The pagination loop and deduplication remain the caller's responsibility, as today:
+- `create-from-plex` already deduplicates with `new Set(allNames)` after its loop
+- `fetchPlexTmdbMap` deduplicates implicitly — the map is keyed by `dirName`, so duplicate show entries overwrite with the same tmdbId
+
+`fetchPagedItems` stays single-page-scoped. Its `offset`/`pageSize` contract is unchanged.
 
 ### 2. Add `folderType` parameter to `fetchPlexTmdbMap`
 
@@ -56,7 +59,9 @@ export async function fetchPlexTmdbMap(
 ): Promise<Record<string, number>>
 ```
 
-Passes `folderType` through to `fetchPagedItems`. The returned `dirName → tmdbId` map will produce show-folder names for TV libraries, which is what `syncFolder` needs to match against scanned directory names.
+Passes `folderType` through to `fetchPagedItems`. The returned `dirName → tmdbId` map will produce show-folder names for TV libraries, which is what `syncFolder` needs to match against scanned directory names. Episode items (`type=4`) carry the parent show's `tmdb://` GUID, so the extracted tmdbId is the show ID — correct for matching against show-folder directory names.
+
+The `type=4` approach fetches episode-level items, meaning a TV library with 100 shows averaging 100 episodes yields ~10,000 items per paginated sweep vs. ~100 at show level. This is an accepted tradeoff — it is the only Plex endpoint that returns file paths for TV items, and the pagination loop already handles large result sets.
 
 ### 3. Update callers
 
@@ -70,8 +75,8 @@ Passes `folderType` through to `fetchPagedItems`. The returned `dirName → tmdb
 | Scenario | Result |
 |----------|--------|
 | Movie folder, `create-from-plex` called | Unchanged — `basename(dirname(file))` as before |
-| TV folder, `create-from-plex` called | Episodes fetched with `type=4`; `basename(dirname(dirname(file)))` extracts show folder; deduped show names written as directories |
-| TV folder with multiple seasons | One folder created per show, not per season or episode |
+| TV folder, `create-from-plex` called | Episodes fetched with `type=4`; `basename(dirname(dirname(file)))` extracts show folder name per episode; existing `new Set(allNames)` deduplication produces one folder per show |
+| TV folder with multiple seasons | One folder created per show — dedup by `Set` collapses all episodes of the same show |
 | TV folder, Plex TMDB map built during sync | Same TV-episode extraction used; `dirName → tmdbId` map keys are show folder names, matching scanned directory names |
 | Episode has no file path in Plex | Skipped (same as today for movies) |
 
@@ -81,7 +86,7 @@ Passes `folderType` through to `fetchPagedItems`. The returned `dirName → tmdb
 
 | File | Change |
 |------|--------|
-| `lib/plex.ts` | Add `folderType` param to `fetchPagedItems`; TV path: `type=4`, grandparent dirname, dedup; add `folderType` param to `fetchPlexTmdbMap`, pass through |
+| `lib/plex.ts` | Add `folderType` param to `fetchPagedItems`; for TV: add `type=4` to request, use `dirname(dirname(file))` for dirName (callers handle dedup as before); add `folderType` param to `fetchPlexTmdbMap`, pass through |
 | `app/api/asset-folders/[id]/create-from-plex/route.ts` | Pass `folder.type` to `fetchPagedItems` |
 | `lib/sync.ts` | Pass `folder.type` to `fetchPlexTmdbMap` |
 | `lib/__tests__/plex.test.ts` | New test file: movie and TV cases for `fetchPagedItems`, pagination + dedup |
@@ -91,7 +96,6 @@ Passes `folderType` through to `fetchPagedItems`. The returned `dirName → tmdb
 ## Invariants
 
 - The `type=4` filter is only applied for TV — movie behaviour is byte-for-byte unchanged
-- Deduplication for TV happens after all pages are fetched (within `fetchPagedItems`), not in the caller
-- `fetchPlexTmdbMap` deduplication is implicit — the GUID map is keyed by `dirName`; duplicate show entries simply overwrite with the same tmdbId
+- Deduplication for TV is the caller's responsibility, as it is today for movies — `create-from-plex` uses `new Set`, `fetchPlexTmdbMap` uses map key overwrite; `fetchPagedItems` returns raw per-page results
 - No changes to the API surface, schema, UI, or sync logic beyond the two call sites above
-- No changes to `fetchRecentlyAdded` — it already handles TV correctly and is independent
+- No changes to `fetchRecentlyAdded` — it uses `type=2` for TV and is out of scope for this spec
