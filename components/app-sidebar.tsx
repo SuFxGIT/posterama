@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard, Clock } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard, Clock, Loader2 } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -21,12 +21,20 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar"
 import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
 import type { AssetFolder } from "@/lib/schema"
+import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 
 async function fetchFolders(signal: AbortSignal): Promise<AssetFolder[]> {
   const res = await fetch("/api/asset-folders", { signal })
   if (!res.ok) return []
   return (await res.json()) as AssetFolder[]
+}
+
+async function fetchTasks(signal: AbortSignal): Promise<ScheduledTaskResponse[]> {
+  const res = await fetch("/api/schedule", { signal })
+  if (!res.ok) return []
+  return (await res.json()) as ScheduledTaskResponse[]
 }
 
 function ThemeToggle() {
@@ -62,6 +70,18 @@ export function AppSidebar() {
     queryKey: ["asset-folders"],
     queryFn: ({ signal }) => fetchFolders(signal),
   })
+
+  const { data: tasks = [] } = useQuery({
+    queryKey: ["scheduled-tasks"],
+    queryFn: ({ signal }) => fetchTasks(signal),
+    refetchInterval: (query) => {
+      const data = query.state.data as ScheduledTaskResponse[] | undefined
+      return data?.some((t) => t.running) ? 1_000 : 2_000
+    },
+    refetchIntervalInBackground: false,
+  })
+
+  const runningTasks = tasks.filter((t) => t.running)
 
   return (
     <Sidebar collapsible="icon">
@@ -191,8 +211,50 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      {/* Footer: dark mode toggle */}
+      {/* Footer: running tasks + theme toggle */}
       <SidebarFooter>
+        {runningTasks.length > 0 && (
+          <>
+            <SidebarSeparator className="group-data-[collapsible=icon]:hidden" />
+            <SidebarMenu>
+              {runningTasks.map((task, i) => {
+                const hasProgress = task.progress != null && task.progress.total > 0
+                const tooltipLabel = hasProgress
+                  ? `${task.label} (${task.progress!.current} / ${task.progress!.total})`
+                  : task.label
+
+                return (
+                  <SidebarMenuItem
+                    key={task.id}
+                    className={i > 0 ? "border-t mx-2 pt-1" : undefined}
+                  >
+                    <SidebarMenuButton asChild tooltip={tooltipLabel} className="h-auto">
+                      <Link href="/schedule">
+                        <Loader2 className="animate-spin shrink-0" aria-hidden="true" />
+                        <div className="flex flex-col gap-1 min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+                          <span className="text-xs font-medium truncate">{task.label}</span>
+                          {hasProgress ? (
+                            <>
+                              <Progress
+                                value={Math.round((task.progress!.current / task.progress!.total) * 100)}
+                                className="h-1"
+                              />
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                {task.progress!.current} / {task.progress!.total}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Running…</span>
+                          )}
+                        </div>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </>
+        )}
         <div className="flex items-center justify-end px-2 py-1">
           <ThemeToggle />
         </div>
