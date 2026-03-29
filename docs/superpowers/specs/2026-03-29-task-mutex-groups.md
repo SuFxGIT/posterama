@@ -1,0 +1,100 @@
+# Task Mutex Groups — Design Spec
+
+**Date:** 2026-03-29
+**Status:** Approved
+
+## Goal
+
+Prevent concurrent execution of tasks that operate on the same data (e.g. `library-sync` and `library-resync` both calling `syncAllFolders`). When a task in a mutex group is triggered while another group member is already running, it waits for the blocker to finish then runs itself — avoiding wasted TMDB API calls, filesystem contention, and redundant DB writes.
+
+---
+
+## Problem
+
+`TASK_HANDLERS` in `lib/scheduler.ts` maps task IDs to async handlers. `library-sync` and `library-resync` both call `syncAllFolders` (with `force: false` and `force: true` respectively). If both run concurrently:
+
+- Both scan the same folders and fire TMDB API requests for overlapping titles
+- Both write to `posterMatches` and `mediaItems` simultaneously (SQLite serialises at the DB level, so no corruption, but work is duplicated)
+- No error is raised — the bug is silent
+
+The existing same-task deduplication (attaching to `runPromises.get(id)`) does not cover cross-task conflicts.
+
+---
+
+## Design
+
+### 1. Mutex group registry
+
+Add a constant to `lib/scheduler.ts` above `TASK_HANDLERS`:
+
+```ts
+const TASK_MUTEX_GROUPS: Record<string, string> = {
+  "library-sync":   "library",
+  "library-resync": "library",
+}
+```
+
+Any two tasks sharing the same group value are mutually exclusive. New tasks can be added to existing groups or new groups by editing this map.
+
+### 2. Mutex check in `runTask`
+
+Insert after the existing same-task deduplication check (the `if (existing) return existing` block):
+
+```ts
+// Mutex group: if another task in the same group is running, wait then run self
+const group = TASK_MUTEX_GROUPS[id]
+if (group) {
+  const blockingId = Object.keys(TASK_MUTEX_GROUPS).find(
+    (tid) => TASK_MUTEX_GROUPS[tid] === group && tid !== id && runPromises.has(tid)
+  )
+  if (blockingId) {
+    let chained: Promise<void>
+    chained = runPromises.get(blockingId)!.then(() => {
+      if (runPromises.get(id) === chained) runPromises.delete(id)
+      return runTask(id)
+    })
+    runPromises.set(id, chained)
+    return chained
+  }
+}
+```
+
+### 3. Behaviour
+
+| Scenario | Result |
+|----------|--------|
+| `library-sync` triggered, nothing running | Runs immediately (unchanged) |
+| `library-sync` triggered twice | Second call attaches to first (unchanged deduplication) |
+| `library-resync` triggered while `library-sync` running | Waits, then runs itself after `library-sync` finishes |
+| `library-sync` triggered while `library-resync` running | Waits, then runs itself after `library-resync` finishes |
+| Cron fires `library-sync` while `library-resync` running | Same as above — cron calls `runTask` identically |
+| Multiple callers trigger `library-sync` while `library-resync` running | All get the same chained promise (deduplication still works) |
+| `library-resync` running → `library-sync` chains → second `library-sync` arrives | Second caller hits same-task deduplication and gets the existing chained promise |
+| Blocker task is cancelled mid-run | The blocker's IIFE always resolves (never rejects — errors are caught internally). The waiter's `.then()` still fires and the waiter runs after the blocker settles. |
+
+### 4. `lastRunAt` update
+
+Because the waiting task runs itself after the blocker finishes (via a fresh `runTask(id)` call), the full task lifecycle executes: handler runs, DB is updated with `lastRunAt`/`lastRunStatus`. Both tasks get correct timestamps.
+
+### 5. `isTaskRunning` and `cancelTask` behaviour during wait
+
+`isTaskRunning(id)` returns `true` while a task is in `runPromises` — this includes the waiting (chained) state. So the UI correctly shows both tasks as "running" (one active, one queued) and both appear in the sidebar footer.
+
+`cancelTask(id)` returns `false` while a task is in the chained (waiting) state — `controllers.get(id)` is `undefined` because the `AbortController` is only created when the task actually begins executing. The cancel button on the schedule page will be disabled when `running: true && !controllers.has(id)`... but the current UI only checks `task.running` to show the cancel button. This is a pre-existing limitation of the cancel UI and is out of scope for this spec — the waiting task will simply ignore cancel clicks until it starts executing.
+
+---
+
+## File Map
+
+| File | Change |
+|------|--------|
+| `lib/scheduler.ts` | Add `TASK_MUTEX_GROUPS` constant; add mutex group check in `runTask` |
+
+---
+
+## Invariants
+
+- Same-task deduplication is checked before mutex-group check — order matters
+- Chained promise is stored in `runPromises` immediately so concurrent callers deduplicate against it
+- The chained promise clears itself from `runPromises` before calling `runTask(id)` recursively, preventing the recursive call from seeing a stale entry
+- No changes to the API, schema, or UI
