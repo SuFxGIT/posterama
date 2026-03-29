@@ -41,10 +41,8 @@ export async function GET() {
     const data = (await res.json()) as PlexLibrarySectionsResponse
     const directories = data.MediaContainer?.Directory ?? []
 
-    // Only movie libraries — TV paths have season subdirectory levels that
-    // would produce wrong folder names for the poster stub convention.
     const libraries = directories
-      .filter((d) => d.type === "movie")
+      .filter((d) => d.type === "movie" || d.type === "show")
       .map((d) => ({ key: d.key, title: d.title, type: d.type }))
 
     return NextResponse.json(libraries)

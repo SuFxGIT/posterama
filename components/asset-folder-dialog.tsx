@@ -209,6 +209,21 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
   const typeValue = form.watch("type")
   const [libraryPopoverOpen, setLibraryPopoverOpen] = React.useState(false)
   const selectedKeys = (form.watch("plexLibraryKeys") ?? []) as string[]
+
+  // Clear library selection whenever the folder type changes — movie and TV
+  // libraries are mutually exclusive and Plex uses different type values for each.
+  const prevTypeRef = React.useRef(typeValue)
+  React.useEffect(() => {
+    if (prevTypeRef.current !== typeValue) {
+      prevTypeRef.current = typeValue
+      form.setValue("plexLibraryKeys", [], { shouldDirty: true })
+    }
+  }, [typeValue, form])
+
+  // Only show libraries that match the current folder type.
+  // Plex uses "movie" for movie libraries and "show" for TV libraries.
+  const plexTypeFilter = typeValue === "tv" ? "show" : "movie"
+  const filteredLibraries = plexLibraries.filter((l) => l.type === plexTypeFilter)
   const [createNow, setCreateNow] = React.useState(false)
   const [newFolderMode, setNewFolderMode] = React.useState(false)
   const [newFolderName, setNewFolderName] = React.useState("")
@@ -375,7 +390,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                     <CommandList>
                       <CommandEmpty>No libraries found.</CommandEmpty>
                       <CommandGroup>
-                        {plexLibraries.map((lib) => (
+                        {filteredLibraries.map((lib) => (
                           <CommandItem
                             key={lib.key}
                             value={lib.key}
