@@ -226,7 +226,7 @@ export function AppSidebar() {
                 return (
                   <SidebarMenuItem
                     key={task.id}
-                    className={i > 0 ? "border-t mx-2 pt-1" : undefined}
+                    className={i > 0 ? "border-t mx-2 pt-1" : "mx-2"}
                   >
                     <SidebarMenuButton asChild tooltip={tooltipLabel} className="h-auto">
                       <Link href="/schedule">
