@@ -10,6 +10,14 @@ import { plexCollectionSync } from "@/lib/plex-collection-sync"
 import { setProgress, clearProgress } from "@/lib/progress"
 import { logger } from "@/lib/logger"
 
+// Tasks sharing a group value are mutually exclusive — a later caller waits for the
+// running group member to finish, then executes itself. See CLAUDE.md for group
+// membership rationale and rules for adding new tasks to this map.
+const TASK_MUTEX_GROUPS: Record<string, string> = {
+  "library-sync":   "library",
+  "library-resync": "library",
+}
+
 // Task registry — add new tasks here only
 const TASK_HANDLERS: Record<
   string,
@@ -46,7 +54,7 @@ function scheduleJob(id: string, cronExpr: string): void {
   jobs.set(id, schedule(cronExpr, async () => { await runTask(id) }))
 }
 
-export async function runTask(id: string): Promise<void> {
+export function runTask(id: string): Promise<void> {
   const handler = TASK_HANDLERS[id]
   if (!handler) throw new Error(`Unknown task: ${id}`)
 
@@ -55,6 +63,24 @@ export async function runTask(id: string): Promise<void> {
   // until the original task actually finishes.
   const existing = runPromises.get(id)
   if (existing) return existing
+
+  // Mutex group: if another task in the same group is already running, chain this
+  // task to run after the blocker resolves. The chained promise is stored in
+  // runPromises immediately so concurrent callers deduplicate against it.
+  const group = TASK_MUTEX_GROUPS[id]
+  if (group) {
+    const blockingId = Object.keys(TASK_MUTEX_GROUPS).find(
+      (tid) => TASK_MUTEX_GROUPS[tid] === group && tid !== id && runPromises.has(tid)
+    )
+    if (blockingId) {
+      const chained = runPromises.get(blockingId)!.then(() => {
+        runPromises.delete(id)
+        return runTask(id)
+      })
+      runPromises.set(id, chained)
+      return chained
+    }
+  }
 
   const controller = new AbortController()
   controllers.set(id, controller)
