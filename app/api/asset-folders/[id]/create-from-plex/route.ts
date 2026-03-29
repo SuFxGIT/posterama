@@ -42,7 +42,7 @@ export async function POST(
       let total = Infinity
 
       while (offset < total) {
-        const { items, total: t } = await fetchPagedItems(baseUrl, settings.plexToken, key, offset, PAGE_SIZE)
+        const { items, total: t } = await fetchPagedItems(baseUrl, settings.plexToken, key, offset, PAGE_SIZE, folder.type)
         total = t
         for (const { dirName } of items) allNames.push(dirName)
         offset += items.length

@@ -114,7 +114,8 @@ export async function syncFolder(
       plexMap = await fetchPlexTmdbMap(
         settings.plexUrl.replace(/\/+$/, ""),
         settings.plexToken,
-        libraryKeys
+        libraryKeys,
+        folder.type
       )
     } catch (err) {
       logger.warn({
