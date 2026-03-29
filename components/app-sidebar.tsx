@@ -226,7 +226,7 @@ export function AppSidebar() {
                 return (
                   <SidebarMenuItem
                     key={task.id}
-                    className={i > 0 ? "border-t mx-2 pt-1" : "mx-2"}
+                    className={i > 0 ? "border-t mx-2 pt-1 group-data-[collapsible=icon]:mx-0 group-data-[collapsible=icon]:border-t-0 group-data-[collapsible=icon]:pt-0" : "mx-2 group-data-[collapsible=icon]:mx-0"}
                   >
                     <SidebarMenuButton asChild tooltip={tooltipLabel} className="h-auto group-data-[collapsible=icon]:h-8">
                       <Link href="/schedule" className="items-start group-data-[collapsible=icon]:items-center">
