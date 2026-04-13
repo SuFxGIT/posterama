@@ -35,7 +35,7 @@ export async function normalizeFolders(
    d. **Merge pass** — duplicate groups (2+ rows for same `tmdbId`), sorted `tmdbId` ascending for deterministic order:
       - Look up `canonicalDirName` = `tmdbToDir.get(tmdbId)`. If absent → count all stale dirs in set as `skipped++`, log `{ msg: "normalize_skipped_not_in_plex", folderId, tmdbId }`, continue.
       - `staleDirs` = all dirs in the set except `canonicalDirName`. (If Plex has a canonical name that differs from every dir in the set, all are stale — handled by the "not in plex" check above.)
-      - `canonicalPath = join(folder.path, canonicalDirName)`. If canonical dir does not exist on disk → `mkdirSync(canonicalPath, { recursive: true })` and upsert a `posterMatches` row for `canonicalDirName` (same `tmdbId`, `mediaType`, `matchSource: "plex"`).
+      - `canonicalPath = join(folder.path, canonicalDirName)`. If canonical dir does not exist on disk → `mkdirSync(canonicalPath, { recursive: true })` and upsert a `posterMatches` row for `canonicalDirName` (same `tmdbId`, `mediaType`, `matchSource: "plex"`, `matchedAt: Date.now()`).
       - For each stale dir (processed independently — a conflict on one stale dir does not block others in the same set):
         - `canonicalHasPoster` = check `existsSync(join(folder.path, canonicalDirName, f))` for each `f` in `POSTER_FILENAMES`.
         - `staleHasPoster` = same check for `staleDir`.
@@ -52,7 +52,7 @@ export async function normalizeFolders(
       - If canonical path already exists on disk → log `{ msg: "normalize_rename_blocked", folderId, current: row.title, canonical: canonicalDirName }`, skip (would clobber existing dir).
       - `renameSync(currentPath, canonicalPath)`.
       - Delete old row: `db.delete(posterMatches).where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, row.title))).run()`
-      - Insert new row: `db.insert(posterMatches).values({ folderId, title: canonicalDirName, tmdbId: row.tmdbId, mediaType: row.mediaType, matchSource: row.matchSource, matchedAt: row.matchedAt }).run()`
+      - Insert new row: `db.insert(posterMatches).values({ folderId, title: canonicalDirName, tmdbId: row.tmdbId, mediaType: row.mediaType, matchSource: "plex", matchedAt: Date.now() }).run()` — `matchSource` is updated to `"plex"` because the rename confirms Plex now recognises this title.
       - `renamed++`
    f. If any merges or renames occurred for this folder → `refreshFolderStats(folderId)`.
    g. `onProgress(++current, total)`.
