@@ -30,8 +30,8 @@ export async function deduplicateFolders(
 3. For each folder:
    a. Query `posterMatches WHERE folder_id = ?`. Group rows by `tmdb_id`. Any group with 2+ rows is a duplicate set.
    b. If no duplicate sets → `onProgress(++current, total)`, continue.
-   c. Check Plex configuration (`plexUrl`, `plexToken`, `plexLibraryKeys` on the folder). If any are absent → log `{ msg: "dedup_skipped_no_plex", folderId }`, count all duplicate sets as `skipped++`, `onProgress(++current, total)`, continue.
-   d. Call `fetchPlexTmdbMap(plexUrl, plexToken, plexLibraryKeys, folderType)` to get `dirName → tmdbId`. Invert to `tmdbId → canonicalDirName`.
+   c. Load global settings via `getSettings()`. Parse `parsePlexKeys(folder.plexLibraryKeys)` → `libraryKeys`. If `settings?.plexUrl`, `settings?.plexToken`, or `libraryKeys.length === 0` are absent/empty → log `{ msg: "dedup_skipped_no_plex", folderId }`, count all duplicate sets as `skipped++`, `onProgress(++current, total)`, continue. `folderType` = `folder.type as "movie" | "tv"`.
+   d. Normalize: `const baseUrl = settings.plexUrl.replace(/\/+$/, "")`. Call `fetchPlexTmdbMap(baseUrl, settings.plexToken, libraryKeys, folderType)` to get `dirName → tmdbId`. Invert to `tmdbId → canonicalDirName`.
    e. For each duplicate set (sorted `tmdbId` ascending for deterministic order):
       - Look up `canonicalDirName` = `tmdbToDir.get(tmdbId)`. If absent → `skipped++`, log `{ msg: "dedup_skipped_not_in_plex", folderId, tmdbId }`, continue.
       - `staleDirs` = all dirs in the set except `canonicalDirName`. (canonicalDir may not be in the set at all — if Plex has a third name that is different from both duplicates, this is caught by "not in plex" above.)
@@ -115,26 +115,28 @@ db.update(scheduledTasks).set({ label: "Dedup Folders" }).where(eq(scheduledTask
 
 Import: `import { deduplicateFolders } from "@/lib/dedup"`
 
-### No mutex group needed
+### Mutex group
 
-`dedup-folders` calls `fetchPlexTmdbMap` (read-only Plex call) and writes individual `posterMatches` DELETE operations per stale dir. It does not call `syncAllFolders`, `syncFolder`, or write to `mediaItems`. No concurrent conflict with `library-sync`/`library-resync`.
+`dedup-folders` deletes rows from `posterMatches`. Per CLAUDE.md: *"Any new task that…writes to `posterMatches`/`mediaItems` must be added to the `"library"` group."* Add `"dedup-folders": "library"` to `TASK_MUTEX_GROUPS`.
 
 ### Auto-run after library sync
 
-In `runTask`, after the handler resolves for `library-sync` or `library-resync`, check and optionally chain:
+In `runTask`, after the handler resolves **and after the DB status update** for `library-sync` or `library-resync`, check and optionally chain:
 
 ```ts
-// After the task handler promise resolves (inside the existing run promise chain):
-const dedupRow = db.select({ runAfterLibrarySync: scheduledTasks.runAfterLibrarySync })
-  .from(scheduledTasks)
-  .where(eq(scheduledTasks.id, "dedup-folders"))
-  .get()
-if (dedupRow?.runAfterLibrarySync) {
-  void runTask("dedup-folders")
+// Only for library-sync and library-resync, after handler resolves and status is written:
+if (id === "library-sync" || id === "library-resync") {
+  const dedupRow = db.select({ runAfterLibrarySync: scheduledTasks.runAfterLibrarySync })
+    .from(scheduledTasks)
+    .where(eq(scheduledTasks.id, "dedup-folders"))
+    .get()
+  if (dedupRow?.runAfterLibrarySync) {
+    void runTask("dedup-folders")
+  }
 }
 ```
 
-This fires after the original task's promise fully resolves. It is fire-and-forget (`void`) and does not affect the original task's result or status.
+This fires after the library-sync row is fully settled. It is fire-and-forget (`void`) and does not affect the original task's result or status. Because `dedup-folders` is in the `"library"` mutex group, if `library-sync`/`library-resync` is itself still occupying the group lock this chain call will simply queue behind it as normal.
 
 ---
 
@@ -224,7 +226,7 @@ New `MaintenanceSkeleton` — same `SkeletonCard` wrapper with two `TaskSectionS
 - `ClearThumbnailsCard` removed; replaced by `MaintenanceCard`.
 - Add `dedupTask = tasks.find((t) => t.id === "dedup-folders")` alongside existing task lookups.
 - Pass both `dedupTask` and `clearTask` to `MaintenanceCard`.
-- `patchScheduledTaskSchema` already accepts `runAfterLibrarySync?: boolean` (via Section 6) — the `onPatch` call in the checkbox works through the existing `patchMutation`.
+- **Widen `TaskSectionProps.onPatch`** to `(id: string, patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean }) => void`. The `patchMutation.mutationFn` patch type must be widened identically. Without this, passing `{ runAfterLibrarySync: boolean }` from the checkbox is a TypeScript compile error.
 
 ---
 
