@@ -16,6 +16,148 @@ import { fetchPlexTmdbMap } from "@/lib/plex"
 import { POSTER_FILENAMES } from "@/lib/posters"
 import { refreshFolderStats } from "@/lib/folder-stats"
 import { logger } from "@/lib/logger"
+import { DIR_YEAR_RE } from "@/lib/utils"
+
+// ---------------------------------------------------------------------------
+// Pure helpers for normalize safety guards
+// ---------------------------------------------------------------------------
+
+const STOP_WORDS = new Set([
+  "a","an","the","and","of","in","to","for","with","at","by","from","on",
+])
+
+/** Exported for testing only — prefixed to discourage external use. */
+export function _normalizeTitle(dirName: string): string {
+  return dirName
+    .replace(DIR_YEAR_RE, "")   // remove (YEAR)
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length > 0 && !STOP_WORDS.has(w))
+    .join("")
+    .replace(/[^a-z]/g, "")     // keep only [a-z]
+}
+
+/** Exported for testing only. Standard Jaro-Winkler similarity [0,1]. */
+export function _jaroWinkler(s1: string, s2: string): number {
+  if (s1 === s2) return 1
+  if (s1.length === 0 || s2.length === 0) return 0
+
+  const matchDist = Math.floor(Math.max(s1.length, s2.length) / 2) - 1
+  const s1Matches = new Array<boolean>(s1.length).fill(false)
+  const s2Matches = new Array<boolean>(s2.length).fill(false)
+
+  let matches = 0
+  let transpositions = 0
+
+  for (let i = 0; i < s1.length; i++) {
+    const start = Math.max(0, i - matchDist)
+    const end = Math.min(i + matchDist + 1, s2.length)
+    for (let j = start; j < end; j++) {
+      if (s2Matches[j] || s1[i] !== s2[j]) continue
+      s1Matches[i] = true
+      s2Matches[j] = true
+      matches++
+      break
+    }
+  }
+
+  if (matches === 0) return 0
+
+  let k = 0
+  for (let i = 0; i < s1.length; i++) {
+    if (!s1Matches[i]) continue
+    while (!s2Matches[k]) k++
+    if (s1[i] !== s2[k]) transpositions++
+    k++
+  }
+
+  const jaro =
+    (matches / s1.length + matches / s2.length + (matches - transpositions / 2) / matches) / 3
+
+  // Prefix bonus: up to 4 chars, scaling factor p=0.1
+  let prefix = 0
+  for (let i = 0; i < Math.min(4, s1.length, s2.length); i++) {
+    if (s1[i] === s2[i]) prefix++
+    else break
+  }
+
+  return jaro + prefix * 0.1 * (1 - jaro)
+}
+
+function extractYear(dirName: string): number | null {
+  const m = DIR_YEAR_RE.exec(dirName)
+  return m ? parseInt(m[1]!, 10) : null
+}
+
+/** Exported for testing only. Returns true if the rename/merge is safe to proceed. */
+export function _isSafeToNormalize(
+  currentDirName: string,
+  canonicalDirName: string,
+  tmdbId: number,
+  plexMap: Record<string, number>,
+  folderId: string
+): boolean {
+  // Guard 1: direct Plex confirmation
+  const plexTmdbId = plexMap[currentDirName]
+  if (plexTmdbId !== undefined) {
+    if (plexTmdbId === tmdbId) return true  // Plex confirms — proceed
+    logger.warn({
+      msg: "normalize_tmdb_mismatch",
+      folderId,
+      dirName: currentDirName,
+      canonicalDirName,
+      dbTmdbId: tmdbId,
+      plexTmdbId,
+    })
+    return false
+  }
+
+  // Guard 2: title + year similarity (plexMap had no entry for this dir name)
+  const currentYear = extractYear(currentDirName)
+  const canonicalYear = extractYear(canonicalDirName)
+
+  if (currentYear !== null && canonicalYear !== null && currentYear !== canonicalYear) {
+    logger.warn({
+      msg: "normalize_year_mismatch",
+      folderId,
+      currentDir: currentDirName,
+      canonicalDir: canonicalDirName,
+      currentYear,
+      canonicalYear,
+    })
+    return false
+  }
+
+  const normCurrent = _normalizeTitle(currentDirName)
+  const normCanonical = _normalizeTitle(canonicalDirName)
+
+  if (normCurrent.length === 0 || normCanonical.length === 0) {
+    logger.warn({
+      msg: "normalize_empty_after_normalization",
+      folderId,
+      currentDir: currentDirName,
+      canonicalDir: canonicalDirName,
+    })
+    return false
+  }
+
+  const score = _jaroWinkler(normCurrent, normCanonical)
+  if (score < 0.8) {
+    logger.warn({
+      msg: "normalize_title_mismatch",
+      folderId,
+      currentDir: currentDirName,
+      canonicalDir: canonicalDirName,
+      score,
+    })
+    return false
+  }
+
+  return true
+}
+
+// ---------------------------------------------------------------------------
 
 export type NormalizeResult = {
   renamed: number     // single dirs renamed to match Plex canonical name
@@ -120,6 +262,7 @@ export async function normalizeFolders(
       const staleDirs = group.map((r) => r.title).filter((t) => t !== canonicalDirName)
       for (const staleDir of staleDirs) {
         try {
+          if (!_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
           const canonicalHasPoster = POSTER_FILENAMES.some((f) =>
             existsSync(join(canonicalPath, f))
           )
@@ -204,6 +347,7 @@ export async function normalizeFolders(
       }
 
       try {
+        if (!_isSafeToNormalize(row.title, canonicalDirName, tmdbId, plexMap, folder.id)) continue
         renameSync(currentPath, canonicalPath)
         db.delete(posterMatches)
           .where(

@@ -47,7 +47,112 @@ import { db, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
 import { refreshFolderStats } from "@/lib/folder-stats"
-import { normalizeFolders } from "@/lib/normalize"
+import { normalizeFolders, _normalizeTitle, _jaroWinkler, _isSafeToNormalize } from "@/lib/normalize"
+
+// ---------------------------------------------------------------------------
+// _normalizeTitle
+// ---------------------------------------------------------------------------
+
+describe("_normalizeTitle", () => {
+  it("strips year and lowercases", () => {
+    expect(_normalizeTitle("Interstellar (2014)")).toBe("interstellar")
+  })
+
+  it("strips stop words", () => {
+    expect(_normalizeTitle("The Dark Knight (2008)")).toBe("darkknight")
+  })
+
+  it("strips punctuation", () => {
+    expect(_normalizeTitle("Schindler's List (1993)")).toBe("schindlerslist")
+  })
+
+  it("returns empty string for all-stopword title", () => {
+    expect(_normalizeTitle("The (2020)")).toBe("")
+  })
+
+  it("handles title with no year", () => {
+    expect(_normalizeTitle("Interstellar")).toBe("interstellar")
+  })
+
+  it("handles colons and other punctuation", () => {
+    // "The" is a stop word and gets stripped → "amityville" + "evil" + "escapes"
+    expect(_normalizeTitle("Amityville: The Evil Escapes (1989)")).toBe("amityvilleevilescapes")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// _jaroWinkler
+// ---------------------------------------------------------------------------
+
+describe("_jaroWinkler", () => {
+  it("returns 1 for identical strings", () => {
+    expect(_jaroWinkler("interstellar", "interstellar")).toBe(1)
+  })
+
+  it("returns 0 for completely unrelated strings", () => {
+    expect(_jaroWinkler("it", "us")).toBe(0)
+  })
+
+  it("returns high score for near-identical strings", () => {
+    const score = _jaroWinkler("interstellar", "interstellarr")
+    expect(score).toBeGreaterThan(0.8)
+  })
+
+  it("returns 0 for empty strings", () => {
+    expect(_jaroWinkler("", "test")).toBe(0)
+    expect(_jaroWinkler("test", "")).toBe(0)
+    // two empty strings are identical → 1 (handled by s1===s2 early return)
+    expect(_jaroWinkler("", "")).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// _isSafeToNormalize
+// ---------------------------------------------------------------------------
+
+describe("_isSafeToNormalize", () => {
+  const folderId = "folder1"
+
+  it("allows when plexMap confirms the tmdbId (Guard 1 hit)", () => {
+    const plexMap = { "Interstellar (2014)": 157336 }
+    expect(_isSafeToNormalize("Interstellar (2014)", "Interstellar", 157336, plexMap, folderId)).toBe(true)
+  })
+
+  it("blocks when plexMap has a different tmdbId for the current dir (Guard 1 mismatch)", () => {
+    const plexMap = { "Bad Boys (1995)": 12345 }
+    expect(_isSafeToNormalize("Bad Boys (1995)", "The Rock (1996)", 99999, plexMap, folderId)).toBe(false)
+  })
+
+  it("allows when plexMap absent, titles match after normalization (Guard 2 pass)", () => {
+    expect(_isSafeToNormalize("Interstellar (2014)", "Interstellar", 157336, {}, folderId)).toBe(true)
+  })
+
+  it("blocks when years differ (Guard 2 year fail)", () => {
+    expect(_isSafeToNormalize("Blade Runner (1982)", "The Rock (1996)", 99999, {}, folderId)).toBe(false)
+  })
+
+  it("blocks when JW similarity is below threshold (Guard 2 title fail)", () => {
+    expect(_isSafeToNormalize("It (2017)", "Us (2017)", 99999, {}, folderId)).toBe(false)
+  })
+
+  it("blocks when normalized title is empty (Guard 2 empty fail)", () => {
+    expect(_isSafeToNormalize("The (2020)", "A (2020)", 99999, {}, folderId)).toBe(false)
+  })
+
+  it("allows minor title differences like colons (Guard 2 similar pass)", () => {
+    expect(
+      _isSafeToNormalize(
+        "Amityville The Evil Escapes (1989)",
+        "Amityville: The Evil Escapes (1989)",
+        55377,
+        {},
+        folderId
+      )
+    ).toBe(true)
+  })
+})
+
+
 
 // Helper: build a fluent Drizzle mock chain ending with the given value
 function mockSelect(returnValue: unknown) {
@@ -160,17 +265,17 @@ describe("normalizeFolders — merge pass", () => {
   it("skips stale dir when files remain after removing poster", async () => {
     mockSelect([FOLDER])
     const rows = [
-      { folderId: "f1", title: "Canon", tmdbId: 99, mediaType: "movie", matchSource: "plex", matchedAt: 1000 },
-      { folderId: "f1", title: "Stale", tmdbId: 99, mediaType: "movie", matchSource: "plex", matchedAt: 2000 },
+      { folderId: "f1", title: "Interstellar",        tmdbId: 99, mediaType: "movie", matchSource: "plex",   matchedAt: 1000 },
+      { folderId: "f1", title: "Interstellar (2014)", tmdbId: 99, mediaType: "movie", matchSource: "search", matchedAt: 2000 },
     ]
     mockSelect(rows)
 
-    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Canon: 99 })
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Interstellar: 99 })
     vi.mocked(fs.existsSync).mockImplementation((p: any) => {
       // canonical has no poster, stale has poster
-      if (String(p).includes("Canon/poster")) return false
-      if (String(p).includes("Stale/poster")) return true
-      if (String(p).endsWith("Canon")) return true
+      if (String(p).includes("Interstellar (2014)/poster")) return true
+      if (String(p).includes("Interstellar/poster")) return false
+      if (String(p).endsWith("Interstellar")) return true
       return false
     })
     // after unlinkSync, other files remain
@@ -179,7 +284,7 @@ describe("normalizeFolders — merge pass", () => {
     const result = await normalizeFolders()
     expect(fs.rmdirSync).not.toHaveBeenCalled()
     expect(result.merged).toBe(0)
-    expect(result.skipped).toBe(0) // not skipped, just safely left alone
+    expect(result.skipped).toBe(0) // safely left alone — not an error
   })
 })
 
@@ -187,11 +292,12 @@ describe("normalizeFolders — rename pass", () => {
   it("renames dir on disk and updates DB row", async () => {
     mockSelect([FOLDER])
     const rows = [
-      { folderId: "f1", title: "Wrong Name (2020)", tmdbId: 42, mediaType: "movie", matchSource: "search", matchedAt: 1000 },
+      { folderId: "f1", title: "Interstellar (2014)", tmdbId: 157336, mediaType: "movie", matchSource: "search", matchedAt: 1000 },
     ]
     mockSelect(rows)
 
-    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Correct Name": 42 })
+    // Plex has the file under "Interstellar" (no year) — canonical name
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Interstellar: 157336 })
     // canonical dir does not exist yet
     vi.mocked(fs.existsSync).mockReturnValue(false)
     mockDelete()
@@ -199,8 +305,8 @@ describe("normalizeFolders — rename pass", () => {
 
     const result = await normalizeFolders()
     expect(fs.renameSync).toHaveBeenCalledWith(
-      "/media/movies/Wrong Name (2020)",
-      "/media/movies/Correct Name"
+      "/media/movies/Interstellar (2014)",
+      "/media/movies/Interstellar"
     )
     expect(refreshFolderStats).toHaveBeenCalledWith("f1")
     expect(result.renamed).toBe(1)

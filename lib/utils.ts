@@ -13,7 +13,7 @@ export type ParsedTitle =
 
 const TMDB_ID_RE = /\btmdb-(\d+)\b/i
 const IMDB_ID_RE = /\bimdb-(tt\d+)\b/i
-const DIR_YEAR_RE = /\((\d{4})\)/
+export const DIR_YEAR_RE = /\((\d{4})\)/
 
 export function formatTitleWithYear(title: string, year?: number | null): string {
   return year ? `${title} (${year})` : title
