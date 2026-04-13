@@ -138,7 +138,7 @@ if (force) {
 }
 ```
 
-> **Note:** `matchSource` is nullable in the schema. SQL `ne` skips NULL rows (NULL ≠ 'manual' returns NULL in SQLite, not TRUE). In practice every insert sets `matchSource`, so this is not a real risk — but if paranoid, use `or(isNull(...), ne(...))` instead.
+> **Note:** `matchSource` is nullable in the schema. SQL `ne` skips NULL rows (NULL ≠ 'manual' returns NULL in SQLite, not TRUE). In practice every insert sets `matchSource`, so this is not a real risk.
 
 **Effect:** The pre-pass then counts all non-manual disk dirs as unmatched (correct). If the resync is interrupted, a subsequent quick sync (`force=false`) sees all the unmatched dirs and re-processes them without risk of missing orphans.
 
