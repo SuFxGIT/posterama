@@ -26,6 +26,8 @@ export async function PATCH(
     const update: Record<string, unknown> = {}
     if (parsed.data.enabled !== undefined) update.enabled = parsed.data.enabled ? 1 : 0
     if (parsed.data.cronExpr !== undefined) update.cronExpr = parsed.data.cronExpr
+    if (parsed.data.runAfterLibrarySync !== undefined)
+      update.runAfterLibrarySync = parsed.data.runAfterLibrarySync ? 1 : 0
 
     db.update(scheduledTasks).set(update).where(eq(scheduledTasks.id, id)).run()
     rescheduleTask(id)

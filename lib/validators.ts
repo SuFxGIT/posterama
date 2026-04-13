@@ -52,6 +52,7 @@ export type MatchCollectionInput = z.infer<typeof matchCollectionSchema>
 export const patchScheduledTaskSchema = z.object({
   enabled: z.boolean().optional(),
   cronExpr: z.string().min(1).optional(),
+  runAfterLibrarySync: z.boolean().optional(),
 })
 
 export type PatchScheduledTaskInput = z.infer<typeof patchScheduledTaskSchema>
