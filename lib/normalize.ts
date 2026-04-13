@@ -67,7 +67,9 @@ export async function normalizeFolders(
         folderId: folder.id,
         err: err instanceof Error ? err.message : String(err),
       })
-      throw err
+      skipped++
+      onProgress?.(++current, total)
+      continue
     }
 
     // Invert: tmdbId → canonicalDirName
