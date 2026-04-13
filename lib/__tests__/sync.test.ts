@@ -69,7 +69,7 @@ function mockSelect(returnValue: unknown) {
 }
 
 function mockDelete() {
-  const run = vi.fn()
+  const run = vi.fn().mockReturnValue({ changes: 5 })
   const where = vi.fn().mockReturnValue({ run })
   vi.mocked(db.delete).mockReturnValue({ where } as any)
   return { where, run }
@@ -116,6 +116,29 @@ describe("syncFolder — orphan pruning", () => {
 
     await syncFolder("f1", false)
 
+    expect(del.where).not.toHaveBeenCalled()
+  })
+})
+
+describe("syncAllFolders — destructive mode", () => {
+  beforeEach(() => {
+    // Folder list returns empty so the pre-pass and main loop don't run
+    mockSelect([]) // db.select for folders list
+    vi.mocked(readdirSync).mockReturnValue([] as any)
+  })
+
+  it("deletes all non-manual rows upfront when force=true", async () => {
+    const del = mockDelete()
+    await syncAllFolders(true)
+    expect(del.where).toHaveBeenCalled()
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "library_resync_destructive" })
+    )
+  })
+
+  it("does NOT delete any rows when force=false", async () => {
+    const del = mockDelete()
+    await syncAllFolders(false)
     expect(del.where).not.toHaveBeenCalled()
   })
 })

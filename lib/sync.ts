@@ -255,6 +255,13 @@ export async function syncAllFolders(
 
   const folders = db.select({ id: assetFolders.id }).from(assetFolders).all()
 
+  if (force) {
+    const deleted = db.delete(posterMatches)
+      .where(ne(posterMatches.matchSource, "manual"))
+      .run()
+    logger.info({ msg: "library_resync_destructive", rowsDeleted: deleted.changes })
+  }
+
   // Pre-pass: count total targets across all folders (fast — readdir + DB filter, no TMDB calls)
   let grandTotal = 0
   for (const { id: fid } of folders) {
