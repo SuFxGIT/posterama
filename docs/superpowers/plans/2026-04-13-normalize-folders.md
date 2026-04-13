@@ -112,7 +112,6 @@
   ```ts
   // @vitest-environment node
   import { vi, describe, it, expect, beforeEach } from "vitest"
-  import type { Mock } from "vitest"
 
   vi.mock("fs", () => ({
     copyFileSync: vi.fn(),
@@ -582,6 +581,7 @@
               matchSource: "plex",
               matchedAt: Date.now(),
             })
+            .onConflictDoNothing()
             .run()
           renamed++
           folderChanged = true
@@ -790,7 +790,7 @@
       }
   ```
 
-- [ ] **Step 3: Add mock for `normalize` in scheduler test**
+- [ ] **Step 3: Add mock for `normalize` in scheduler test and fix default `db.select` chain**
 
   In `lib/__tests__/scheduler.test.ts`, add to the top-level mocks:
 
@@ -805,6 +805,32 @@
   ```ts
   import { normalizeFolders } from "@/lib/normalize"
   ```
+
+  Also update the default `db.select` mock to include `.where().get()` — the auto-run chain calls `.select().from().where().get()` after every `library-sync`/`library-resync` success, so without this the existing tests will throw `TypeError: where is not a function`:
+
+  ```ts
+  vi.mock("@/lib/db", () => ({
+    db: {
+      update: vi.fn(() => ({
+        set: vi.fn(() => ({
+          where: vi.fn(() => ({
+            run: vi.fn(),
+          })),
+        })),
+      })),
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          all: vi.fn(() => []),
+          where: vi.fn(() => ({
+            get: vi.fn(() => ({ runAfterLibrarySync: 0 })),
+          })),
+        })),
+      })),
+    },
+  }))
+  ```
+
+  This default returns `runAfterLibrarySync: 0` so existing tests don't inadvertently trigger the normalize chain.
 
 - [ ] **Step 4: Write failing test for auto-run chain**
 
