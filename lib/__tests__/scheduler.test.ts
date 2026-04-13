@@ -21,6 +21,9 @@ vi.mock("@/lib/db", () => ({
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         all: vi.fn(() => []),
+        where: vi.fn(() => ({
+          get: vi.fn(() => ({ runAfterLibrarySync: 0 })),
+        })),
       })),
     })),
   },
@@ -55,9 +58,14 @@ vi.mock("@/lib/plex-collection-sync", () => ({
   plexCollectionSync: vi.fn(),
 }))
 
+vi.mock("@/lib/normalize", () => ({
+  normalizeFolders: vi.fn(),
+}))
+
 import { runTask, isTaskRunning, cancelTask } from "@/lib/scheduler"
 import { syncAllFolders } from "@/lib/sync"
 import { clearThumbnails } from "@/lib/thumbnails"
+import { normalizeFolders } from "@/lib/normalize"
 
 // The scheduler stores state on global to survive HMR. Clear between tests
 // using .clear() so the module's captured references stay valid.
@@ -186,5 +194,45 @@ describe("runTask — mutex groups", () => {
     // waiter executed despite blocker being cancelled
     expect(vi.mocked(syncAllFolders)).toHaveBeenCalledTimes(2)
     expect(isTaskRunning("library-resync")).toBe(false)
+  })
+})
+
+describe("runTask — normalize-folders auto-run after library-sync", () => {
+  it("fires normalize-folders when runAfterLibrarySync is set", async () => {
+    vi.mocked(syncAllFolders).mockResolvedValue(undefined as any)
+    vi.mocked(normalizeFolders).mockResolvedValue(undefined as any)
+
+    // Mock db.select for the auto-run check: return { runAfterLibrarySync: 1 }
+    const { db } = await import("@/lib/db")
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          get: vi.fn().mockReturnValue({ runAfterLibrarySync: 1 }),
+        }),
+      }),
+    } as any)
+
+    await runTask("library-sync")
+    // normalize-folders is fired with void — flush microtask queue
+    await new Promise(process.nextTick)
+    expect(normalizeFolders).toHaveBeenCalled()
+  })
+
+  it("does not fire normalize-folders when runAfterLibrarySync is 0", async () => {
+    vi.mocked(syncAllFolders).mockResolvedValue(undefined as any)
+    vi.mocked(normalizeFolders).mockResolvedValue(undefined as any)
+
+    const { db } = await import("@/lib/db")
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          get: vi.fn().mockReturnValue({ runAfterLibrarySync: 0 }),
+        }),
+      }),
+    } as any)
+
+    await runTask("library-sync")
+    await new Promise(process.nextTick)
+    expect(normalizeFolders).not.toHaveBeenCalled()
   })
 })
