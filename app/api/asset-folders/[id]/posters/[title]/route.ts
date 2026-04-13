@@ -3,7 +3,9 @@ import { NextResponse } from "next/server"
 import { existsSync, rmSync } from "fs"
 import { join } from "path"
 import { createHash } from "crypto"
-import { getAssetFolderById } from "@/lib/db"
+import { eq, and } from "drizzle-orm"
+import { db, getAssetFolderById } from "@/lib/db"
+import { posterMatches } from "@/lib/schema"
 import { THUMBS_DIR } from "@/lib/constants"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
@@ -29,6 +31,10 @@ export async function DELETE(
   // 4. Delete title directory and thumb cache
   try {
     rmSync(titleDir, { recursive: true, force: true })
+
+    db.delete(posterMatches)
+      .where(and(eq(posterMatches.folderId, id), eq(posterMatches.title, decodedTitle)))
+      .run()
 
     const hash = createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
     const cachePath = join(THUMBS_DIR, `${id}_${hash}.webp`)
