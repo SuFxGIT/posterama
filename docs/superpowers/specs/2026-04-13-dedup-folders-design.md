@@ -1,26 +1,27 @@
-# Spec: Dedup Folders Task
+# Spec: Normalize Folders Task
 
 ## Overview
 
-A new `dedup-folders` scheduled task that detects and merges duplicate poster directories within each asset folder. Two directories are duplicates when they both have a `posterMatches` row pointing to the same TMDB ID. Plex is used as the canonical authority to determine which directory name is correct. The stale directory's poster file (if any) is moved to the canonical directory, the stale directory is deleted from disk, and its `posterMatches` row is removed.
+A new `normalize-folders` scheduled task that brings poster directory names into alignment with Plex canonical names. It handles two cases: (1) a single directory whose name differs from Plex's canonical name is **renamed** to match; (2) multiple directories mapped to the same TMDB ID are **merged** — the stale dir's poster is moved to the canonical dir, the stale dir is deleted from disk, and its `posterMatches` row is removed. Plex is the authoritative source for canonical names in both cases.
 
 ---
 
-## 1. Core algorithm — `lib/dedup.ts` (new)
+## 1. Core algorithm — `lib/normalize.ts` (new)
 
 ### Public API
 
 ```ts
-export type DedupResult = {
-  merged: number      // stale dirs successfully merged
-  skipped: number     // duplicate groups skipped (Plex unavailable or not configured)
-  conflicts: number   // duplicate groups skipped because both dirs have a poster
+export type NormalizeResult = {
+  renamed: number     // single dirs renamed to match Plex canonical name
+  merged: number      // stale dirs successfully merged into canonical
+  skipped: number     // dirs/groups skipped (Plex unavailable or not configured)
+  conflicts: number   // stale dirs skipped because both dirs have a poster
 }
 
-export async function deduplicateFolders(
+export async function normalizeFolders(
   signal?: AbortSignal,
   onProgress?: (current: number, total: number) => void
-): Promise<DedupResult>
+): Promise<NormalizeResult>
 ```
 
 ### Algorithm per asset folder
@@ -28,30 +29,40 @@ export async function deduplicateFolders(
 1. Load all asset folders from DB.
 2. Total work units = number of folders. Call `onProgress(0, total)` once at start.
 3. For each folder:
-   a. Query `posterMatches WHERE folder_id = ?`. Group rows by `tmdb_id`. Any group with 2+ rows is a duplicate set.
-   b. If no duplicate sets → `onProgress(++current, total)`, continue.
-   c. Load global settings via `getSettings()`. Parse `parsePlexKeys(folder.plexLibraryKeys)` → `libraryKeys`. If `settings?.plexUrl`, `settings?.plexToken`, or `libraryKeys.length === 0` are absent/empty → log `{ msg: "dedup_skipped_no_plex", folderId }`, count all duplicate sets as `skipped++`, `onProgress(++current, total)`, continue. `folderType` = `folder.type as "movie" | "tv"`.
-   d. Normalize: `const baseUrl = settings.plexUrl.replace(/\/+$/, "")`. Call `fetchPlexTmdbMap(baseUrl, settings.plexToken, libraryKeys, folderType)` to get `dirName → tmdbId`. Invert to `tmdbId → canonicalDirName`.
-   e. For each duplicate set (sorted `tmdbId` ascending for deterministic order):
-      - Look up `canonicalDirName` = `tmdbToDir.get(tmdbId)`. If absent → `skipped++`, log `{ msg: "dedup_skipped_not_in_plex", folderId, tmdbId }`, continue.
-      - `staleDirs` = all dirs in the set except `canonicalDirName`. (canonicalDir may not be in the set at all — if Plex has a third name that is different from both duplicates, this is caught by "not in plex" above.)
-      - For each stale dir:
+   a. Query all `posterMatches WHERE folder_id = ?`. Group rows by `tmdb_id`.
+   b. Load global settings via `getSettings()`. Parse `parsePlexKeys(folder.plexLibraryKeys)` → `libraryKeys`. If `settings?.plexUrl`, `settings?.plexToken`, or `libraryKeys.length === 0` are absent/empty → log `{ msg: "normalize_skipped_no_plex", folderId }`, `onProgress(++current, total)`, continue. `folderType` = `folder.type as "movie" | "tv"`.
+   c. Normalize: `const baseUrl = settings.plexUrl.replace(/\/+$/, "")`. Call `fetchPlexTmdbMap(baseUrl, settings.plexToken, libraryKeys, folderType)` to get `dirName → tmdbId`. Invert to `tmdbId → canonicalDirName`.
+   d. **Merge pass** — duplicate groups (2+ rows for same `tmdbId`), sorted `tmdbId` ascending for deterministic order:
+      - Look up `canonicalDirName` = `tmdbToDir.get(tmdbId)`. If absent → count all stale dirs in set as `skipped++`, log `{ msg: "normalize_skipped_not_in_plex", folderId, tmdbId }`, continue.
+      - `staleDirs` = all dirs in the set except `canonicalDirName`. (If Plex has a canonical name that differs from every dir in the set, all are stale — handled by the "not in plex" check above.)
+      - `canonicalPath = join(folder.path, canonicalDirName)`. If canonical dir does not exist on disk → `mkdirSync(canonicalPath, { recursive: true })` and upsert a `posterMatches` row for `canonicalDirName` (same `tmdbId`, `mediaType`, `matchSource: "plex"`).
+      - For each stale dir (processed independently — a conflict on one stale dir does not block others in the same set):
         - `canonicalHasPoster` = check `existsSync(join(folder.path, canonicalDirName, f))` for each `f` in `POSTER_FILENAMES`.
         - `staleHasPoster` = same check for `staleDir`.
-        - If both have poster → `conflicts++`, log `{ msg: "dedup_conflict", folderId, canonical: canonicalDirName, stale: staleDir }`, skip this stale dir.
-        - If stale has poster and canonical does not → `copyFileSync(stalePosterPath, join(folder.path, canonicalDirName, posterFilename))`.
-        - Verify stale dir is empty after removing the poster: `readdirSync(join(folder.path, staleDir))` should be empty or contain only the poster file just moved. If other files are present → log `{ msg: "dedup_stale_not_empty", folderId, staleDir }`, skip (do not delete).
-        - `rmdirSync(join(folder.path, staleDir), { recursive: true })` — only reached when the dir is effectively empty (poster moved or never had one).
+        - If both have a poster → `conflicts++`, log `{ msg: "normalize_conflict", folderId, canonical: canonicalDirName, stale: staleDir }`, skip this stale dir.
+        - If stale has poster and canonical does not → `copyFileSync(stalePosterPath, join(canonicalPath, posterFilename))`, then immediately `unlinkSync(stalePosterPath)`. (Unlink before rmdir prevents partial-state: if rmdir subsequently fails, the poster is already gone from stale so the next run sees no conflict.)
+        - Verify stale dir is empty: `readdirSync(join(folder.path, staleDir))` — if any files remain → log `{ msg: "normalize_stale_not_empty", folderId, staleDir }`, skip (do not delete).
+        - `rmdirSync(join(folder.path, staleDir), { recursive: true })`.
         - `db.delete(posterMatches).where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, staleDir))).run()`
         - `merged++`
-   f. If any merges occurred for this folder → `refreshFolderStats(folderId)`.
+   e. **Rename pass** — single-entry groups (exactly 1 row for the `tmdbId`) where `row.title !== canonicalDirName`:
+      - Look up `canonicalDirName` = `tmdbToDir.get(tmdbId)`. If absent → skip (dir not found in Plex; leave it alone).
+      - If `row.title === canonicalDirName` → already correct, skip.
+      - `currentPath = join(folder.path, row.title)`, `canonicalPath = join(folder.path, canonicalDirName)`.
+      - If canonical path already exists on disk → log `{ msg: "normalize_rename_blocked", folderId, current: row.title, canonical: canonicalDirName }`, skip (would clobber existing dir).
+      - `renameSync(currentPath, canonicalPath)`.
+      - Delete old row: `db.delete(posterMatches).where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, row.title))).run()`
+      - Insert new row: `db.insert(posterMatches).values({ folderId, title: canonicalDirName, tmdbId: row.tmdbId, mediaType: row.mediaType, matchSource: row.matchSource, matchedAt: row.matchedAt }).run()`
+      - `renamed++`
+   f. If any merges or renames occurred for this folder → `refreshFolderStats(folderId)`.
    g. `onProgress(++current, total)`.
-4. Return `{ merged, skipped, conflicts }`.
+4. Return `{ renamed, merged, skipped, conflicts }`.
 
 ### Error handling
 
 - `fetchPlexTmdbMap` network errors propagate — the task fails entirely. Callers (scheduler) catch this and record the error.
-- `copyFileSync`/`rmdirSync` errors: catch per stale dir, log `{ msg: "dedup_disk_error", folderId, staleDir, err }`, count as `skipped` (do not abort the whole run).
+- `copyFileSync`/`unlinkSync`/`rmdirSync` errors in the merge pass: catch per stale dir, log `{ msg: "normalize_disk_error", folderId, staleDir, err }`, count as `skipped` (do not abort the whole run).
+- `renameSync` errors in the rename pass: catch per dir, log `{ msg: "normalize_rename_error", folderId, dir: row.title, err }`, count as `skipped`.
 - `signal?.throwIfAborted()` checked at the top of the per-folder loop.
 
 ---
@@ -91,16 +102,16 @@ ALTER TABLE `scheduled_tasks` ADD COLUMN `run_after_library_sync` integer NOT NU
 
 ## 4. DB seed — `lib/db.ts`
 
-Insert `dedup-folders` in the seed block:
+Insert `normalize-folders` in the seed block:
 
 ```ts
-{ id: "dedup-folders", label: "Dedup Folders", enabled: 0, cronExpr: "0 5 * * *" },
+{ id: "normalize-folders", label: "Normalize Folders", enabled: 0, cronExpr: "0 5 * * *" },
 ```
 
 Add a label-sync line:
 
 ```ts
-db.update(scheduledTasks).set({ label: "Dedup Folders" }).where(eq(scheduledTasks.id, "dedup-folders")).run()
+db.update(scheduledTasks).set({ label: "Normalize Folders" }).where(eq(scheduledTasks.id, "normalize-folders")).run()
 ```
 
 ---
@@ -110,14 +121,14 @@ db.update(scheduledTasks).set({ label: "Dedup Folders" }).where(eq(scheduledTask
 ### TASK_HANDLERS addition
 
 ```ts
-"dedup-folders": (sig, onP) => deduplicateFolders(sig, onP).then(() => undefined),
+"normalize-folders": (sig, onP) => normalizeFolders(sig, onP).then(() => undefined),
 ```
 
-Import: `import { deduplicateFolders } from "@/lib/dedup"`
+Import: `import { normalizeFolders } from "@/lib/normalize"`
 
 ### Mutex group
 
-`dedup-folders` deletes rows from `posterMatches`. Per CLAUDE.md: *"Any new task that…writes to `posterMatches`/`mediaItems` must be added to the `"library"` group."* Add `"dedup-folders": "library"` to `TASK_MUTEX_GROUPS`.
+`normalize-folders` deletes and inserts rows in `posterMatches`. Per CLAUDE.md: *"Any new task that…writes to `posterMatches`/`mediaItems` must be added to the `"library"` group."* Add `"normalize-folders": "library"` to `TASK_MUTEX_GROUPS`.
 
 ### Auto-run after library sync
 
@@ -126,17 +137,17 @@ In `runTask`, after the handler resolves **and after the DB status update** for 
 ```ts
 // Only for library-sync and library-resync, after handler resolves and status is written:
 if (id === "library-sync" || id === "library-resync") {
-  const dedupRow = db.select({ runAfterLibrarySync: scheduledTasks.runAfterLibrarySync })
+  const normalizeRow = db.select({ runAfterLibrarySync: scheduledTasks.runAfterLibrarySync })
     .from(scheduledTasks)
-    .where(eq(scheduledTasks.id, "dedup-folders"))
+    .where(eq(scheduledTasks.id, "normalize-folders"))
     .get()
-  if (dedupRow?.runAfterLibrarySync) {
-    void runTask("dedup-folders")
+  if (normalizeRow?.runAfterLibrarySync) {
+    void runTask("normalize-folders")
   }
 }
 ```
 
-This fires after the library-sync row is fully settled. It is fire-and-forget (`void`) and does not affect the original task's result or status. Because `dedup-folders` is in the `"library"` mutex group, if `library-sync`/`library-resync` is itself still occupying the group lock this chain call will simply queue behind it as normal.
+This fires after the library-sync row is fully settled. It is fire-and-forget (`void`) and does not affect the original task's result or status. Because `normalize-folders` is in the `"library"` mutex group, if `library-sync`/`library-resync` is itself still occupying the group lock this chain call will simply queue behind it as normal.
 
 ---
 
@@ -189,7 +200,7 @@ Rendered between the schedule-picker row and the bottom run-times row.
 
 Replaces the existing `ClearThumbnailsCard`. Contains two `TaskSection`s separated by a `Separator`:
 
-1. **Dedup Folders** — `dedup-folders` task, with `extraControls` containing the auto-run checkbox.
+1. **Normalize Folders** — `normalize-folders` task, with `extraControls` containing the auto-run checkbox.
 2. **Clear Thumbnail Cache** — `clear-thumbnails` task, no `extraControls`.
 
 Card icon: `Wrench` (lucide-react). Card title: `"Maintenance"`.
@@ -199,13 +210,13 @@ Card icon: `Wrench` (lucide-react). Card title: `"Maintenance"`.
 ```tsx
 <div className="flex items-center gap-2">
   <Checkbox
-    id="dedup-auto-run"
-    checked={dedupTask.runAfterLibrarySync === 1}
+    id="normalize-auto-run"
+    checked={normalizeTask.runAfterLibrarySync === 1}
     onCheckedChange={(checked) =>
-      onPatch(dedupTask.id, { runAfterLibrarySync: !!checked })
+      onPatch(normalizeTask.id, { runAfterLibrarySync: !!checked })
     }
   />
-  <label htmlFor="dedup-auto-run" className="text-xs text-muted-foreground cursor-pointer">
+  <label htmlFor="normalize-auto-run" className="text-xs text-muted-foreground cursor-pointer">
     Auto-run after library sync
   </label>
 </div>
@@ -214,7 +225,7 @@ Card icon: `Wrench` (lucide-react). Card title: `"Maintenance"`.
 ### `SYNC_DESCRIPTIONS` addition
 
 ```ts
-"dedup-folders": "Merge duplicate poster directories that map to the same TMDB title. Uses Plex to determine the canonical folder name.",
+"normalize-folders": "Rename and merge poster directories to match Plex canonical names. Renames mismatched single entries and merges duplicates that resolve to the same TMDB ID.",
 ```
 
 ### Skeleton
@@ -224,8 +235,8 @@ New `MaintenanceSkeleton` — same `SkeletonCard` wrapper with two `TaskSectionS
 ### Page component changes
 
 - `ClearThumbnailsCard` removed; replaced by `MaintenanceCard`.
-- Add `dedupTask = tasks.find((t) => t.id === "dedup-folders")` alongside existing task lookups.
-- Pass both `dedupTask` and `clearTask` to `MaintenanceCard`.
+- Add `normalizeTask = tasks.find((t) => t.id === "normalize-folders")` alongside existing task lookups.
+- Pass both `normalizeTask` and `clearTask` to `MaintenanceCard`.
 - **Widen `TaskSectionProps.onPatch`** to `(id: string, patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean }) => void`. The `patchMutation.mutationFn` patch type must be widened identically. Without this, passing `{ runAfterLibrarySync: boolean }` from the checkbox is a TypeScript compile error.
 
 ---
@@ -234,11 +245,11 @@ New `MaintenanceSkeleton` — same `SkeletonCard` wrapper with two `TaskSectionS
 
 | File | Change |
 |------|--------|
-| `lib/dedup.ts` | New — `deduplicateFolders` function |
+| `lib/normalize.ts` | New — `normalizeFolders` function |
 | `lib/schema.ts` | Add `runAfterLibrarySync` column to `scheduledTasks` |
 | `drizzle/migrations/0001_add_run_after_library_sync.sql` | New migration |
-| `lib/db.ts` | Seed `dedup-folders` task; label-sync line |
-| `lib/scheduler.ts` | Register `dedup-folders` handler; auto-run chain after library sync tasks |
+| `lib/db.ts` | Seed `normalize-folders` task; label-sync line |
+| `lib/scheduler.ts` | Register `normalize-folders` handler; auto-run chain after library sync tasks |
 | `lib/validators.ts` | Add `runAfterLibrarySync` to `patchScheduledTaskSchema` |
 | `app/api/schedule/route.ts` | Add `runAfterLibrarySync` to `ScheduledTaskResponse` type |
 | `app/api/schedule/[id]/route.ts` | Handle `runAfterLibrarySync` in PATCH |
