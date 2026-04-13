@@ -146,7 +146,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
 
   const plexConfigured = !!(settingsForPlex?.plexUrl && settingsForPlex.plexToken)
 
-  const { data: plexLibraries = [] } = useQuery({
+  const { data: plexLibraries = [], isLoading: plexLibrariesLoading } = useQuery({
     queryKey: ["plex-libraries"],
     queryFn: fetchPlexLibraries,
     enabled: open && plexConfigured,
@@ -166,6 +166,10 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
   // Reset form when dialog opens/closes or folder changes
   React.useEffect(() => {
     if (open) {
+      const resetType = isEdit ? folder!.type : "movie"
+      // Sync the ref BEFORE reset so the type-change watcher doesn't fire and
+      // clear plexLibraryKeys when the type flips back to the folder's type.
+      prevTypeRef.current = resetType
       form.reset(
         isEdit
           ? {
@@ -365,9 +369,12 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                     variant="outline"
                     role="combobox"
                     aria-expanded={libraryPopoverOpen}
+                    disabled={plexLibrariesLoading}
                     className="w-full justify-between font-normal"
                   >
-                    {selectedKeys.length === 0 ? (
+                    {plexLibrariesLoading ? (
+                      <span className="text-muted-foreground">Loading libraries…</span>
+                    ) : selectedKeys.length === 0 ? (
                       <span className="text-muted-foreground">Select libraries…</span>
                     ) : (
                       <span className="flex flex-wrap gap-1">
