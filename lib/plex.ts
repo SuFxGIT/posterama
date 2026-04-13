@@ -98,7 +98,9 @@ export async function fetchPagedItems(
 /**
  * Fetches items added to a Plex library section after `sinceSeconds` (epoch seconds).
  * Uses server-side `addedAt>>=` filtering and the /all endpoint.
- * For TV sections, deduplicates by show folder (keeps the newest episode per show).
+ * For TV sections, uses a two-pass approach: Pass 1 fetches all shows (type=2) to
+ * build a ratingKey → TMDB ID map; Pass 2 fetches recently-added episodes (type=4)
+ * and resolves show-level TMDB GUIDs via grandparentRatingKey. Deduplicates by show folder.
  */
 export async function fetchRecentlyAdded(
   baseUrl: string,
@@ -107,15 +109,60 @@ export async function fetchRecentlyAdded(
   sinceSeconds: number,
   folderType: "movie" | "tv"
 ): Promise<Array<{ dirName: string; guids: string[] }>> {
-  const plexType = folderType === "movie" ? 1 : 2
+  // Movie path: single-pass, type=1, raw URL to preserve addedAt>>= operator.
+  if (folderType === "movie") {
+    const results: Array<{ dirName: string; guids: string[] }> = []
+    let offset = 0
+
+    while (true) {
+      const params = new URLSearchParams({
+        type: "1",
+        sort: "addedAt:desc",
+        includeGuids: "1",
+        "X-Plex-Container-Start": String(offset),
+        "X-Plex-Container-Size": String(PAGE_SIZE),
+      })
+      const url = `${baseUrl}/library/sections/${libraryKey}/all?${params.toString()}&addedAt>>=${sinceSeconds}`
+
+      const res = await fetch(url, {
+        headers: { "X-Plex-Token": token, Accept: "application/json" },
+        signal: AbortSignal.timeout(30000),
+      })
+      if (!res.ok) {
+        throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey}`)
+      }
+
+      const data = (await res.json()) as PlexAllResponse
+      const metadata = data.MediaContainer.Metadata ?? []
+
+      for (const item of metadata) {
+        const file = item.Media?.[0]?.Part?.[0]?.file
+        if (!file) continue
+        results.push({
+          dirName: dirNameFromFile(file, "movie"),
+          guids: (item.Guid ?? []).map((g) => g.id),
+        })
+      }
+
+      if (metadata.length < PAGE_SIZE) break
+      offset += metadata.length
+    }
+
+    return results
+  }
+
+  // TV path: two-pass.
+  // Pass 1 — build ratingKey → tmdbId map for ALL shows (no addedAt filter).
+  const ratingKeyMap = await buildShowRatingKeyMap(baseUrl, token, libraryKey)
+
+  // Pass 2 — fetch recently-added episodes (type=4) with addedAt filter.
+  // Raw URL construction preserves the >>= operator (URLSearchParams would encode it).
   const results: Array<{ dirName: string; guids: string[] }> = []
   let offset = 0
 
   while (true) {
-    // Build base URL with URLSearchParams, then append addedAt>>= as a raw string
-    // because URLSearchParams would percent-encode >>= as %3E%3E%3D, breaking the filter.
     const params = new URLSearchParams({
-      type: String(plexType),
+      type: "4",
       sort: "addedAt:desc",
       includeGuids: "1",
       "X-Plex-Container-Start": String(offset),
@@ -127,7 +174,6 @@ export async function fetchRecentlyAdded(
       headers: { "X-Plex-Token": token, Accept: "application/json" },
       signal: AbortSignal.timeout(30000),
     })
-
     if (!res.ok) {
       throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey}`)
     }
@@ -138,8 +184,16 @@ export async function fetchRecentlyAdded(
     for (const item of metadata) {
       const file = item.Media?.[0]?.Part?.[0]?.file
       if (!file) continue
-      const dirName = dirNameFromFile(file, folderType)
-      const guids = (item.Guid ?? []).map((g) => g.id)
+
+      const dirName = dirNameFromFile(file, "tv")
+
+      // Resolve show-level TMDB GUID via grandparentRatingKey.
+      // Do NOT fall back to episode-level GUIDs — episode TMDB IDs ≠ show TMDB IDs.
+      const tmdbId = item.grandparentRatingKey
+        ? ratingKeyMap.get(item.grandparentRatingKey)
+        : undefined
+      const guids = tmdbId !== undefined ? [`tmdb://${tmdbId}`] : []
+
       results.push({ dirName, guids })
     }
 
@@ -147,18 +201,13 @@ export async function fetchRecentlyAdded(
     offset += metadata.length
   }
 
-  // Deduplicate TV by show folder — Plex returns addedAt:desc so the first
-  // occurrence of each show is the most recently added episode.
-  if (folderType === "tv") {
-    const seen = new Set<string>()
-    return results.filter((item) => {
-      if (seen.has(item.dirName)) return false
-      seen.add(item.dirName)
-      return true
-    })
-  }
-
-  return results
+  // Deduplicate by show folder. addedAt:desc means first occurrence = most recent episode.
+  const seen = new Set<string>()
+  return results.filter((item) => {
+    if (seen.has(item.dirName)) return false
+    seen.add(item.dirName)
+    return true
+  })
 }
 
 /**

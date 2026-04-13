@@ -229,3 +229,142 @@ describe("fetchPlexTmdbMap — tv", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 })
+
+// ---------------------------------------------------------------------------
+// fetchRecentlyAdded
+// ---------------------------------------------------------------------------
+
+describe("fetchRecentlyAdded — tv", () => {
+  it("pass 1 uses type=2 with no addedAt, pass 2 uses type=4 with addedAt", async () => {
+    const mockFetch = makeSequentialFetchMock([
+      // pass 1: one show
+      {
+        totalSize: 1,
+        Metadata: [{ ratingKey: "55", Guid: [{ id: "tmdb://1396" }] }],
+      },
+      // pass 2: one episode matching that show
+      {
+        totalSize: 1,
+        Metadata: [{
+          grandparentRatingKey: "55",
+          Media: [{ Part: [{ file: "/TV/Breaking Bad (2008)/Season 1/S01E01.mkv" }] }],
+        }],
+      },
+    ])
+    vi.stubGlobal("fetch", mockFetch)
+
+    await fetchRecentlyAdded("http://plex", "token", "1", 1700000000, "tv")
+
+    const pass1Url: string = mockFetch.mock.calls[0][0]
+    const pass2Url: string = mockFetch.mock.calls[1][0]
+
+    // pass 1: type=2, no addedAt
+    expect(pass1Url).toContain("type=2")
+    expect(pass1Url).not.toContain("addedAt")
+
+    // pass 2: type=4, with addedAt>>=
+    expect(pass2Url).toContain("type=4")
+    expect(pass2Url).toContain("addedAt>>=1700000000")
+  })
+
+  it("returns correct dirName and show-level TMDB GUID string", async () => {
+    const mockFetch = makeSequentialFetchMock([
+      {
+        totalSize: 1,
+        Metadata: [{ ratingKey: "55", Guid: [{ id: "tmdb://1396" }] }],
+      },
+      {
+        totalSize: 1,
+        Metadata: [{
+          grandparentRatingKey: "55",
+          Media: [{ Part: [{ file: "/TV/Breaking Bad (2008)/Season 1/S01E01.mkv" }] }],
+        }],
+      },
+    ])
+    vi.stubGlobal("fetch", mockFetch)
+
+    const result = await fetchRecentlyAdded("http://plex", "token", "1", 0, "tv")
+
+    expect(result).toHaveLength(1)
+    expect(result[0].dirName).toBe("Breaking Bad (2008)")
+    expect(result[0].guids).toEqual(["tmdb://1396"])
+  })
+
+  it("deduplicates multiple episodes from the same show", async () => {
+    const mockFetch = makeSequentialFetchMock([
+      {
+        totalSize: 1,
+        Metadata: [{ ratingKey: "55", Guid: [{ id: "tmdb://1396" }] }],
+      },
+      {
+        totalSize: 2,
+        Metadata: [
+          {
+            grandparentRatingKey: "55",
+            Media: [{ Part: [{ file: "/TV/Breaking Bad (2008)/Season 1/S01E01.mkv" }] }],
+          },
+          {
+            grandparentRatingKey: "55",
+            Media: [{ Part: [{ file: "/TV/Breaking Bad (2008)/Season 1/S01E02.mkv" }] }],
+          },
+        ],
+      },
+    ])
+    vi.stubGlobal("fetch", mockFetch)
+
+    const result = await fetchRecentlyAdded("http://plex", "token", "1", 0, "tv")
+
+    expect(result).toHaveLength(1)
+    expect(result[0].dirName).toBe("Breaking Bad (2008)")
+  })
+
+  it("emits guids=[] when episode has no matching show in the ratingKey map", async () => {
+    const mockFetch = makeSequentialFetchMock([
+      // pass 1: no shows (or show has no TMDB GUID)
+      { totalSize: 0, Metadata: [] },
+      // pass 2: one episode with unknown grandparentRatingKey
+      {
+        totalSize: 1,
+        Metadata: [{
+          grandparentRatingKey: "99",
+          Guid: [{ id: "tmdb://999999" }],  // episode GUID — must NOT be used
+          Media: [{ Part: [{ file: "/TV/Unknown Show/Season 1/S01E01.mkv" }] }],
+        }],
+      },
+    ])
+    vi.stubGlobal("fetch", mockFetch)
+
+    const result = await fetchRecentlyAdded("http://plex", "token", "1", 0, "tv")
+
+    expect(result).toHaveLength(1)
+    expect(result[0].dirName).toBe("Unknown Show")
+    expect(result[0].guids).toEqual([])  // no episode GUID leak
+  })
+})
+
+describe("fetchRecentlyAdded — movie", () => {
+  it("uses type=1 and applies addedAt filter in a single pass", async () => {
+    const mockFetch = makeFetchMock([{
+      page: {
+        totalSize: 1,
+        Metadata: [{
+          Guid: [{ id: "tmdb://105" }],
+          Media: [{ Part: [{ file: "/Movies/Back to the Future (1985)/bttf.mkv" }] }],
+        }],
+      },
+    }])
+    vi.stubGlobal("fetch", mockFetch)
+
+    const result = await fetchRecentlyAdded("http://plex", "token", "1", 1700000000, "movie")
+
+    const url: string = mockFetch.mock.calls[0][0]
+    expect(url).toContain("type=1")
+    expect(url).toContain("addedAt>>=1700000000")
+    expect(result).toHaveLength(1)
+    expect(result[0].dirName).toBe("Back to the Future (1985)")
+    expect(result[0].guids).toEqual(["tmdb://105"])
+
+    // single pass — only one fetch call
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+})
