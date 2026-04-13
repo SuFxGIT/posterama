@@ -168,12 +168,17 @@ export async function syncFolder(
           mediaType === "movie"
             ? await searchMovies(parsed.title, parsed.year, apiKey)
             : await searchTv(parsed.title, parsed.year, apiKey)
-        if (results.length === 0) {
+        // Hard year guard: if the dir name contains a year, the top result must match it exactly.
+        const yearFilteredResults = parsed.year != null
+          ? results.filter((r) => r.year === parsed.year)
+          : results
+        if (yearFilteredResults.length === 0) {
+          logger.debug({ msg: "search_year_mismatch", folderId, title, year: parsed.year, topResultYear: results[0]?.year ?? null })
           skipped++
           onProgress?.(1)
           continue
         }
-        resolvedTmdbId = results[0]!.tmdbId
+        resolvedTmdbId = yearFilteredResults[0]!.tmdbId
         matchSource = "search"
       }
       // Priority 5: collection enrichment or skip
