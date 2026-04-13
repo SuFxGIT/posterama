@@ -214,7 +214,7 @@ export async function syncFolder(
 
       matched++
       onProgress?.(1)
-      logger.info({ msg: "dir_synced", folderId, title, tmdbId: resolvedTmdbId, via: matchSource })
+      logger.info({ msg: "dir_synced", folderId, folderLabel: folder.label, dirName: title, tmdbId: resolvedTmdbId, tmdbTitle: details.title, via: matchSource })
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
       errors.push({ title, reason })
