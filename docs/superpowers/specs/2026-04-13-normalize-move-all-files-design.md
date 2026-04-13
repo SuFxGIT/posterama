@@ -24,6 +24,8 @@ Replace the poster-only move logic in the MERGE pass with a general file-move th
 
 ## New Helper: `_partitionDirFiles`
 
+Carry the `/** Exported for testing only — prefixed to discourage external use. */` JSDoc comment used by all other `_`-prefixed helpers.
+
 ```ts
 export function _partitionDirFiles(dirPath: string): {
   imageStems: Map<string, string>  // stem → filename (e.g. "poster" → "poster.jpg")
@@ -42,21 +44,21 @@ export function _partitionDirFiles(dirPath: string): {
 Replace the `canonicalHasPoster` / `stalePosterFilename` / `staleHasPoster` block with:
 
 ```
-staleFiles    = _partitionDirFiles(stalePath)
+staleFiles     = _partitionDirFiles(stalePath)
 canonicalFiles = _partitionDirFiles(canonicalPath)
 
-conflicting = (stale image stem exists in canonical imageStems)
-           OR (stale other filename exists in canonical otherFiles)
+conflicting = (any stale imageStems key exists in canonicalFiles.imageStems)
+           OR (any stale otherFiles entry exists in canonicalFiles.otherFiles)
 
 if conflicting:
   conflicts++
   logger.info({ msg: "normalize_conflict", ... })
   continue
 
-// Move all files
-for each filename in stale (images + others):
-  copyFileSync(stalePath/filename, canonicalPath/filename)
-  unlinkSync(stalePath/filename)
+// Move all files: iterate [...staleFiles.imageStems.values(), ...staleFiles.otherFiles]
+for each filename in [...staleFiles.imageStems.values(), ...staleFiles.otherFiles]:
+  copyFileSync(join(stalePath, filename), join(canonicalPath, filename))
+  unlinkSync(join(stalePath, filename))
 
 // (existing code unchanged from here)
 remaining = readdirSync(stalePath)
@@ -75,6 +77,7 @@ folderChanged = true
 ## Imports
 
 - `extname`, `basename` are already available via Node `"path"` — `join` is already imported; add `extname` and `basename` to the existing import.
+- Remove the `POSTER_FILENAMES` import from `normalize.ts` — it is no longer used after the MERGE pass rewrite. (`POSTER_FILENAMES` remains in `lib/posters.ts` for thumbnail/grid code.)
 - No new external dependencies.
 
 ---
@@ -92,15 +95,32 @@ folderChanged = true
 
 All tests are in `lib/__tests__/normalize.test.ts`.
 
-New / updated tests in the "merge pass" describe block:
+### `_partitionDirFiles` unit tests (new `describe` block)
 
 | Case | Expected |
 |------|----------|
-| Stale has `poster.jpg`, canonical has `poster.png` (same stem) | `conflicts++`, nothing moved |
-| Stale has `Season01.jpg`, canonical has `Season01.webp` (same stem) | `conflicts++`, nothing moved |
-| Stale has `poster.jpg` only; canonical has none | all files moved, `merged++` |
-| Stale has `poster.jpg` + `Season01.webp`; canonical has none | both files moved, `merged++` |
-| Stale has `meta.json`, canonical has `meta.yml` (different filenames) | no conflict, `meta.json` moved, `merged++` |
-| Stale has `meta.json`, canonical has `meta.json` (same filename) | `conflicts++`, nothing moved |
+| File `poster.jpg` | `imageStems = Map{ poster → "poster.jpg" }`, `otherFiles = Set{}` |
+| File `Season01.webp` | `imageStems = Map{ Season01 → "Season01.webp" }`, `otherFiles = Set{}` |
+| File `meta.json` | `imageStems = Map{}`, `otherFiles = Set{ "meta.json" }` |
+| Mixed: `poster.jpg`, `Season01.webp`, `meta.json` | image map has both stems, other set has `meta.json` |
+| Entry is a subdirectory (not a file) | ignored — not in either collection |
+| Empty dir | `imageStems = Map{}`, `otherFiles = Set{}` |
 
-Existing merge tests that used `POSTER_FILENAMES` mocks must be updated to use the new `readdirSync`-based partition instead of `existsSync` per-filename checks.
+### Merge pass integration tests (updated / new cases in existing describe block)
+
+| Case | Expected |
+|------|----------|
+| Stale has `poster.jpg`, canonical has `poster.png` (same stem) | `conflicts++`, `copyFileSync` not called |
+| Stale has `Season01.jpg`, canonical has `Season01.webp` (same stem) | `conflicts++`, `copyFileSync` not called |
+| Stale has `meta.json`, canonical has `meta.json` (exact filename match) | `conflicts++`, `copyFileSync` not called |
+| Stale has `meta.json`, canonical has `meta.yml` (different filename) | no conflict, `meta.json` moved, `merged++` |
+| Stale has `poster.jpg` only, canonical has none | file moved, `merged++` |
+| Stale has `poster.jpg` + `Season01.webp`, canonical has none | both files moved, `merged++` |
+| Stale dir is empty (no files) | no conflict, move loop is no-op, `rmdirSync` called, `merged++` |
+| Stale dir has only a subdirectory (no files) | `_partitionDirFiles` returns empty; subdir remains; `normalize_stale_not_empty` fired |
+
+### Existing merge tests requiring updates
+
+The two existing "merge pass" tests (`"moves poster from stale to canonical"` and `"counts conflict when both canonical and stale have poster"`) use `existsSync` mocks to simulate poster presence. After this change, `_partitionDirFiles` calls `readdirSync` instead of `existsSync` on files — those tests must be updated to mock `readdirSync` to return the appropriate file entries rather than mocking `existsSync` per-filename.
+
+The `vi.mock("@/lib/posters", ...)` mock in the test file is no longer needed and must be removed along with its import of `POSTER_FILENAMES`.
