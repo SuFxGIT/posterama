@@ -97,7 +97,9 @@ if (!existsSync(currentPath)) {
 
 ### 2. `lib/sync.ts` — `syncFolder` Orphan Pruning
 
-After `existingRows` and `allTitles` are computed, identify and delete orphaned non-manual rows:
+After `existingRows` and `allTitles` are computed, identify and delete orphaned non-manual rows.
+
+**Import addition:** Add `and` to the `drizzle-orm` import in `sync.ts` (currently only `eq` is imported).
 
 ```ts
 const diskSet = new Set(allTitles)
@@ -123,7 +125,9 @@ This runs on every `syncFolder` invocation (both quick and full resync), catchin
 
 ### 3. `lib/sync.ts` — `syncAllFolders` Destructive Mode
 
-When `force=true`, before the pre-pass count, delete ALL non-manual `posterMatches` rows across all folders in one query:
+When `force=true`, before the pre-pass count, delete ALL non-manual `posterMatches` rows across all folders in one query.
+
+**Import addition:** Add `ne` to the `drizzle-orm` import in `sync.ts`.
 
 ```ts
 if (force) {
@@ -133,6 +137,8 @@ if (force) {
   logger.info({ msg: "library_resync_destructive", rowsDeleted: deleted.changes })
 }
 ```
+
+> **Note:** `matchSource` is nullable in the schema. SQL `ne` skips NULL rows (NULL ≠ 'manual' returns NULL in SQLite, not TRUE). In practice every insert sets `matchSource`, so this is not a real risk — but if paranoid, use `or(isNull(...), ne(...))` instead.
 
 **Effect:** The pre-pass then counts all non-manual disk dirs as unmatched (correct). If the resync is interrupted, a subsequent quick sync (`force=false`) sees all the unmatched dirs and re-processes them without risk of missing orphans.
 
