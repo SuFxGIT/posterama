@@ -236,6 +236,42 @@ export async function fetchPlexCollectionMembers(
 }
 
 /**
+ * Fetches all TV show items from a Plex library section (type=2) and returns
+ * a map of ratingKey → TMDB ID. Only shows with a tmdb:// GUID are included.
+ * No addedAt filter — all shows must be fetched regardless of age because an
+ * old show may have a recently-added episode.
+ */
+async function buildShowRatingKeyMap(
+  baseUrl: string,
+  token: string,
+  libraryKey: string
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>()
+  let offset = 0
+  let total = Infinity
+
+  while (offset < total) {
+    const { total: t, metadata } = await fetchPlexPage(
+      baseUrl, token, libraryKey,
+      { type: "2", includeGuids: "1" },
+      offset
+    )
+    total = t
+
+    for (const item of metadata) {
+      if (!item.ratingKey) continue
+      const tmdbId = parseTmdbGuid((item.Guid ?? []).map((g) => g.id))
+      if (tmdbId !== null) map.set(item.ratingKey, tmdbId)
+    }
+
+    offset += metadata.length
+    if (metadata.length === 0) break
+  }
+
+  return map
+}
+
+/**
  * Paginates all items across the given Plex library keys and returns a
  * `dirName → tmdbId` map built from `tmdb://` GUIDs.
  *

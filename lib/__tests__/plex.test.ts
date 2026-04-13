@@ -5,7 +5,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
 
-import { fetchPagedItems, fetchPlexTmdbMap } from "@/lib/plex"
+import { fetchPagedItems, fetchPlexTmdbMap, fetchRecentlyAdded } from "@/lib/plex"
 
 type MockPage = { totalSize: number; Metadata: unknown[] }
 
