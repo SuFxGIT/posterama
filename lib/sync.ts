@@ -1,7 +1,7 @@
 // lib/sync.ts
 // Server-only module — never import in Client Components.
 import { readdirSync } from "fs"
-import { eq } from "drizzle-orm"
+import { and, eq, ne } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
 import { assetFolders, mediaItems, posterMatches, parsePlexKeys, plexCollections } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
@@ -101,6 +101,20 @@ export async function syncFolder(
     .all()
   const matchedSet = new Set(existingRows.map((r) => r.title))
   const manualSet = new Set(existingRows.filter((r) => r.matchSource === "manual").map((r) => r.title))
+
+  // Prune orphaned non-manual rows (in DB but not on disk)
+  const diskSet = new Set(allTitles)
+  const orphanTitles = existingRows
+    .filter((r) => r.matchSource !== "manual" && !diskSet.has(r.title))
+    .map((r) => r.title)
+  if (orphanTitles.length > 0) {
+    for (const title of orphanTitles) {
+      db.delete(posterMatches)
+        .where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, title)))
+        .run()
+    }
+    logger.info({ msg: "sync_orphans_pruned", folderId, count: orphanTitles.length })
+  }
 
   const targets = force
     ? allTitles.filter((t) => !manualSet.has(t))
