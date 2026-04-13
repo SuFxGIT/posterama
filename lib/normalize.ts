@@ -133,6 +133,7 @@ export async function normalizeFolders(
             logger.info({
               msg: "normalize_conflict",
               folderId: folder.id,
+              tmdbId,
               canonical: canonicalDirName,
               stale: staleDir,
             })
@@ -149,7 +150,7 @@ export async function normalizeFolders(
 
           const remaining = readdirSync(join(folder.path, staleDir))
           if (remaining.length > 0) {
-            logger.info({ msg: "normalize_stale_not_empty", folderId: folder.id, staleDir })
+            logger.info({ msg: "normalize_stale_not_empty", folderId: folder.id, tmdbId, staleDir, canonical: canonicalDirName })
             continue
           }
 
@@ -169,7 +170,9 @@ export async function normalizeFolders(
           logger.error({
             msg: "normalize_disk_error",
             folderId: folder.id,
+            tmdbId,
             staleDir,
+            canonical: canonicalDirName,
             err: err instanceof Error ? err.message : String(err),
           })
           skipped++
@@ -193,6 +196,7 @@ export async function normalizeFolders(
         logger.info({
           msg: "normalize_rename_blocked",
           folderId: folder.id,
+          tmdbId,
           current: row.title,
           canonical: canonicalDirName,
         })
@@ -225,6 +229,7 @@ export async function normalizeFolders(
         logger.info({
           msg: "normalize_renamed",
           folderId: folder.id,
+          tmdbId,
           from: row.title,
           to: canonicalDirName,
         })
@@ -232,6 +237,7 @@ export async function normalizeFolders(
         logger.error({
           msg: "normalize_rename_error",
           folderId: folder.id,
+          tmdbId,
           dir: row.title,
           err: err instanceof Error ? err.message : String(err),
         })
