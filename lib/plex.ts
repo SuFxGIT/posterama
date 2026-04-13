@@ -305,31 +305,11 @@ export async function fetchPlexTmdbMap(
       }
     } else {
       // TV mode: two-pass
-      // Pass 1 — fetch show items (type=2) for ratingKey → tmdbId mapping
-      const ratingKeyMap = new Map<string, number>()
-      const pendingRatingKeys = new Set<string>()
-      {
-        let offset = 0
-        let total = Infinity
-        while (offset < total) {
-          const { total: t, metadata } = await fetchPlexPage(
-            baseUrl, token, key,
-            { type: "2", includeGuids: "1" },
-            offset
-          )
-          total = t
-
-          for (const item of metadata) {
-            if (!item.ratingKey) continue
-            pendingRatingKeys.add(item.ratingKey)
-            const tmdbId = parseTmdbGuid((item.Guid ?? []).map((g) => g.id))
-            if (tmdbId !== null) ratingKeyMap.set(item.ratingKey, tmdbId)
-          }
-
-          offset += metadata.length
-          if (metadata.length === 0) break
-        }
-      }
+      // Pass 1 — build ratingKey → tmdbId map for all shows in this library
+      const ratingKeyMap = await buildShowRatingKeyMap(baseUrl, token, key)
+      // pendingRatingKeys seeds Pass 2's early-exit with TMDB-matched shows only.
+      // Non-TMDB shows are excluded — they were never emitted anyway.
+      const pendingRatingKeys = new Set(ratingKeyMap.keys())
 
       if (pendingRatingKeys.size === 0) continue
 
