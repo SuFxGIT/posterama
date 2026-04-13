@@ -25,7 +25,9 @@ Posterama is a self-hosted media poster browser. Users register asset folders (m
 
 These are absolute constraints. They are **not suggestions**. They cannot be skipped because a task seems simple, because requirements appear obvious, or because context has already been gathered. Violating any of these rules is always wrong.
 
-1. **Load relevant skills before any implementation.** Check the Skills table first. Load every skill that applies using `read_file`. If no skill matches, use `find-skills` before proceeding. Reading a skill partially does not count — read it in full.
+1. **Never attempt to retrieve credentials, tokens, secrets, or sensitive config values from the system without explicit user approval.** If a task requires a URL, API key, token, or password — stop and ask the user to provide it directly. Do not read DBs, files, environment variables, or make network calls to obtain them autonomously.
+
+2. **Load relevant skills before any implementation.** Check the Skills table first. Load every skill that applies using `read_file`. If no skill matches, use `find-skills` before proceeding. Reading a skill partially does not count — read it in full.
 
 2. **Always run the full `brainstorming` skill process before writing any code.** This means: explore context → ask clarifying questions → propose approaches → present design → get user approval → write spec doc → spec review loop → user approves spec → invoke `writing-plans`. Every step is mandatory. Receiving a single answer to one question does not satisfy this. There are no exceptions for "simple" tasks.
 
