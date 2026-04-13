@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Image as ImageIcon, Library, Play, RefreshCw, RotateCcw, Rss, Tag, Trash2, Tv, X } from "lucide-react"
+import { Library, Play, RefreshCw, RotateCcw, Rss, Tag, Trash2, Tv, Wrench, X } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Checkbox } from "@/components/ui/checkbox"
 import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
@@ -102,9 +103,11 @@ function PlexSkeleton() {
   )
 }
 
-function ImageCacheSkeleton() {
+function MaintenanceSkeleton() {
   return (
     <SkeletonCard>
+      <TaskSectionSkeleton />
+      <Separator />
       <TaskSectionSkeleton />
     </SkeletonCard>
   )
@@ -158,12 +161,13 @@ type TaskSectionProps = {
   isCancelling: boolean
   onRun: (id: string) => void
   onCancel: (id: string) => void
-  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
+  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean }) => void
+  extraControls?: React.ReactNode
 }
 
 function TaskSection({
   task, icon: Icon, description,
-  isCancelling, onRun, onCancel, onPatch,
+  isCancelling, onRun, onCancel, onPatch, extraControls,
 }: TaskSectionProps) {
   const [localSelectValue, setLocalSelectValue] = React.useState(() => getSelectValue(task))
   const [customCron, setCustomCron] = React.useState(task.cronExpr)
@@ -259,6 +263,8 @@ function TaskSection({
           />
         )}
       </div>
+
+      {extraControls}
 
       {/* Bottom row: run times (left) + progress (right) */}
       <div className="flex items-end justify-between gap-4">
@@ -387,6 +393,7 @@ const SYNC_DESCRIPTIONS: Record<string, string> = {
   "library-resync":      "Re-match all poster directories, including already-matched titles. Slower than Quick Sync.",
   "plex-recently-added": "Watch Plex for recently added media. Creates poster folders and auto-matches via Plex GUID.",
   "plex-collection-sync": "Syncs Plex collections. Creates collection directories and links member movies.",
+  "normalize-folders": "Rename and merge poster directories to match Plex canonical names. Renames mismatched single entries and merges duplicates that resolve to the same TMDB ID.",
 }
 
 function SyncCard({
@@ -474,28 +481,56 @@ function PlexCard({
   )
 }
 
-// ---------- ClearThumbnailsCard ----------
+// ---------- MaintenanceCard ----------
 
-function ClearThumbnailsCard({
-  task,
+function MaintenanceCard({
+  normalizeTask,
+  clearTask,
   isCancelling,
+  cancelVariables,
   onRun,
   onCancel,
   onPatch,
 }: {
-  task: ScheduledTaskResponse
+  normalizeTask: ScheduledTaskResponse
+  clearTask: ScheduledTaskResponse
   isCancelling: boolean
+  cancelVariables: string | undefined
   onRun: (id: string) => void
   onCancel: (id: string) => void
-  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
+  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean }) => void
 }) {
   return (
-    <TaskCard icon={ImageIcon} title="Image Cache">
+    <TaskCard icon={Wrench} title="Maintenance">
       <TaskSection
-        task={task}
+        task={normalizeTask}
+        icon={RefreshCw}
+        description={SYNC_DESCRIPTIONS["normalize-folders"]!}
+        isCancelling={isCancelling && cancelVariables === normalizeTask.id}
+        onRun={onRun}
+        onCancel={onCancel}
+        onPatch={onPatch}
+        extraControls={
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="normalize-auto-run"
+              checked={normalizeTask.runAfterLibrarySync === 1}
+              onCheckedChange={(checked) =>
+                onPatch(normalizeTask.id, { runAfterLibrarySync: !!checked })
+              }
+            />
+            <label htmlFor="normalize-auto-run" className="text-xs text-muted-foreground cursor-pointer">
+              Auto-run after library sync
+            </label>
+          </div>
+        }
+      />
+      <Separator />
+      <TaskSection
+        task={clearTask}
         icon={Trash2}
         description="Delete all cached WebP thumbnails. They will be regenerated automatically on next view."
-        isCancelling={isCancelling}
+        isCancelling={isCancelling && cancelVariables === clearTask.id}
         onRun={onRun}
         onCancel={onCancel}
         onPatch={onPatch}
@@ -540,7 +575,7 @@ export default function SchedulePage() {
   const tmdbCache = cacheStats.find((c) => c.name === "tmdb") ?? null
 
   const patchMutation = useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: { enabled?: boolean; cronExpr?: string } }) => {
+    mutationFn: async ({ id, patch }: { id: string; patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean } }) => {
       const r = await fetch(`/api/schedule/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -633,6 +668,7 @@ export default function SchedulePage() {
   const syncTask         = tasks.find((t) => t.id === "library-sync")
   const resyncTask       = tasks.find((t) => t.id === "library-resync")
   const clearTask        = tasks.find((t) => t.id === "clear-thumbnails")
+  const normalizeTask    = tasks.find((t) => t.id === "normalize-folders")
   const plexWatcherTask  = tasks.find((t) => t.id === "plex-recently-added")
   const plexCollectionTask = tasks.find((t) => t.id === "plex-collection-sync")
 
@@ -650,7 +686,7 @@ export default function SchedulePage() {
             <>
               <MetadataSkeleton />
               <PlexSkeleton />
-              <ImageCacheSkeleton />
+              <MaintenanceSkeleton />
             </>
           ) : (
             <>
@@ -679,10 +715,12 @@ export default function SchedulePage() {
                   onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
                 />
               )}
-              {clearTask && (
-                <ClearThumbnailsCard
-                  task={clearTask}
-                  isCancelling={cancelMutation.isPending && cancelMutation.variables === clearTask.id}
+              {normalizeTask && clearTask && (
+                <MaintenanceCard
+                  normalizeTask={normalizeTask}
+                  clearTask={clearTask}
+                  isCancelling={cancelMutation.isPending}
+                  cancelVariables={cancelMutation.variables}
                   onRun={(id) => runNowMutation.mutate(id)}
                   onCancel={(id) => cancelMutation.mutate(id)}
                   onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
