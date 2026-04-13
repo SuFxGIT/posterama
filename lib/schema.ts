@@ -128,6 +128,7 @@ export const scheduledTasks = sqliteTable("scheduled_tasks", {
   lastRunAt: integer("last_run_at"),
   lastRunStatus: text("last_run_status"), // "success" | "error" | null
   lastRunError: text("last_run_error"),
+  runAfterLibrarySync: integer("run_after_library_sync").notNull().default(0),
 })
 
 export type ScheduledTask = typeof scheduledTasks.$inferSelect
