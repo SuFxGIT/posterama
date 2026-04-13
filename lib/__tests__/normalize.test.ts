@@ -252,6 +252,46 @@ describe("normalizeFolders — orphan pruning", () => {
     expect(result.skipped).toBe(0)
     expect(fs.renameSync).not.toHaveBeenCalled()
   })
+
+  it("MERGE pass: preserves manual row even if stale disk dir is missing", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Old Manual Dir",  tmdbId: 5, mediaType: "movie", matchSource: "manual", matchedAt: 1000 },
+      { folderId: "f1", title: "Canonical Dir",   tmdbId: 5, mediaType: "movie", matchSource: "plex",   matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Canonical Dir": 5 })
+
+    // Canonical exists; stale (manual) dir does NOT exist on disk
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p).endsWith("Canonical Dir")) return true
+      return false
+    })
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(result.pruned).toBe(0)
+    expect(result.skipped).toBe(1)
+    expect(fs.rmdirSync).not.toHaveBeenCalled()
+  })
+
+  it("RENAME pass: preserves manual row even if current disk dir is missing", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Old Manual Name", tmdbId: 7, mediaType: "movie", matchSource: "manual", matchedAt: 1000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "New Canonical Name": 7 })
+
+    // currentPath does NOT exist on disk
+    vi.mocked(fs.existsSync).mockReturnValue(false)
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(result.pruned).toBe(0)
+    expect(result.skipped).toBe(1)
+    expect(fs.renameSync).not.toHaveBeenCalled()
+  })
 })
 
 describe("normalizeFolders — merge pass", () => {

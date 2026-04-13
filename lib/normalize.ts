@@ -266,6 +266,8 @@ export async function normalizeFolders(
         try {
           const stalePath = join(folder.path, staleDir)
           if (!existsSync(stalePath)) {
+            const staleMatchSource = group.find((r) => r.title === staleDir)!.matchSource
+            if (staleMatchSource === "manual") { skipped++; continue }
             db.delete(posterMatches)
               .where(and(
                 eq(posterMatches.folderId, folder.id),
@@ -362,6 +364,7 @@ export async function normalizeFolders(
 
       try {
         if (!existsSync(currentPath)) {
+          if (row.matchSource === "manual") { skipped++; continue }
           db.delete(posterMatches)
             .where(and(
               eq(posterMatches.folderId, folder.id),

@@ -102,18 +102,22 @@ export async function syncFolder(
   const matchedSet = new Set(existingRows.map((r) => r.title))
   const manualSet = new Set(existingRows.filter((r) => r.matchSource === "manual").map((r) => r.title))
 
-  // Prune orphaned non-manual rows (in DB but not on disk)
-  const diskSet = new Set(allTitles)
-  const orphanTitles = existingRows
-    .filter((r) => r.matchSource !== "manual" && !diskSet.has(r.title))
-    .map((r) => r.title)
-  if (orphanTitles.length > 0) {
-    for (const title of orphanTitles) {
-      db.delete(posterMatches)
-        .where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, title)))
-        .run()
+  // Prune orphaned non-manual rows (in DB but not on disk).
+  // Guard: skip if disk is empty — an empty readdirSync result could indicate
+  // a temporarily unmounted volume, and we must not mass-delete rows in that case.
+  if (allTitles.length > 0) {
+    const diskSet = new Set(allTitles)
+    const orphanTitles = existingRows
+      .filter((r) => r.matchSource !== "manual" && !diskSet.has(r.title))
+      .map((r) => r.title)
+    if (orphanTitles.length > 0) {
+      for (const title of orphanTitles) {
+        db.delete(posterMatches)
+          .where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, title)))
+          .run()
+      }
+      logger.info({ msg: "sync_orphans_pruned", folderId, count: orphanTitles.length })
     }
-    logger.info({ msg: "sync_orphans_pruned", folderId, count: orphanTitles.length })
   }
 
   const targets = force

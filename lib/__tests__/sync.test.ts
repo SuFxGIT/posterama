@@ -108,9 +108,26 @@ describe("syncFolder — orphan pruning", () => {
   it("does NOT delete manual rows even if their dir is missing from disk", async () => {
     const existingRows = [
       { title: "Manual Movie", matchSource: "manual" },
+      { title: "Present Movie", matchSource: "plex" },
     ]
     mockSelect(existingRows)
     mockSelect([]) // second db.select: plexCollections — always called by syncFolder
+    vi.mocked(readdirSync).mockReturnValue([
+      { name: "Present Movie", isDirectory: () => true },
+    ] as any)
+    const del = mockDelete()
+
+    await syncFolder("f1", false)
+
+    expect(del.where).not.toHaveBeenCalled()
+  })
+
+  it("does NOT delete non-manual rows when disk returns empty (safety guard for unmounted volumes)", async () => {
+    const existingRows = [
+      { title: "Some Movie", matchSource: "search" },
+    ]
+    mockSelect(existingRows)
+    mockSelect([]) // second db.select: plexCollections
     vi.mocked(readdirSync).mockReturnValue([] as any)
     const del = mockDelete()
 
