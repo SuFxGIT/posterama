@@ -233,6 +233,25 @@ describe("normalizeFolders — orphan pruning", () => {
     expect(result.merged).toBe(0)
     expect(fs.rmdirSync).not.toHaveBeenCalled()
   })
+
+  it("RENAME pass: prunes orphaned dir (no disk dir), does not rename or error", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Old Name (2019)", tmdbId: 42, mediaType: "movie", matchSource: "search", matchedAt: 1000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "New Name (2019)": 42 })
+
+    // currentPath does NOT exist on disk
+    vi.mocked(fs.existsSync).mockReturnValue(false)
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(result.pruned).toBe(1)
+    expect(result.renamed).toBe(0)
+    expect(result.skipped).toBe(0)
+    expect(fs.renameSync).not.toHaveBeenCalled()
+  })
 })
 
 describe("normalizeFolders — merge pass", () => {
@@ -325,8 +344,11 @@ describe("normalizeFolders — rename pass", () => {
 
     // Plex has the file under "Interstellar" (no year) — canonical name
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Interstellar: 157336 })
-    // canonical dir does not exist yet
-    vi.mocked(fs.existsSync).mockReturnValue(false)
+    // current dir exists on disk; canonical does not yet
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p) === "/media/movies/Interstellar (2014)") return true
+      return false
+    })
     mockDelete()
     mockInsert()
 

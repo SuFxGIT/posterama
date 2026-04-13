@@ -361,6 +361,17 @@ export async function normalizeFolders(
       }
 
       try {
+        if (!existsSync(currentPath)) {
+          db.delete(posterMatches)
+            .where(and(
+              eq(posterMatches.folderId, folder.id),
+              eq(posterMatches.title, row.title)
+            ))
+            .run()
+          logger.info({ msg: "normalize_orphan_pruned", folderId: folder.id, tmdbId, dir: row.title })
+          pruned++
+          continue
+        }
         if (!_isSafeToNormalize(row.title, canonicalDirName, tmdbId, plexMap, folder.id)) continue
         renameSync(currentPath, canonicalPath)
         db.delete(posterMatches)
