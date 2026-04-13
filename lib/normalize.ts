@@ -272,7 +272,7 @@ export async function normalizeFolders(
                 eq(posterMatches.title, staleDir)
               ))
               .run()
-            logger.info({ msg: "normalize_orphan_pruned", folderId: folder.id, tmdbId, staleDir })
+            logger.info({ msg: "normalize_orphan_pruned", folderId: folder.id, tmdbId, dir: staleDir })
             pruned++
             continue
           }
