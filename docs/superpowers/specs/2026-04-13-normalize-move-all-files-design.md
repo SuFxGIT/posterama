@@ -121,6 +121,10 @@ All tests are in `lib/__tests__/normalize.test.ts`.
 
 ### Existing merge tests requiring updates
 
-The two existing "merge pass" tests (`"moves poster from stale to canonical"` and `"counts conflict when both canonical and stale have poster"`) use `existsSync` mocks to simulate poster presence. After this change, `_partitionDirFiles` calls `readdirSync` instead of `existsSync` on files — those tests must be updated to mock `readdirSync` to return the appropriate file entries rather than mocking `existsSync` per-filename.
+Three existing "merge pass" tests use `existsSync` mocks to simulate poster presence. After this change, `_partitionDirFiles` calls `readdirSync(dirPath, { withFileTypes: true })` instead of `existsSync` per-filename — those tests must be updated to mock `readdirSync` to return the appropriate `Dirent`-like entries rather than mocking `existsSync` per-filename:
+
+1. `"moves poster from stale to canonical, deletes stale dir and DB row"` — mock `readdirSync` to return poster file as a `Dirent` entry for the stale dir; empty array for the post-move empty check.
+2. `"counts conflict when both canonical and stale have poster"` — mock `readdirSync` to return matching image files in both dirs.
+3. `"skips stale dir when files remain after removing poster"` — **delete this test**. Under the new logic `_partitionDirFiles` picks up all files and moves them, so `normalize_stale_not_empty` no longer fires for a plain lingering file. The scenario it tested cannot occur. Its intent is replaced by the new `"Stale dir has only a subdirectory"` integration test case (subdirectories are the only remaining cause of `normalize_stale_not_empty` in the MERGE pass).
 
 The `vi.mock("@/lib/posters", ...)` mock in the test file is no longer needed and must be removed along with its import of `POSTER_FILENAMES`.
