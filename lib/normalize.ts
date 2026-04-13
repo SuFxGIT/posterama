@@ -164,6 +164,7 @@ export type NormalizeResult = {
   merged: number      // stale dirs successfully merged into canonical
   skipped: number     // dirs/groups skipped due to errors
   conflicts: number   // stale dirs skipped because both dirs have a poster
+  pruned: number      // orphaned DB rows deleted (dir no longer on disk)
 }
 
 export async function normalizeFolders(
@@ -179,6 +180,7 @@ export async function normalizeFolders(
   let merged = 0
   let skipped = 0
   let conflicts = 0
+  let pruned = 0
 
   for (const folder of folders) {
     signal?.throwIfAborted()
@@ -262,6 +264,18 @@ export async function normalizeFolders(
       const staleDirs = group.map((r) => r.title).filter((t) => t !== canonicalDirName)
       for (const staleDir of staleDirs) {
         try {
+          const stalePath = join(folder.path, staleDir)
+          if (!existsSync(stalePath)) {
+            db.delete(posterMatches)
+              .where(and(
+                eq(posterMatches.folderId, folder.id),
+                eq(posterMatches.title, staleDir)
+              ))
+              .run()
+            logger.info({ msg: "normalize_orphan_pruned", folderId: folder.id, tmdbId, staleDir })
+            pruned++
+            continue
+          }
           if (!_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
           const canonicalHasPoster = POSTER_FILENAMES.some((f) =>
             existsSync(join(canonicalPath, f))
@@ -393,5 +407,5 @@ export async function normalizeFolders(
     onProgress?.(++current, total)
   }
 
-  return { renamed, merged, skipped, conflicts }
+  return { renamed, merged, skipped, conflicts, pruned }
 }

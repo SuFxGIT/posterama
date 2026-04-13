@@ -195,7 +195,7 @@ describe("normalizeFolders — no Plex config", () => {
 
     const result = await normalizeFolders()
     expect(fetchPlexTmdbMap).not.toHaveBeenCalled()
-    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0 })
+    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0, pruned: 0 })
   })
 
   it("skips folder when libraryKeys is empty", async () => {
@@ -205,7 +205,33 @@ describe("normalizeFolders — no Plex config", () => {
 
     const result = await normalizeFolders()
     expect(fetchPlexTmdbMap).not.toHaveBeenCalled()
-    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0 })
+    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0, pruned: 0 })
+  })
+})
+
+describe("normalizeFolders — orphan pruning", () => {
+  it("MERGE pass: prunes orphaned stale dir (no disk dir), does not count as error", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Stale (2019)", tmdbId: 1, mediaType: "movie", matchSource: "search", matchedAt: 1000 },
+      { folderId: "f1", title: "Canonical",    tmdbId: 1, mediaType: "movie", matchSource: "plex",   matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Canonical: 1 })
+
+    // Canonical exists on disk, stale dir does NOT
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p).endsWith("Canonical")) return true
+      if (String(p) === "/media/movies/Stale (2019)") return false
+      return false
+    })
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(result.pruned).toBe(1)
+    expect(result.skipped).toBe(0)
+    expect(result.merged).toBe(0)
+    expect(fs.rmdirSync).not.toHaveBeenCalled()
   })
 })
 
@@ -221,8 +247,9 @@ describe("normalizeFolders — merge pass", () => {
     mockSelect(rows)
 
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not": 503919 })
-    // canonical exists on disk
+    // canonical exists on disk, stale dir also exists on disk (not orphaned)
     vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p) === "/media/movies/Ready or Not (2019)") return true
       if (String(p).endsWith("Ready or Not")) return true
       if (String(p).endsWith("poster.jpg") && String(p).includes("Ready or Not (2019)")) return true
       if (String(p).endsWith("poster.jpg") && String(p).includes("Ready or Not/")) return false
