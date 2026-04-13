@@ -512,11 +512,11 @@
     const deleted = db.delete(posterMatches)
       .where(ne(posterMatches.matchSource, "manual"))
       .run()
-    logger.info({ msg: "library_resync_destructive", rowsDeleted: (deleted as any).changes ?? 0 })
+    logger.info({ msg: "library_resync_destructive", rowsDeleted: deleted.changes })
   }
   ```
 
-  > `ne` is now available from the updated drizzle import added in Task 3.
+  > `ne` is now available from the updated drizzle import added in Task 3. The `.run()` return value exposes `.changes: number` directly — see `lib/cache.ts:cacheFlush` for the established pattern.
 
 - [ ] **Step 4: Run full test suite**
 
