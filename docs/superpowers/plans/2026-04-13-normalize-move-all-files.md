@@ -15,7 +15,7 @@
 | File | Change |
 |------|--------|
 | `lib/normalize.ts` | Add `_partitionDirFiles` helper; update MERGE pass; remove `POSTER_FILENAMES` import; add `extname`, `basename` to path import |
-| `lib/__tests__/normalize.test.ts` | Add `_partitionDirFiles` unit tests; rewrite two existing merge-pass tests; delete one obsolete test; add five new merge-pass integration tests; remove `vi.mock("@/lib/posters", ...)` and `_partitionDirFiles` import |
+| `lib/__tests__/normalize.test.ts` | Add `_partitionDirFiles` to import; add `_partitionDirFiles` unit tests; rewrite two existing merge-pass tests; delete one obsolete test; add new merge-pass integration tests; remove `vi.mock("@/lib/posters", ...)` |
 
 ---
 
