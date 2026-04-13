@@ -40,6 +40,15 @@ In `lib/__tests__/normalize.test.ts`, add the following after the existing `_isS
 import { normalizeFolders, _normalizeTitle, _jaroWinkler, _isSafeToNormalize, _partitionDirFiles } from "@/lib/normalize"
 ```
 
+Also add this module-level helper just before the `_partitionDirFiles` describe block (used by both the helper unit tests and the merge-pass integration tests — define it once here, not per-test):
+
+```ts
+// Utility: creates a minimal Dirent-like object for readdirSync mocks
+function makeDirent(name: string, isFile = true) {
+  return { name, isFile: () => isFile, isDirectory: () => !isFile }
+}
+```
+
 New describe block:
 
 ```ts
@@ -48,10 +57,6 @@ New describe block:
 // ---------------------------------------------------------------------------
 
 describe("_partitionDirFiles", () => {
-  function makeDirent(name: string, isFile = true) {
-    return { name, isFile: () => isFile, isDirectory: () => !isFile }
-  }
-
   it("classifies a .jpg as an image stem", () => {
     vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("poster.jpg")] as any)
     const result = _partitionDirFiles("/some/dir")
@@ -182,6 +187,12 @@ vi.mock("@/lib/posters", () => ({
 }))
 ```
 
+Also add `logger` to the import list (needed by the `normalize_stale_not_empty` integration test):
+
+```ts
+import { logger } from "@/lib/logger"
+```
+
 **2b. Rewrite the existing `"moves poster from stale to canonical"` test** (in the `normalizeFolders — merge pass` describe block).
 
 The key change: `_partitionDirFiles` now calls `readdirSync(dirPath, { withFileTypes: true })` to discover files, so we mock `readdirSync` with `Dirent`-like objects instead of mocking `existsSync` per-filename. The `existsSync` mock only needs to cover directory presence checks (orphan check + safety guard).
@@ -205,10 +216,6 @@ it("moves poster from stale to canonical, deletes stale dir and DB row", async (
     return false
   })
 
-  function makeDirent(name: string) {
-    return { name, isFile: () => true, isDirectory: () => false }
-  }
-
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (opts?.withFileTypes) {
       // _partitionDirFiles calls: stale dir has poster.jpg, canonical dir has none
@@ -220,7 +227,6 @@ it("moves poster from stale to canonical, deletes stale dir and DB row", async (
   })
 
   mockDelete()
-  mockInsert()
 
   const result = await normalizeFolders()
   expect(fs.copyFileSync).toHaveBeenCalledWith(
@@ -249,10 +255,6 @@ it("counts conflict when both canonical and stale have poster", async () => {
 
   // Both dirs exist on disk
   vi.mocked(fs.existsSync).mockReturnValue(true)
-
-  function makeDirent(name: string) {
-    return { name, isFile: () => true, isDirectory: () => false }
-  }
 
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (opts?.withFileTypes) {
@@ -284,10 +286,6 @@ it("counts conflict when stale has poster.jpg and canonical has poster.png (same
   vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 2 })
   vi.mocked(fs.existsSync).mockReturnValue(true)
 
-  function makeDirent(name: string) {
-    return { name, isFile: () => true, isDirectory: () => false }
-  }
-
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (!opts?.withFileTypes) return [] as any
     if (String(p).endsWith("Dir A")) return [makeDirent("poster.png")] as any  // canonical
@@ -308,10 +306,6 @@ it("counts conflict when stale has Season01.jpg and canonical has Season01.webp 
   mockSelect(rows)
   vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 3 })
   vi.mocked(fs.existsSync).mockReturnValue(true)
-
-  function makeDirent(name: string) {
-    return { name, isFile: () => true, isDirectory: () => false }
-  }
 
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (!opts?.withFileTypes) return [] as any
@@ -334,10 +328,6 @@ it("counts conflict when stale and canonical share an exact non-image filename",
   vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 4 })
   vi.mocked(fs.existsSync).mockReturnValue(true)
 
-  function makeDirent(name: string) {
-    return { name, isFile: () => true, isDirectory: () => false }
-  }
-
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (!opts?.withFileTypes) return [] as any
     return [makeDirent("meta.json")] as any  // both dirs have meta.json
@@ -357,10 +347,6 @@ it("does NOT conflict when stale has meta.json and canonical has meta.yml (diffe
   mockSelect(rows)
   vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 5 })
   vi.mocked(fs.existsSync).mockReturnValue(true)
-
-  function makeDirent(name: string) {
-    return { name, isFile: () => true, isDirectory: () => false }
-  }
 
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (!opts?.withFileTypes) return [] as any
@@ -394,10 +380,6 @@ it("moves all files (poster + season) when no conflict, deletes stale dir", asyn
     if (String(p) === "/media/movies/Show A (2021)") return true
     return false
   })
-
-  function makeDirent(name: string) {
-    return { name, isFile: () => true, isDirectory: () => false }
-  }
 
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (!opts?.withFileTypes) return [] as any  // post-move empty check
@@ -453,10 +435,6 @@ it("logs normalize_stale_not_empty when stale dir has a subdirectory after movin
   vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 30 })
   vi.mocked(fs.existsSync).mockReturnValue(true)
 
-  function makeDirent(name: string, isFile = true) {
-    return { name, isFile: () => isFile, isDirectory: () => !isFile }
-  }
-
   vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
     if (opts?.withFileTypes) return [] as any  // no files to move
     // post-move check: subdir remains
@@ -471,11 +449,6 @@ it("logs normalize_stale_not_empty when stale dir has a subdirectory after movin
     expect.objectContaining({ msg: "normalize_stale_not_empty" })
   )
 })
-```
-
-Note: `logger` must be imported at the top of the test file. Check if it is already imported; if not, add:
-```ts
-import { logger } from "@/lib/logger"
 ```
 
 - [ ] **Step 3: Run tests to verify new tests fail (and existing tests still pass)**
