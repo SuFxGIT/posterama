@@ -100,8 +100,6 @@ Key differences from current:
 
 **Implementation note — cross-device copy:** The trash dir lives under `/config` and the stale dir lives under the asset folder path (e.g. `/assets`). These are separate Docker volume mounts. Use `copyFileSync` + `unlinkSync` for all file moves in this pass — never `renameSync`, which fails with `EXDEV` across mount boundaries.
 
-**Edge case — stale dir with subdirectories:** If the stale dir contains both files and subdirs, the per-file loop runs to completion (files moved to canonical or trash), then `readdirSync` detects the remaining subdirs and logs `normalize_stale_not_empty`. The stale dir is left on disk containing only subdirs; its files are already gone. This is the correct outcome — the WARN log records the trash path so quarantined files can be found, and the stale dir remains for manual subdir cleanup.
-
 ---
 
 ## Log Message Changes
@@ -155,7 +153,6 @@ File: `lib/__tests__/normalize.test.ts`
 
 - The orphan-pruning early-exit (stale dir not on disk) is **before** the new logic — unchanged.
 - The `_isSafeToNormalize` guard is still called before any file operations — unchanged.
-- The `normalize_stale_not_empty` path (subdirectory survives after file moves) is still reachable — unchanged.
 - Manual-source row preservation — unchanged.
 - `merged++` increments for every successfully completed stale dir, including those that had conflicts — **new behaviour**.
 
