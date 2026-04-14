@@ -17,19 +17,25 @@ Currently, `invalidateQueries(["posters", folderId])` refetches silently in the 
 
 ## Design
 
-### 1. `PosterCard` — loading overlay
+### 1. `PosterCard` — skeleton in place
 
-Add `isRefreshing?: boolean` prop. When `true`, render a semi-transparent overlay on the poster image area containing a centered spinner. The card's metadata area (title, year, badge) is unaffected.
+Add `isRefreshing?: boolean` prop. When `true`, render a `Skeleton` that fills the exact card dimensions, replacing the card entirely. The card's content (image, title, badge, menu) is not rendered while loading.
 
 ```tsx
-{isRefreshing && (
-  <div className="absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-sm">
-    <Spinner className="size-6 text-muted-foreground" />
-  </div>
-)}
+if (isRefreshing) {
+  return (
+    <div style={{ width: cardWidth }}>
+      <Skeleton className="rounded-none" style={{ height: imgHeight }} />
+      <div className="mt-2 flex flex-col gap-1">
+        <Skeleton className="h-5 w-3/4" />
+        <Skeleton className="h-6 w-1/2" />
+      </div>
+    </div>
+  )
+}
 ```
 
-Overlay sits above the poster image but below the `...` menu trigger so the menu remains accessible.
+No layout shift — the virtualizer fixes each card's dimensions regardless. Matches the grid's initial load behaviour exactly.
 
 ---
 
