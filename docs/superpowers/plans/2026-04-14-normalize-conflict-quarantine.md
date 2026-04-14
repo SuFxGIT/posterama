@@ -55,7 +55,7 @@ export const TRASH_DIR = process.env.TRASH_PATH ?? "/config/trash"
 
 In `lib/__tests__/normalize.test.ts`:
 
-**3a. Add `nanoid` mock** at the top of the file alongside the other `vi.mock` blocks:
+**3a. Add `nanoid` mock** at the top of the file alongside the other `vi.mock` blocks (before the import statements):
 
 ```ts
 vi.mock("nanoid", () => ({
