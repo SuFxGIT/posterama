@@ -112,7 +112,7 @@ This refetches the full posters list. Cards briefly show their skeleton state, t
 
 **Requires Per-Card Loading State to be implemented first** — uses `usePosterLoading()` from `PosterLoadingContext`.
 
-Add `refreshMutation` using `useMutation`. Call `const { startLoading, stopLoading } = usePosterLoading()` at component top (alongside existing hooks).
+Add `refreshMutation` using `useMutation`. Call `const { refreshCard } = usePosterLoading()` at component top (alongside existing hooks).
 
 ```ts
 const refreshMutation = useMutation({
@@ -123,14 +123,11 @@ const refreshMutation = useMutation({
     )
     if (!res.ok) throw new Error("Refresh failed")
   },
-  onMutate: ({ title }) => { startLoading(title) },
-  onSuccess: async (_, { title }) => {
-    await qc.invalidateQueries({ queryKey: ["posters", folderId] })
-    stopLoading(title)
+  onSuccess: (_, { title }) => {
+    void refreshCard(title)
     toast.success("Data refreshed")
   },
-  onError: (_, { title }) => {
-    stopLoading(title)
+  onError: () => {
     toast.error("Refresh failed")
   },
 })

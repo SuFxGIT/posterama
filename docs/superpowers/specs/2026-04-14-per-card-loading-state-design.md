@@ -9,7 +9,7 @@
 
 When any mutation affects a specific poster card (match save, collection match save, refresh data, or any future operation), that card immediately shows a visual loading state while the data refetches. Other cards are unaffected. The loading state clears when the refetch completes.
 
-The mechanism is a React Context (`PosterLoadingContext`) that exposes `startLoading(title)` and `stopLoading(title)`. Any component mounted inside `PosterGrid` — current or future — calls `usePosterLoading()` directly. No `onSaved` props. No coupling between dialogs and grid internals.
+The mechanism is a React Context (`PosterLoadingContext`) that exposes a single `refreshCard(dirTitle)` function. Any component mounted inside `PosterGrid` — current or future — calls `usePosterLoading()` and then `refreshCard(dirTitle)` after its mutation succeeds. The function handles the overlay, the invalidation, and the cleanup internally. No `onSaved` props. No manual `startLoading`/`stopLoading`. No per-caller `invalidateQueries`.
 
 Currently, `invalidateQueries(["posters", folderId])` refetches silently in the background — the card shows stale data for the full round-trip with no feedback.
 
@@ -43,8 +43,7 @@ Create `components/poster-loading-context.tsx`:
 import * as React from "react"
 
 type PosterLoadingContextValue = {
-  startLoading: (title: string) => void
-  stopLoading:  (title: string) => void
+  refreshCard: (dirTitle: string) => Promise<void>
 }
 
 export const PosterLoadingContext =
@@ -59,23 +58,24 @@ export function usePosterLoading(): PosterLoadingContextValue {
 
 ### 3. `poster-grid.tsx` — provide context
 
-Add state and stable callbacks:
+Add state and the single composite callback. `qc` and `folderId` are already available in this component:
 
 ```ts
 const [loadingTitles, setLoadingTitles] = React.useState<ReadonlySet<string>>(new Set())
 
-const startLoading = React.useCallback((title: string) => {
+const refreshCard = React.useCallback(async (title: string) => {
   setLoadingTitles(prev => new Set(prev).add(title))
-}, [])
-
-const stopLoading = React.useCallback((title: string) => {
-  setLoadingTitles(prev => { const s = new Set(prev); s.delete(title); return s })
-}, [])
+  try {
+    await qc.invalidateQueries({ queryKey: ["posters", folderId] })
+  } finally {
+    setLoadingTitles(prev => { const s = new Set(prev); s.delete(title); return s })
+  }
+}, [qc, folderId])
 ```
 
 Wrap the returned JSX in:
 ```tsx
-<PosterLoadingContext.Provider value={{ startLoading, stopLoading }}>
+<PosterLoadingContext.Provider value={{ refreshCard }}>
   {/* existing grid JSX */}
 </PosterLoadingContext.Provider>
 ```
@@ -86,82 +86,78 @@ Pass `isRefreshing={loadingTitles.has(poster.dirTitle)}` to each `PosterCard`.
 
 ### 4. Mutation wiring in dialogs
 
-All mutations follow the same pattern. Each dialog calls `usePosterLoading()` at the top of the component. In `onSuccess`, it fires and forgets the invalidation sequence, then closes immediately:
+Every dialog calls `usePosterLoading()` at the top of the component and fires `refreshCard(dirTitle)` after its mutation succeeds. That's the entire contract:
 
 ```ts
+const { refreshCard } = usePosterLoading()
+
 onSuccess: () => {
-  void (async () => {
-    startLoading(dirTitle)
-    await Promise.all([ ...qc.invalidateQueries calls... ])
-    stopLoading(dirTitle)
-  })()
-  onOpenChange(false)
+  void refreshCard(dirTitle)   // overlay appears, refetch runs, overlay clears
+  onOpenChange(false)          // dialog closes immediately
 }
 ```
 
-The dialog closes instantly. The card in the grid shows the overlay spinner while the refetch runs in the background. No `onSaved` prop. No flushing states.
+No `invalidateQueries` in the dialog. No `startLoading`/`stopLoading`. No flushing states. The card overlay signals the in-progress refetch behind the closed dialog.
 
 #### `match-dialog.tsx`
 
-- Add `const { startLoading, stopLoading } = usePosterLoading()` at component top.
+- Add `const { refreshCard } = usePosterLoading()` at component top.
 - Remove `void qc.invalidateQueries({ queryKey: ["matches", folderId] })` from both `onSuccess` handlers.
 - `saveMutation.onSuccess`:
   ```ts
   onSuccess: () => {
-    void (async () => {
-      startLoading(dirTitle)
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["posters", folderId] }),
-        qc.invalidateQueries({ queryKey: ["matches", folderId] }),
-      ])
-      stopLoading(dirTitle)
-    })()
+    void refreshCard(dirTitle)
     toast.success("Match saved")
     onOpenChange(false)
   }
   ```
 - `removeMutation.onSuccess` — same, with `toast.success("Match removed")`.
-- `isSaving={saveMutation.isPending}`, `isRemoving={removeMutation.isPending}` — no flushing states.
+- `isSaving={saveMutation.isPending}`, `isRemoving={removeMutation.isPending}` — unchanged, no extra states.
+
+**Note:** `["matches", folderId]` is now invalidated by `refreshCard` → No, it is not — `refreshCard` only invalidates `["posters"]`. The `matches` query still needs its own invalidation in `match-dialog.tsx`. Add it back:
+```ts
+onSuccess: () => {
+  void qc.invalidateQueries({ queryKey: ["matches", folderId] })  // keep — updates match detail cache
+  void refreshCard(dirTitle)   // handles ["posters"] + card overlay
+  toast.success("Match saved")
+  onOpenChange(false)
+}
+```
 
 #### `collection-match-dialog.tsx`
 
-- Add `const { startLoading, stopLoading } = usePosterLoading()` at component top.
+- Add `const { refreshCard } = usePosterLoading()` at component top.
 - Remove both `void qc.invalidateQueries(...)` calls from `onSuccess`.
 - `saveMutation.onSuccess`:
   ```ts
   onSuccess: () => {
-    void (async () => {
-      startLoading(dirTitle)
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["posters", folderId] }),
-        qc.invalidateQueries({ queryKey: ["collectionMatches", folderId] }),
-      ])
-      stopLoading(dirTitle)
-    })()
+    void qc.invalidateQueries({ queryKey: ["collectionMatches", folderId] })  // keep — updates collection detail cache
+    void refreshCard(dirTitle)
     onOpenChange(false)
   }
   ```
-- `isSaving={saveMutation.isPending}` — no flushing state.
+- `isSaving={saveMutation.isPending}` — no extra states.
 
-> **Refresh Data and future mutations:** call `usePosterLoading()` directly; follow the same fire-and-forget pattern. No changes to `PosterCard`, `PosterGrid`, or this context are required.
+> **Any future modal or mutation:** call `usePosterLoading()`, call `void refreshCard(dirTitle)` after the API succeeds. No other wiring needed.
 
 ---
 
 ## 5. File Map
 
 | File | Change |
-|------|--------|
-| `components/poster-loading-context.tsx` | New — `PosterLoadingContext` + `usePosterLoading` hook |
+|------|---------|
+| `components/poster-loading-context.tsx` | New — `PosterLoadingContext` + `usePosterLoading` hook exposing `refreshCard(dirTitle)` |
 | `components/poster-card.tsx` | Add `isRefreshing?: boolean` prop + spinner overlay |
-| `components/poster-grid.tsx` | Add `loadingTitles` state + `startLoading`/`stopLoading` callbacks; wrap JSX in `PosterLoadingContext.Provider`; pass `isRefreshing` to cards |
-| `components/match-dialog.tsx` | Call `usePosterLoading()`; fire-and-forget loading in both `onSuccess` handlers; remove self-managed `["matches"]` invalidation; simplify `isSaving`/`isRemoving` |
-| `components/collection-match-dialog.tsx` | Call `usePosterLoading()`; fire-and-forget loading in `onSuccess`; remove self-managed invalidations; simplify `isSaving` |
+| `components/poster-grid.tsx` | Add `loadingTitles` state + `refreshCard` callback; wrap JSX in `PosterLoadingContext.Provider`; pass `isRefreshing` to cards |
+| `components/match-dialog.tsx` | Call `usePosterLoading()`; replace self-managed `["matches"]` invalidation + separate `["posters"]` invalidation with `refreshCard` + keep `["matches"]` invalidation; simplify `isSaving`/`isRemoving` |
+| `components/collection-match-dialog.tsx` | Call `usePosterLoading()`; replace `["posters"]` invalidation with `refreshCard`; keep `["collectionMatches"]` invalidation; simplify `isSaving` |
 
 ---
 
 ## 6. Notes
 
-- `startLoading`/`stopLoading` are wrapped in `useCallback` with no deps so the context value is stable and does not cause additional renders in consumers.
-- Dialogs close immediately on API success; the card overlay signals the in-progress refetch. No need to hold the dialog open during refetch.
-- `stopLoading` is always called in the async IIFE's finally-equivalent position. If invalidation throws, it should still be called — consider wrapping in `try/finally` in each dialog's IIFE if robustness is needed.
-- Future mutations (e.g. Refresh Data) use `onMutate` to call `startLoading` synchronously before the request, then `await invalidate` + `stopLoading` in `onSuccess`, `stopLoading` in `onError`. Dialogs use fire-and-forget because the dialog itself has no visible indicator post-close.
+- `refreshCard` is wrapped in `useCallback([qc, folderId])`. The context value object is re-created when `folderId` changes (never in practice) but stable otherwise — consumers do not re-render unnecessarily.
+- `refreshCard` uses `try/finally` internally so the overlay always clears even if `invalidateQueries` throws.
+- `refreshCard` only invalidates `["posters", folderId]`. Dialogs that also maintain a separate detail cache (e.g. `["matches"]`, `["collectionMatches"]`) keep their own `void qc.invalidateQueries(...)` call alongside `refreshCard` — that cache invalidation is their own concern, not the card's.
+- Dialogs close immediately; the card overlay is the only in-progress signal after close. This is intentional — holding dialogs open waiting for refetch adds complexity with no user benefit.
+- Future mutations: one import (`usePosterLoading`), one call (`void refreshCard(dirTitle)`). That's the full integration cost.
