@@ -134,6 +134,23 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     },
   })
 
+  const refreshMutation = useMutation({
+    mutationFn: async ({ title }: { title: string }) => {
+      const res = await fetch(
+        `/api/asset-folders/${folderId}/posters/${encodeURIComponent(title)}/refresh`,
+        { method: "POST" }
+      )
+      if (!res.ok) throw new Error("Refresh failed")
+    },
+    onSuccess: (_, { title }) => {
+      void refreshCard(title)
+      toast.success("Data refreshed")
+    },
+    onError: () => {
+      toast.error("Refresh failed")
+    },
+  })
+
   const {
     searchQuery, setSearchQuery,
     sortKey, setSortKey,
@@ -276,6 +293,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     isMatchEligible={!poster.isCollection && (poster.isMatched || parseDirectoryTitle(poster.dirTitle).strategy !== "none")}
                     onMatchClick={() => setMatchDialogTitle(poster.dirTitle)}
                     onCollectionMatchClick={() => setCollectionMatchTitle(poster.dirTitle)}
+                    onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}
                   />
                 </div>
               )

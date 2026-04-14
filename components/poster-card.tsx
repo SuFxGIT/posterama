@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, Library, Link, MoreHorizontal, Pencil, Trash2, Unlink } from "lucide-react"
+import { ImageOff, Library, Link, MoreHorizontal, Pencil, RefreshCw, Trash2, Unlink } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -46,6 +46,7 @@ type PosterCardProps = {
   isMatchEligible?: boolean
   onMatchClick?: () => void
   onCollectionMatchClick?: () => void
+  onRefreshData?: () => void
 }
 
 export function PosterCard({
@@ -54,6 +55,7 @@ export function PosterCard({
   thumbUrl, cardWidth, hasPoster, isRefreshing,
   onDeleteFolder, onEditPoster,
   isMatchEligible, onMatchClick, onCollectionMatchClick,
+  onRefreshData,
 }: PosterCardProps) {
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const [menuOpen, setMenuOpen] = React.useState(false)
@@ -159,6 +161,10 @@ export function PosterCard({
                 <DropdownMenuItem disabled onSelect={onEditPoster}>
                   <Pencil />
                   Edit Poster
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onRefreshData}>
+                  <RefreshCw />
+                  Refresh Data
                 </DropdownMenuItem>
                 {isCollection ? (
                   <DropdownMenuItem onSelect={onCollectionMatchClick}>
