@@ -105,6 +105,7 @@ export function _isSafeToNormalize(
     if (plexTmdbId === tmdbId) return true  // Plex confirms — proceed
     logger.warn({
       msg: "normalize_tmdb_mismatch",
+      detail: `Skipped "${currentDirName}" — Plex tmdbId ${plexTmdbId} doesn't match DB tmdbId ${tmdbId}`,
       folderId,
       dirName: currentDirName,
       canonicalDirName,
@@ -121,6 +122,7 @@ export function _isSafeToNormalize(
   if (currentYear !== null && canonicalYear !== null && currentYear !== canonicalYear) {
     logger.warn({
       msg: "normalize_year_mismatch",
+      detail: `Skipped "${currentDirName}" — year ${currentYear} doesn't match canonical "${canonicalDirName}" (${canonicalYear})`,
       folderId,
       currentDir: currentDirName,
       canonicalDir: canonicalDirName,
@@ -136,6 +138,7 @@ export function _isSafeToNormalize(
   if (normCurrent.length === 0 || normCanonical.length === 0) {
     logger.warn({
       msg: "normalize_empty_after_normalization",
+      detail: `Skipped "${currentDirName}" — title normalizes to empty string`,
       folderId,
       currentDir: currentDirName,
       canonicalDir: canonicalDirName,
@@ -147,6 +150,7 @@ export function _isSafeToNormalize(
   if (score < 0.8) {
     logger.warn({
       msg: "normalize_title_mismatch",
+      detail: `Skipped "${currentDirName}" — title too different from "${canonicalDirName}" (similarity: ${score.toFixed(2)})`,
       folderId,
       currentDir: currentDirName,
       canonicalDir: canonicalDirName,
@@ -218,7 +222,7 @@ export async function normalizeFolders(
     const settings = getSettings()
     const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
     if (!settings?.plexUrl || !settings.plexToken || libraryKeys.length === 0) {
-      logger.info({ msg: "normalize_skipped_no_plex", folderId: folder.id })
+      logger.info({ msg: "normalize_skipped_no_plex", detail: `Skipped folder ${folder.id} — no Plex credentials or library keys configured`, folderId: folder.id })
       onProgress?.(++current, total)
       continue
     }
@@ -232,6 +236,7 @@ export async function normalizeFolders(
     } catch (err) {
       logger.error({
         msg: "normalize_plex_map_failed",
+        detail: `Failed to fetch Plex tmdbId map for folder ${folder.id}`,
         folderId: folder.id,
         err: err instanceof Error ? err.message : String(err),
       })
@@ -265,7 +270,7 @@ export async function normalizeFolders(
       const canonicalDirName = tmdbToDir.get(tmdbId)
       if (!canonicalDirName) {
         skipped += group.length - 1  // all stale dirs would be skipped
-        logger.info({ msg: "normalize_skipped_not_in_plex", folderId: folder.id, tmdbId })
+        logger.info({ msg: "normalize_skipped_not_in_plex", detail: `Skipped tmdbId ${tmdbId} — not found in Plex library`, folderId: folder.id, tmdbId })
         continue
       }
 
@@ -298,7 +303,7 @@ export async function normalizeFolders(
                 eq(posterMatches.title, staleDir)
               ))
               .run()
-            logger.info({ msg: "normalize_orphan_pruned", folderId: folder.id, tmdbId, dir: staleDir })
+            logger.info({ msg: "normalize_orphan_pruned", detail: `Pruned orphan DB entry "${staleDir}" — directory no longer on disk`, folderId: folder.id, tmdbId, dir: staleDir })
             pruned++
             continue
           }
@@ -329,6 +334,7 @@ export async function normalizeFolders(
             conflicts++
             logger.warn({
               msg: "normalize_conflict",
+              detail: `Merged "${staleDir}" into "${canonicalDirName}" — conflicting files quarantined to trash`,
               folderId: folder.id,
               tmdbId,
               canonical: canonicalDirName,
@@ -339,7 +345,7 @@ export async function normalizeFolders(
 
           const remaining = readdirSync(join(folder.path, staleDir))
           if (remaining.length > 0) {
-            logger.info({ msg: "normalize_stale_not_empty", folderId: folder.id, tmdbId, staleDir, canonical: canonicalDirName })
+            logger.info({ msg: "normalize_stale_not_empty", detail: `Stale dir "${staleDir}" still has non-file entries — keeping directory on disk`, folderId: folder.id, tmdbId, staleDir, canonical: canonicalDirName })
             continue
           }
 
@@ -358,6 +364,7 @@ export async function normalizeFolders(
         } catch (err) {
           logger.error({
             msg: "normalize_disk_error",
+            detail: `Disk error merging "${staleDir}" into "${canonicalDirName}"`,
             folderId: folder.id,
             tmdbId,
             staleDir,
@@ -384,6 +391,7 @@ export async function normalizeFolders(
       if (existsSync(canonicalPath)) {
         logger.info({
           msg: "normalize_rename_blocked",
+          detail: `Rename blocked for "${row.title}" — canonical dir "${canonicalDirName}" already exists on disk`,
           folderId: folder.id,
           tmdbId,
           current: row.title,
@@ -401,7 +409,7 @@ export async function normalizeFolders(
               eq(posterMatches.title, row.title)
             ))
             .run()
-          logger.info({ msg: "normalize_orphan_pruned", folderId: folder.id, tmdbId, dir: row.title })
+          logger.info({ msg: "normalize_orphan_pruned", detail: `Pruned orphan DB entry "${row.title}" — directory no longer on disk`, folderId: folder.id, tmdbId, dir: row.title })
           pruned++
           continue
         }
@@ -430,6 +438,7 @@ export async function normalizeFolders(
         folderChanged = true
         logger.info({
           msg: "normalize_renamed",
+          detail: `Renamed "${row.title}" → "${canonicalDirName}"`,
           folderId: folder.id,
           tmdbId,
           from: row.title,
@@ -438,6 +447,7 @@ export async function normalizeFolders(
       } catch (err) {
         logger.error({
           msg: "normalize_rename_error",
+          detail: `Rename error for "${row.title}"`,
           folderId: folder.id,
           tmdbId,
           dir: row.title,
