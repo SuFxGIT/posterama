@@ -90,20 +90,31 @@ Currently, `match-dialog.tsx` manages its own invalidation in `onSuccess`. Move 
 
 - Remove `void qc.invalidateQueries({ queryKey: ["matches", folderId] })` from both `onSuccess` handlers in `match-dialog.tsx` (`saveMutation` and `removeMutation`).
 - Add `onSaved?: () => Promise<void>` prop to `MatchDialog`.
-- Add `const [isFlushing, setIsFlushing] = React.useState(false)` to the dialog component.
-- Both `onSuccess` handlers become:
+- Add two separate flushing states to the dialog component:
+  ```ts
+  const [isSaveFlushing, setIsSaveFlushing] = React.useState(false)
+  const [isRemoveFlushing, setIsRemoveFlushing] = React.useState(false)
+  ```
+- `saveMutation.onSuccess`:
   ```ts
   onSuccess: async () => {
-    setIsFlushing(true)
-    try { await onSaved?.() } finally { setIsFlushing(false) }
+    setIsSaveFlushing(true)
+    try { await onSaved?.() } finally { setIsSaveFlushing(false) }
     onOpenChange(false)
   }
   ```
-- Wire `isFlushing` to the button that triggered it — **not** generically to both:
-  - `isSaving={saveMutation.isPending || (isFlushing && lastMutationRef.current === "save")}`
-  - `isRemoving={removeMutation.isPending || (isFlushing && lastMutationRef.current === "remove")}`
-  - Track which mutation last fired with `const lastMutationRef = React.useRef<"save" | "remove">("save")`, set in each `onMutate`.
-  - This ensures the correct button shows its spinner during the flush phase.
+- `removeMutation.onSuccess`:
+  ```ts
+  onSuccess: async () => {
+    setIsRemoveFlushing(true)
+    try { await onSaved?.() } finally { setIsRemoveFlushing(false) }
+    onOpenChange(false)
+  }
+  ```
+- Pass to `SearchDialog`:
+  - `isSaving={saveMutation.isPending || isSaveFlushing}`
+  - `isRemoving={removeMutation.isPending || isRemoveFlushing}`
+  - Each button only shows its spinner for its own operation.
 - Grid provides:
   ```ts
   onSaved={async () => {
@@ -121,15 +132,15 @@ Currently, `match-dialog.tsx` manages its own invalidation in `onSuccess`. Move 
 
 #### Collection match save (`collection-match-dialog.tsx` → grid callback)
 
-Same pattern. Remove both `void qc.invalidateQueries(...)` calls from the dialog's `onSuccess`. Add `onSaved?: () => Promise<void>` prop. Add `const [isFlushing, setIsFlushing] = React.useState(false)`. `onSuccess`:
+Same pattern. Remove both `void qc.invalidateQueries(...)` calls from the dialog's `onSuccess`. Add `onSaved?: () => Promise<void>` prop. Add `const [isSaveFlushing, setIsSaveFlushing] = React.useState(false)`. `onSuccess`:
 ```ts
 onSuccess: async () => {
-  setIsFlushing(true)
-  try { await onSaved?.() } finally { setIsFlushing(false) }
+  setIsSaveFlushing(true)
+  try { await onSaved?.() } finally { setIsSaveFlushing(false) }
   onOpenChange(false)
 }
 ```
-Save button disabled/loading: `saveMutation.isPending || isFlushing`. Grid provides:
+`isSaving={saveMutation.isPending || isSaveFlushing}`. Grid provides:
 
 ```ts
 onSaved={async () => {
@@ -151,8 +162,8 @@ onSaved={async () => {
 |------|--------|
 | `components/poster-card.tsx` | Add `isRefreshing?: boolean` prop + spinner overlay |
 | `components/poster-grid.tsx` | Add `loadingTitles` state + helpers; wire `refreshMutation` with loading; wire `onSaved` callbacks for both dialogs |
-| `components/match-dialog.tsx` | Add `onSaved?: () => Promise<void>` prop + `isFlushing` state; remove self-managed invalidation; call `onSaved` in both `onSuccess` handlers; update button disabled state |
-| `components/collection-match-dialog.tsx` | Add `onSaved?: () => Promise<void>` prop + `isFlushing` state; remove self-managed invalidation; call `onSaved` in `onSuccess`; update button disabled state |
+| `components/match-dialog.tsx` | Add `onSaved?: () => Promise<void>` prop + `isSaveFlushing`/`isRemoveFlushing` states; remove self-managed invalidation; call `onSaved` in both `onSuccess` handlers; update `isSaving`/`isRemoving` |
+| `components/collection-match-dialog.tsx` | Add `onSaved?: () => Promise<void>` prop + `isSaveFlushing` state; remove self-managed invalidation; call `onSaved` in `onSuccess`; update `isSaving` |
 
 ---
 
