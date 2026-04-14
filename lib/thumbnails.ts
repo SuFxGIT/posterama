@@ -1,6 +1,7 @@
 // lib/thumbnails.ts — server-only
 import { readdirSync, statSync, unlinkSync } from "fs"
 import { join } from "path"
+import { createHash } from "crypto"
 import { THUMBS_DIR } from "@/lib/constants"
 import { logger } from "@/lib/logger"
 
@@ -39,4 +40,13 @@ export async function clearThumbnails(
     onProgress?.(deleted, files.length)
   }
   return { deleted }
+}
+
+/**
+ * Returns the deterministic WebP cache path for a given folder + decoded title.
+ * Uses a 16-char SHA-256 prefix of the decoded title as the filename key.
+ */
+export function thumbCachePath(folderId: string, decodedTitle: string): string {
+  const hash = createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
+  return join(THUMBS_DIR, `${folderId}_${hash}.webp`)
 }

@@ -2,10 +2,10 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { existsSync, mkdirSync, readFileSync, statSync } from "fs"
 import { join } from "path"
-import { createHash } from "crypto"
 import { getAssetFolderById } from "@/lib/db"
 import { THUMB_W, THUMB_H, THUMB_QUALITY, POSTER_FILENAMES } from "@/lib/posters"
 import { THUMBS_DIR } from "@/lib/constants"
+import { thumbCachePath } from "@/lib/thumbnails"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 
@@ -32,10 +32,8 @@ export async function GET(
   }
   const sourcePath = join(titleDir, posterFilename)
 
-  // 4. Compute deterministic cache filename
-  const hash = createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
-  const cacheFilename = `${id}_${hash}.webp`
-  const cachePath = join(THUMBS_DIR, cacheFilename)
+  // 4. Compute deterministic cache path
+  const cachePath = thumbCachePath(id, decodedTitle)
 
   // 5. Generate thumbnail if not cached or source is newer than cached thumb
   const cacheExists = existsSync(cachePath)

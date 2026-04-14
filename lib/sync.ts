@@ -51,6 +51,21 @@ export function upsertMediaAndMatch(
   })
 }
 
+/**
+ * Upserts a single media item standalone (no transaction, posterMatches untouched).
+ * Used by refreshCardData, which deliberately preserves the existing match row.
+ */
+export function upsertMediaItem(details: TmdbMovieDetails | TmdbTvDetails): void {
+  const now = Date.now()
+  db.insert(mediaItems)
+    .values({ ...details, syncedAt: now })
+    .onConflictDoUpdate({
+      target: [mediaItems.tmdbId, mediaItems.mediaType],
+      set: { ...details, syncedAt: now },
+    })
+    .run()
+}
+
 export type SyncError = { title: string; reason: string }
 
 export type FolderSyncResult = {
