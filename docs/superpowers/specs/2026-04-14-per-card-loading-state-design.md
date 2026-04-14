@@ -114,11 +114,11 @@ No `invalidateQueries` in the dialog. No `startLoading`/`stopLoading`. No flushi
 - `removeMutation.onSuccess` — same, with `toast.success("Match removed")`.
 - `isSaving={saveMutation.isPending}`, `isRemoving={removeMutation.isPending}` — unchanged, no extra states.
 
-**Note:** `["matches", folderId]` is now invalidated by `refreshCard` → No, it is not — `refreshCard` only invalidates `["posters"]`. The `matches` query still needs its own invalidation in `match-dialog.tsx`. Add it back:
+`refreshCard` only invalidates `["posters", folderId]`. The `["matches", folderId]` detail cache is not touched by it — keep that invalidation explicitly:
 ```ts
 onSuccess: () => {
-  void qc.invalidateQueries({ queryKey: ["matches", folderId] })  // keep — updates match detail cache
-  void refreshCard(dirTitle)   // handles ["posters"] + card overlay
+  void qc.invalidateQueries({ queryKey: ["matches", folderId] })  // own detail cache
+  void refreshCard(dirTitle)   // ["posters"] + card overlay
   toast.success("Match saved")
   onOpenChange(false)
 }
@@ -156,8 +156,10 @@ onSuccess: () => {
 
 ## 6. Notes
 
-- `refreshCard` is wrapped in `useCallback([qc, folderId])`. The context value object is re-created when `folderId` changes (never in practice) but stable otherwise — consumers do not re-render unnecessarily.
+- `refreshCard` is wrapped in `useCallback([qc, folderId])`. The context value is stable across renders — consumers do not re-render unnecessarily.
 - `refreshCard` uses `try/finally` internally so the overlay always clears even if `invalidateQueries` throws.
 - `refreshCard` only invalidates `["posters", folderId]`. Dialogs that also maintain a separate detail cache (e.g. `["matches"]`, `["collectionMatches"]`) keep their own `void qc.invalidateQueries(...)` call alongside `refreshCard` — that cache invalidation is their own concern, not the card's.
+- **Concurrent calls on the same title are not supported.** If `refreshCard(title)` is called while a previous call for that same title is still in flight, the first call to finish will clear the overlay prematurely. This cannot happen with the current mutations — dialogs close on `onSuccess` before a second call is possible, and the dropdown menu closes on item select. Future callers must ensure they cannot trigger `refreshCard` on the same title concurrently.
+- **Navigation during in-flight refresh:** if the user navigates away while `refreshCard` is running, the `setLoadingTitles` in `finally` fires after unmount. React 18 silently ignores setState on unmounted components — this is harmless.
 - Dialogs close immediately; the card overlay is the only in-progress signal after close. This is intentional — holding dialogs open waiting for refetch adds complexity with no user benefit.
 - Future mutations: one import (`usePosterLoading`), one call (`void refreshCard(dirTitle)`). That's the full integration cost.
