@@ -109,23 +109,34 @@ This refetches the full posters list. Cards briefly show their skeleton state, t
 - Add "Refresh Data" `DropdownMenuItem` in the first `DropdownMenuGroup`, above the separator. Shown for all cards (unmatched still benefits from thumb regen + season scan).
 
 ### `components/poster-grid.tsx`
-- Add `refreshMutation` using `useMutation`:
-  ```ts
+
+**Requires Per-Card Loading State to be implemented first** — uses `usePosterLoading()` from `PosterLoadingContext`.
+
+Add `refreshMutation` using `useMutation`. Call `const { startLoading, stopLoading } = usePosterLoading()` at component top (alongside existing hooks).
+
+```ts
+const refreshMutation = useMutation({
   mutationFn: async ({ title }: { title: string }) => {
     const res = await fetch(
       `/api/asset-folders/${folderId}/posters/${encodeURIComponent(title)}/refresh`,
       { method: "POST" }
     )
     if (!res.ok) throw new Error("Refresh failed")
-  }
-  ```
-- On success: `void qc.invalidateQueries({ queryKey: ["posters", folderId] })`
-- Toast: `"Data refreshed"` on success, `"Refresh failed"` on error.
-- Pass `onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}` to `PosterCard`.
+  },
+  onMutate: ({ title }) => { startLoading(title) },
+  onSuccess: async (_, { title }) => {
+    await qc.invalidateQueries({ queryKey: ["posters", folderId] })
+    stopLoading(title)
+    toast.success("Data refreshed")
+  },
+  onError: (_, { title }) => {
+    stopLoading(title)
+    toast.error("Refresh failed")
+  },
+})
+```
 
-### `components/match-dialog.tsx` (bug fix)
-- Both `onSuccess` handlers (save new match + update existing) currently only invalidate `["matches", folderId]`.
-- Add `void qc.invalidateQueries({ queryKey: ["posters", folderId] })` to both, so the broken-link icon updates after matching without a page refresh.
+Pass `onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}` to `PosterCard`.
 
 ### `components/collection-match-dialog.tsx`
 - Already correctly invalidates `["posters", folderId]` — no change needed.
@@ -141,8 +152,7 @@ This refetches the full posters list. Cards briefly show their skeleton state, t
 | `lib/media-refresh.ts` | New — `refreshCardData` |
 | `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts` | New POST route |
 | `components/poster-card.tsx` | Add `onRefreshData` prop + menu item |
-| `components/poster-grid.tsx` | Add `refreshMutation`, invalidate `["posters"]` on success, wire prop |
-| `components/match-dialog.tsx` | Add `["posters", folderId]` invalidation to both `onSuccess` handlers |
+| `components/poster-grid.tsx` | Add `refreshMutation` (uses `loadingTitles` infrastructure from Per-Card Loading State), wire `onRefreshData` prop |
 | `components/collection-match-dialog.tsx` | No change needed — already invalidates `["posters", folderId]` |
 
 ---
