@@ -150,3 +150,16 @@ export const apiCacheStats = sqliteTable("api_cache_stats", {
   misses:    integer("misses").notNull().default(0),
   sizeBytes: integer("size_bytes").notNull().default(0),
 })
+
+export const seasonPosterStates = sqliteTable(
+  "season_poster_states",
+  {
+    folderId:     text("folder_id").notNull(),
+    dirTitle:     text("dir_title").notNull(),
+    seasonNumber: integer("season_number").notNull(),
+    hasPoster:    integer("has_poster", { mode: "boolean" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.folderId, t.dirTitle, t.seasonNumber] })]
+)
+
+export type SeasonPosterState = typeof seasonPosterStates.$inferSelect

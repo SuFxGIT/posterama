@@ -15,6 +15,13 @@
       "when": 1744574400000,
       "tag": "0001_add_run_after_library_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1776110400000,
+      "tag": "0002_season_poster_states",
+      "breakpoints": true
     }
   ]
 }
