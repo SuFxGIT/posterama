@@ -98,6 +98,10 @@ Key differences from current:
 - The `mkdirSync` for `trashDestDir` is called lazily (only before first conflicting file), avoiding empty trash dirs when no conflict occurs.
 - Merging still happens even when `hadConflict` is true — the stale dir is always cleaned up.
 
+**Implementation note — cross-device copy:** The trash dir lives under `/config` and the stale dir lives under the asset folder path (e.g. `/assets`). These are separate Docker volume mounts. Use `copyFileSync` + `unlinkSync` for all file moves in this pass — never `renameSync`, which fails with `EXDEV` across mount boundaries.
+
+**Edge case — stale dir with subdirectories:** If the stale dir contains both files and subdirs, the per-file loop runs to completion (files moved to canonical or trash), then `readdirSync` detects the remaining subdirs and logs `normalize_stale_not_empty`. The stale dir is left on disk containing only subdirs; its files are already gone. This is the correct outcome — the WARN log records the trash path so quarantined files can be found, and the stale dir remains for manual subdir cleanup.
+
 ---
 
 ## Log Message Changes
