@@ -88,7 +88,7 @@ onError: (_, { title }) => {
 
 Currently, `match-dialog.tsx` manages its own invalidation in `onSuccess`. Move invalidation to the grid:
 
-- Remove `void qc.invalidateQueries({ queryKey: ["matches", folderId] })` from both `onSuccess` handlers in `match-dialog.tsx` (`saveMutation` and `deleteMutation`).
+- Remove `void qc.invalidateQueries({ queryKey: ["matches", folderId] })` from both `onSuccess` handlers in `match-dialog.tsx` (`saveMutation` and `removeMutation`).
 - Add `onSaved?: () => Promise<void>` prop to `MatchDialog`.
 - Add `const [isFlushing, setIsFlushing] = React.useState(false)` to the dialog component.
 - Both `onSuccess` handlers become:
@@ -99,7 +99,11 @@ Currently, `match-dialog.tsx` manages its own invalidation in `onSuccess`. Move 
     onOpenChange(false)
   }
   ```
-- The save/delete button's disabled/loading state becomes `mutation.isPending || isFlushing`. This keeps the button in loading state for the full round-trip including the refetch.
+- Wire `isFlushing` to the button that triggered it — **not** generically to both:
+  - `isSaving={saveMutation.isPending || (isFlushing && lastMutationRef.current === "save")}`
+  - `isRemoving={removeMutation.isPending || (isFlushing && lastMutationRef.current === "remove")}`
+  - Track which mutation last fired with `const lastMutationRef = React.useRef<"save" | "remove">("save")`, set in each `onMutate`.
+  - This ensures the correct button shows its spinner during the flush phase.
 - Grid provides:
   ```ts
   onSaved={async () => {
