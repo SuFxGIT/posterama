@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev --turbopack 2>&1 | grep -Ev '^\\s+GET /api/schedule [0-9]+ in '",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

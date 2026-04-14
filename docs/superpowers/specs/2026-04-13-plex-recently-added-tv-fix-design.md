@@ -47,16 +47,13 @@ TV path becomes a two-pass approach:
 
 **Pass 1** — call `buildShowRatingKeyMap(baseUrl, token, libraryKey)`.
 
-**Pass 2** — paginate episode items with `type=4`, `addedAt>>=sinceSeconds`, `sort=addedAt:desc`, `includeGuids=1`. Uses the existing raw URL construction (same as current movie path) to avoid percent-encoding `>>=`.
+**Pass 2** — paginate episode items using the same raw URL while-loop structure as the current movie path (the existing `while(true)` with `metadata.length < PAGE_SIZE` break), to preserve the `>>=` operator. Query params: `type=4`, `sort=addedAt:desc`, `includeGuids=1`, `X-Plex-Container-Start`, `X-Plex-Container-Size`, plus the raw `&addedAt>>=${sinceSeconds}` suffix appended after URLSearchParams.
 
 For each episode item:
-1. Extract `file` from `Media[0].Part[0].file` — skip if absent.
-2. Compute `dirName = dirNameFromFile(file, "tv")` (walks two levels up: episode → season → show folder).
-3. Look up `tmdbId` via `item.grandparentRatingKey` in the Pass 1 map.
-4. Build `guids`:
-   - If map has entry: `["tmdb://{tmdbId}"]` — provides a correct show-level TMDB GUID to `plex-watcher.ts`.
-   - If map has no entry (show has no TMDB GUID in Plex): fall back to the episode-level `(item.Guid ?? []).map(g => g.id)` — `parseTmdbGuid` will return null and `plex-watcher.ts` will skip gracefully.
-5. Collect `{ dirName, guids }`.
+1. Extract `file` from `Media?.[0]?.Part?.[0]?.file` — skip if absent.
+2. Compute `dirName = dirNameFromFile(file, "tv")`. This is an **existing private helper** in `lib/plex.ts` — for TV it returns `basename(dirname(dirname(file)))`, walking two levels up from episode file to show folder (e.g. `"/TV/Breaking Bad (2008)/S1/E01.mkv"` → `"Breaking Bad (2008)"`).
+3. Resolve show-level TMDB GUID: if `item.grandparentRatingKey` and `ratingKeyMap.get(item.grandparentRatingKey)` both exist, produce `guids = [\`tmdb://${tmdbId}\`]` (a correctly formatted TMDB GUID URI string). Otherwise produce `guids = []` — `parseTmdbGuid([])` returns null and `plex-watcher.ts` skips the item gracefully. **Do not fall back to episode-level GUIDs** — episode TMDB IDs are distinct from show TMDB IDs and would cause `getTvDetails` to return wrong data.
+4. Collect `{ dirName, guids }`.
 
 After Pass 2, deduplicate by `dirName` using a `Set` (same as current). Because episodes are fetched `addedAt:desc`, the first occurrence of each show is from its most recently added episode.
 
@@ -69,7 +66,24 @@ const ratingKeyMap = await buildShowRatingKeyMap(baseUrl, token, key)
 const pendingRatingKeys = new Set(ratingKeyMap.keys())
 ```
 
-Pass 2 is unchanged.
+`buildShowRatingKeyMap` returns only entries where a `tmdb://` GUID was present, so `pendingRatingKeys` is seeded with TMDB-matched shows only. The existing code seeded it with **all** shows (including those without a TMDB GUID). Pass 2 code is literally unchanged. Its key loop body is:
+
+```ts
+for (const item of metadata) {
+  const gpKey = item.grandparentRatingKey
+  if (!gpKey || !pendingRatingKeys.has(gpKey)) continue
+  const file = item.Media?.[0]?.Part?.[0]?.file
+  if (file) {
+    const dirName = dirNameFromFile(file, "tv")
+    const tmdbId = ratingKeyMap.get(gpKey)
+    if (tmdbId !== undefined) map[dirName] = tmdbId
+  }
+  pendingRatingKeys.delete(gpKey)   // drain regardless of file/tmdbId presence
+}
+if (pendingRatingKeys.size === 0) break  // early-exit condition
+```
+
+The drain (`pendingRatingKeys.delete`) runs for every `gpKey` that was in the set, including TMDB-less shows under the old seeding. Since those shows are now never seeded, Pass 2's loop sees fewer items to drain but still exits once all TMDB shows are resolved — producing identical output.
 
 ---
 
@@ -102,10 +116,10 @@ New tests in `lib/__tests__/plex.test.ts` under a new `describe("fetchRecentlyAd
 
 | Test | What it verifies |
 |------|-----------------|
-| TV two-pass: Pass 1 uses type=2 (no addedAt), Pass 2 uses type=4 (with addedAt) | Core fix |
-| TV: returns correct dirName (grandparent folder) and show-level TMDB GUID | Output correctness |
+| TV two-pass: Pass 1 uses type=2 (no addedAt), Pass 2 uses type=4 (with addedAt `>>=` suffix) | Core fix |
+| TV: returns correct `dirName` (grandparent folder) and show-level TMDB GUID string (`tmdb://N`) | Output correctness |
 | TV: deduplicates multiple episodes from the same show | Dedup logic |
-| TV: episode with no matching show in ratingKey map falls back to episode-level guids | Graceful fallback |
+| TV: episode whose `grandparentRatingKey` is absent from the map emits `guids = []` | Graceful fallback, no episode GUID leak |
 | Movie: addedAt filter applied, type=1, flat single-pass | Movie path unchanged |
 
 All use the existing `makeSequentialFetchMock` / `makeFetchMock` helpers.

@@ -362,7 +362,7 @@ export async function fetchPlexTmdbMap(
 
       if (pendingRatingKeys.size === 0) continue
 
-      // Pass 2 — fetch episode items (type=4) sorted by grandparentRatingKey.
+      // Pass 2 — fetch episode items (type=4).
       // One episode per show is sufficient; exit early once all shows are covered.
       {
         let offset = 0
@@ -370,7 +370,7 @@ export async function fetchPlexTmdbMap(
         while (offset < total && pendingRatingKeys.size > 0) {
           const { total: t, metadata } = await fetchPlexPage(
             baseUrl, token, key,
-            { type: "4", sort: "grandparentRatingKey:asc" },
+            { type: "4" },
             offset
           )
           total = t
