@@ -146,6 +146,7 @@ describe("refreshCardData", () => {
     await refreshCardData("f1", RAW_TITLE)
 
     expect(upsertMediaItem).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 1396 }))
+    expect(db.transaction).toHaveBeenCalled()
     expect(insertedRows).toHaveLength(4)
     expect(insertedRows).toEqual(
       expect.arrayContaining([

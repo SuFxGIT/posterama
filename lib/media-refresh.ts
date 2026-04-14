@@ -8,12 +8,14 @@ import { getMovieDetails, getTvDetails, TmdbConfigError, TmdbUpstreamError } fro
 import { upsertMediaItem } from "@/lib/sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath } from "@/lib/thumbnails"
+import { logger } from "@/lib/logger"
 
 export { TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
 
 const SEASON_RE = /^Season(\d+)\./i
 
 type SeasonEntry = { seasonNumber: number; hasPoster: boolean }
+type TmdbSeason = { season_number: number }
 
 export async function refreshCardData(folderId: string, rawTitle: string): Promise<void> {
   // 1. Load folder
@@ -33,11 +35,15 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
     fileList = readdirSync(titleDir)
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err
+    logger.debug({ msg: "refresh_dir_missing", folderId, decodedTitle })
   }
 
   // 4. Delete cached thumb
   const cachePath = thumbCachePath(folderId, decodedTitle)
-  if (existsSync(cachePath)) unlinkSync(cachePath)
+  if (existsSync(cachePath)) {
+    logger.debug({ msg: "refresh_thumb_deleted", folderId, decodedTitle })
+    unlinkSync(cachePath)
+  }
 
   // 5. Load match
   const match = db
@@ -54,18 +60,16 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
     const settings = getSettings()
     if (!settings?.tmdbApiKey) throw new TmdbConfigError()
 
-    const details =
-      match.mediaType === "movie"
-        ? await getMovieDetails(match.tmdbId, settings.tmdbApiKey)
-        : await getTvDetails(match.tmdbId, settings.tmdbApiKey)
+    logger.debug({ msg: "refresh_tmdb_fetch", folderId, decodedTitle, tmdbId: match.tmdbId, mediaType: match.mediaType })
 
     // Upsert mediaItems only — never touch posterMatches
-    upsertMediaItem(details)
-
-    // For matched TV: cross-reference TMDB season list against disk files
-    if (match.mediaType === "tv") {
-      type TmdbSeason = { season_number: number }
-      const tmdbSeasons = JSON.parse((details as { seasons: string }).seasons ?? "[]") as TmdbSeason[]
+    if (match.mediaType === "movie") {
+      const movieDetails = await getMovieDetails(match.tmdbId, settings.tmdbApiKey)
+      upsertMediaItem(movieDetails)
+    } else {
+      const tvDetails = await getTvDetails(match.tmdbId, settings.tmdbApiKey)
+      upsertMediaItem(tvDetails)
+      const tmdbSeasons = JSON.parse(tvDetails.seasons ?? "[]") as TmdbSeason[]
       for (const s of tmdbSeasons) {
         const re = new RegExp(`^Season${s.season_number}\\.`, "i")
         seasonEntries.push({
