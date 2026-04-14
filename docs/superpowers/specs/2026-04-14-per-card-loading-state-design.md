@@ -24,7 +24,7 @@ Add `isRefreshing?: boolean` prop. When `true`, render a `Skeleton` that fills t
 ```tsx
 if (isRefreshing) {
   return (
-    <div style={{ width: cardWidth }}>
+    <div>
       <Skeleton className="rounded-none" style={{ height: imgHeight }} />
       <div className="mt-2 flex flex-col gap-1">
         <Skeleton className="h-5 w-3/4" />
@@ -81,7 +81,9 @@ const refreshCard = React.useCallback(async (title: string) => {
 
 Wrap the returned JSX in:
 ```tsx
-<PosterLoadingContext.Provider value={{ refreshCard }}>
+const ctxValue = React.useMemo(() => ({ refreshCard }), [refreshCard])
+// ...
+<PosterLoadingContext.Provider value={ctxValue}>
   {/* existing grid JSX */}
 </PosterLoadingContext.Provider>
 ```
@@ -162,10 +164,10 @@ onSuccess: () => {
 
 ## 6. Notes
 
-- `refreshCard` is wrapped in `useCallback([qc, folderId])`. The context value is stable across renders — consumers do not re-render unnecessarily.
+- `refreshCard` is wrapped in `useCallback([qc, folderId])`, and the context value is wrapped in `useMemo(() => ({ refreshCard }), [refreshCard])`. The context value reference is stable across renders — consumers do not re-render unnecessarily.
 - `refreshCard` uses `try/finally` internally so the overlay always clears even if `invalidateQueries` throws.
 - `refreshCard` only invalidates `["posters", folderId]`. Dialogs that also maintain a separate detail cache (e.g. `["matches"]`, `["collectionMatches"]`) keep their own `void qc.invalidateQueries(...)` call alongside `refreshCard` — that cache invalidation is their own concern, not the card's.
 - **Concurrent calls on the same title are not supported.** If `refreshCard(title)` is called while a previous call for that same title is still in flight, the first call to finish will clear the overlay prematurely. This cannot happen with the current mutations — dialogs close on `onSuccess` before a second call is possible, and the dropdown menu closes on item select. Future callers must ensure they cannot trigger `refreshCard` on the same title concurrently.
-- **Navigation during in-flight refresh:** if the user navigates away while `refreshCard` is running, the `setLoadingTitles` in `finally` fires after unmount. React 18 silently ignores setState on unmounted components — this is harmless.
+- **Navigation during in-flight refresh:** if the user navigates away while `refreshCard` is running, the `setLoadingTitles` call in `finally` fires after the component unmounts. React 18 removed the warning for this pattern; the state update is processed but has no visible effect since the component tree is gone. Harmless.
 - Dialogs close immediately; the card overlay is the only in-progress signal after close. This is intentional — holding dialogs open waiting for refetch adds complexity with no user benefit.
 - Future mutations: one import (`usePosterLoading`), one call (`void refreshCard(dirTitle)`). That's the full integration cost.
