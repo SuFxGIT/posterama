@@ -1,0 +1,219 @@
+// @vitest-environment node
+import { vi, describe, it, expect, beforeEach } from "vitest"
+
+vi.mock("fs", () => ({
+  readdirSync: vi.fn(),
+  existsSync: vi.fn(),
+  unlinkSync: vi.fn(),
+}))
+
+vi.mock("@/lib/db", () => ({
+  db: {
+    select: vi.fn(),
+    insert: vi.fn(),
+    delete: vi.fn(),
+    transaction: vi.fn(),
+  },
+  getAssetFolderById: vi.fn(),
+  getSettings: vi.fn(),
+}))
+
+vi.mock("@/lib/schema", () => ({
+  posterMatches: {},
+  mediaItems: {},
+  seasonPosterStates: {},
+}))
+
+vi.mock("@/lib/tmdb", () => ({
+  TmdbConfigError: class TmdbConfigError extends Error {
+    constructor() { super("TMDB API key not configured") }
+  },
+  TmdbUpstreamError: class TmdbUpstreamError extends Error {
+    constructor(public readonly status: number) { super(`TMDB ${status}`) }
+  },
+  getMovieDetails: vi.fn(),
+  getTvDetails: vi.fn(),
+}))
+
+vi.mock("@/lib/api-utils", () => ({
+  sanitizeTitlePath: vi.fn(),
+}))
+
+vi.mock("@/lib/thumbnails", () => ({
+  thumbCachePath: vi.fn(),
+}))
+
+vi.mock("@/lib/sync", () => ({
+  upsertMediaItem: vi.fn(),
+}))
+
+import { readdirSync, existsSync, unlinkSync } from "fs"
+import { db, getAssetFolderById, getSettings } from "@/lib/db"
+import { getMovieDetails, getTvDetails } from "@/lib/tmdb"
+import { sanitizeTitlePath } from "@/lib/api-utils"
+import { thumbCachePath } from "@/lib/thumbnails"
+import { upsertMediaItem } from "@/lib/sync"
+import { refreshCardData } from "@/lib/media-refresh"
+
+const FOLDER = { id: "f1", path: "/media/Library", type: "movie" as const }
+const SETTINGS = { tmdbApiKey: "key123" }
+const DECODED = "Breaking Bad (2008)"
+const TITLE_DIR = "/media/Library/Breaking Bad (2008)"
+const RAW_TITLE = "Breaking%20Bad%20%282008%29"
+
+/** Helper: make db.select().from().where().get() return value. */
+function mockSelect(returnValue: unknown) {
+  const get = vi.fn().mockReturnValue(returnValue)
+  const where = vi.fn().mockReturnValue({ get })
+  const from = vi.fn().mockReturnValue({ where })
+  vi.mocked(db.select).mockReturnValueOnce({ from } as any)
+}
+
+/**
+ * Helper: make db.transaction() call its callback synchronously with a
+ * mock tx object. Returns the list of rows passed to tx.insert().values().
+ */
+function mockTransaction() {
+  const insertedRows: unknown[] = []
+  vi.mocked(db.transaction).mockImplementation((fn: (tx: any) => void) => {
+    const txRun = vi.fn()
+    const txInsert = vi.fn().mockImplementation(() => ({
+      values: vi.fn().mockImplementation((row) => {
+        insertedRows.push(row)
+        return { run: txRun }
+      }),
+    }))
+    const txDelete = vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({ run: txRun }),
+    })
+    fn({ insert: txInsert, delete: txDelete })
+  })
+  return insertedRows
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as any)
+  vi.mocked(getSettings).mockReturnValue(SETTINGS as any)
+  vi.mocked(sanitizeTitlePath).mockReturnValue({
+    ok: true,
+    decodedTitle: DECODED,
+    titleDir: TITLE_DIR,
+  })
+  vi.mocked(existsSync).mockReturnValue(false) // no cached thumb by default
+  vi.mocked(thumbCachePath).mockReturnValue("/config/thumbs/f1_aabbccddee001122.webp")
+})
+
+describe("refreshCardData", () => {
+  it("matched movie: mediaItems upserted, thumb deleted, posterMatches not touched", async () => {
+    vi.mocked(existsSync).mockReturnValue(true) // thumb exists
+    vi.mocked(readdirSync).mockReturnValue(["poster.jpg"] as any)
+    const match = { tmdbId: 603, mediaType: "movie", folderId: "f1", title: DECODED }
+    mockSelect(match)
+    const movieDetails = { tmdbId: 603, mediaType: "movie", title: "The Matrix", genres: "[]", seasons: null }
+    vi.mocked(getMovieDetails).mockResolvedValue(movieDetails as any)
+    mockTransaction()
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    // Thumb deleted using the shared helper
+    expect(thumbCachePath).toHaveBeenCalledWith("f1", DECODED)
+    expect(unlinkSync).toHaveBeenCalledWith("/config/thumbs/f1_aabbccddee001122.webp")
+    // TMDB fetched
+    expect(getMovieDetails).toHaveBeenCalledWith(603, "key123")
+    expect(getTvDetails).not.toHaveBeenCalled()
+    // mediaItems upserted via shared helper
+    expect(upsertMediaItem).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 603 }))
+    // posterMatches not modified
+    expect(db.delete).not.toHaveBeenCalled()
+  })
+
+  it("matched TV with seasons: season_poster_states rows match TMDB list with correct hasPoster", async () => {
+    vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg", "Season3.png"] as any)
+    const match = { tmdbId: 1396, mediaType: "tv", folderId: "f1", title: DECODED }
+    mockSelect(match)
+    // TMDB says 4 seasons; disk has Season1 and Season3
+    const tvDetails = {
+      tmdbId: 1396, mediaType: "tv", title: "Breaking Bad", genres: "[]",
+      seasons: JSON.stringify([
+        { season_number: 1 }, { season_number: 2 },
+        { season_number: 3 }, { season_number: 4 },
+      ]),
+    }
+    vi.mocked(getTvDetails).mockResolvedValue(tvDetails as any)
+    const insertedRows = mockTransaction()
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    expect(upsertMediaItem).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 1396 }))
+    expect(insertedRows).toHaveLength(4)
+    expect(insertedRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ seasonNumber: 1, hasPoster: true }),
+        expect.objectContaining({ seasonNumber: 2, hasPoster: false }),
+        expect.objectContaining({ seasonNumber: 3, hasPoster: true }),
+        expect.objectContaining({ seasonNumber: 4, hasPoster: false }),
+      ])
+    )
+  })
+
+  it("unmatched card: no TMDB call, no mediaItems upsert, season rows only for files that exist", async () => {
+    vi.mocked(readdirSync).mockReturnValue(["Season2.jpg", "Season5.png"] as any)
+    mockSelect(undefined) // no match
+    const insertedRows = mockTransaction()
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    expect(getMovieDetails).not.toHaveBeenCalled()
+    expect(getTvDetails).not.toHaveBeenCalled()
+    expect(upsertMediaItem).not.toHaveBeenCalled()
+    expect(insertedRows).toHaveLength(2)
+    expect(insertedRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ seasonNumber: 2, hasPoster: true }),
+        expect.objectContaining({ seasonNumber: 5, hasPoster: true }),
+      ])
+    )
+  })
+
+  it("missing poster file: completes without error, no season rows", async () => {
+    vi.mocked(readdirSync).mockReturnValue(["nfo.xml"] as any) // no poster, no season files
+    mockSelect(undefined)
+    const insertedRows = mockTransaction()
+
+    await expect(refreshCardData("f1", RAW_TITLE)).resolves.toBeUndefined()
+    expect(insertedRows).toHaveLength(0)
+  })
+
+  it("ENOENT (dir deleted): stale season rows purged, cached thumb deleted, resolves without error", async () => {
+    vi.mocked(existsSync).mockReturnValue(true) // thumb exists
+    vi.mocked(readdirSync).mockImplementation(() => {
+      const err = Object.assign(new Error("ENOENT"), { code: "ENOENT" })
+      throw err
+    })
+    mockSelect(undefined)
+    const insertedRows = mockTransaction()
+
+    await expect(refreshCardData("f1", RAW_TITLE)).resolves.toBeUndefined()
+    // Thumb deleted even when dir is gone
+    expect(unlinkSync).toHaveBeenCalledWith("/config/thumbs/f1_aabbccddee001122.webp")
+    // Transaction ran (to purge stale rows) with zero inserts
+    expect(db.transaction).toHaveBeenCalled()
+    expect(insertedRows).toHaveLength(0)
+  })
+
+  it("unknown folder: throws NOT_FOUND", async () => {
+    vi.mocked(getAssetFolderById).mockReturnValue(undefined)
+
+    await expect(refreshCardData("missing", RAW_TITLE)).rejects.toThrow("NOT_FOUND")
+  })
+
+  it("path traversal: throws INVALID_PATH with correct status", async () => {
+    vi.mocked(sanitizeTitlePath).mockReturnValue({ ok: false, status: 403 })
+
+    const err = await refreshCardData("f1", "../../../etc/passwd").catch((e) => e)
+    expect(err).toBeInstanceOf(Error)
+    expect(err.message).toBe("INVALID_PATH")
+    expect((err as Error & { status: number }).status).toBe(403)
+  })
+})
