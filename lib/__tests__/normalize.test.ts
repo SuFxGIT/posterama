@@ -38,16 +38,12 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-vi.mock("@/lib/posters", () => ({
-  POSTER_FILENAMES: ["poster.jpg", "poster.jpeg", "poster.png", "poster.webp"],
-}))
-
 import * as fs from "fs"
 import { db, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
 import { refreshFolderStats } from "@/lib/folder-stats"
-import { normalizeFolders, _normalizeTitle, _jaroWinkler, _isSafeToNormalize } from "@/lib/normalize"
+import { normalizeFolders, _normalizeTitle, _jaroWinkler, _isSafeToNormalize, _partitionDirFiles } from "@/lib/normalize"
 
 // ---------------------------------------------------------------------------
 // _normalizeTitle
@@ -152,7 +148,62 @@ describe("_isSafeToNormalize", () => {
   })
 })
 
+// Utility: creates a minimal Dirent-like object for readdirSync mocks
+function makeDirent(name: string, isFile = true) {
+  return { name, isFile: () => isFile, isDirectory: () => !isFile }
+}
 
+// ---------------------------------------------------------------------------
+// _partitionDirFiles
+// ---------------------------------------------------------------------------
+
+describe("_partitionDirFiles", () => {
+  it("classifies a .jpg as an image stem", () => {
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("poster.jpg")] as any)
+    const result = _partitionDirFiles("/some/dir")
+    expect(result.imageStems).toEqual(new Map([["poster", "poster.jpg"]]))
+    expect(result.otherFiles).toEqual(new Set())
+  })
+
+  it("classifies a .webp as an image stem", () => {
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("Season01.webp")] as any)
+    const result = _partitionDirFiles("/some/dir")
+    expect(result.imageStems).toEqual(new Map([["Season01", "Season01.webp"]]))
+    expect(result.otherFiles).toEqual(new Set())
+  })
+
+  it("classifies a .json as an other file", () => {
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("meta.json")] as any)
+    const result = _partitionDirFiles("/some/dir")
+    expect(result.imageStems).toEqual(new Map())
+    expect(result.otherFiles).toEqual(new Set(["meta.json"]))
+  })
+
+  it("handles a mixed directory", () => {
+    vi.mocked(fs.readdirSync).mockReturnValue([
+      makeDirent("poster.jpg"),
+      makeDirent("Season01.webp"),
+      makeDirent("meta.json"),
+    ] as any)
+    const result = _partitionDirFiles("/some/dir")
+    expect(result.imageStems).toEqual(new Map([["poster", "poster.jpg"], ["Season01", "Season01.webp"]]))
+    expect(result.otherFiles).toEqual(new Set(["meta.json"]))
+  })
+
+  it("ignores subdirectory entries", () => {
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("Season 1", false)] as any)
+    const result = _partitionDirFiles("/some/dir")
+    expect(result.imageStems).toEqual(new Map())
+    expect(result.otherFiles).toEqual(new Set())
+  })
+
+  it("returns empty collections for an empty directory", () => {
+    vi.mocked(fs.readdirSync).mockReturnValue([] as any)
+    const result = _partitionDirFiles("/some/dir")
+    expect(result.imageStems).toEqual(new Map())
+    expect(result.otherFiles).toEqual(new Set())
+  })
+})
 
 // Helper: build a fluent Drizzle mock chain ending with the given value
 function mockSelect(returnValue: unknown) {

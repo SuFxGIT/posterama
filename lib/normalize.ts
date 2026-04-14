@@ -8,7 +8,7 @@ import {
   rmdirSync,
   unlinkSync,
 } from "fs"
-import { join } from "path"
+import { join, extname, basename } from "path"
 import { and, eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { assetFolders, posterMatches, parsePlexKeys } from "@/lib/schema"
@@ -155,6 +155,28 @@ export function _isSafeToNormalize(
   }
 
   return true
+}
+
+const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"])
+
+/** Exported for testing only — prefixed to discourage external use. */
+export function _partitionDirFiles(dirPath: string): {
+  imageStems: Map<string, string>   // stem → filename  (e.g. "poster" → "poster.jpg")
+  otherFiles: Set<string>           // full filename    (e.g. "meta.json")
+} {
+  const imageStems = new Map<string, string>()
+  const otherFiles = new Set<string>()
+  const entries = readdirSync(dirPath, { withFileTypes: true })
+  for (const entry of entries) {
+    if (!entry.isFile()) continue
+    const ext = extname(entry.name).toLowerCase()
+    if (IMAGE_EXTENSIONS.has(ext)) {
+      imageStems.set(basename(entry.name, ext), entry.name)
+    } else {
+      otherFiles.add(entry.name)
+    }
+  }
+  return { imageStems, otherFiles }
 }
 
 // ---------------------------------------------------------------------------
