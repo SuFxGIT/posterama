@@ -23,18 +23,18 @@ import { DIR_YEAR_RE } from "@/lib/utils"
 // Pure helpers for normalize safety guards
 // ---------------------------------------------------------------------------
 
-const STOP_WORDS = new Set([
-  "a","an","the","and","of","in","to","for","with","at","by","from","on",
-])
+const STOP_WORDS = new Set(["a", "an", "the"])
 
 /** Exported for testing only — prefixed to discourage external use. */
 export function _normalizeTitle(dirName: string): string {
-  return dirName
+  const words = dirName
     .replace(DIR_YEAR_RE, "")   // remove (YEAR)
     .trim()
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w.length > 0 && !STOP_WORDS.has(w))
+    .filter((w) => w.length > 0)
+  const filtered = words.filter((w) => !STOP_WORDS.has(w))
+  return (filtered.length > 0 ? filtered : words)
     .join("")
     .replace(/[^a-z]/g, "")     // keep only [a-z]
 }

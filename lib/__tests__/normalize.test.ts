@@ -67,8 +67,8 @@ describe("_normalizeTitle", () => {
     expect(_normalizeTitle("Schindler's List (1993)")).toBe("schindlerslist")
   })
 
-  it("returns empty string for all-stopword title", () => {
-    expect(_normalizeTitle("The (2020)")).toBe("")
+  it("falls back to unfiltered words when stop words would produce empty string", () => {
+    expect(_normalizeTitle("The (2020)")).toBe("the")
   })
 
   it("handles title with no year", () => {
