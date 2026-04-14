@@ -59,6 +59,12 @@ export function PosterCard({
   const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
 
+  React.useEffect(() => {
+    if (!hasPoster) return
+    const timer = setTimeout(() => setImgState("loading"), LOAD_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [hasPoster])
+
   if (isRefreshing) {
     return (
       <div>
@@ -79,12 +85,6 @@ export function PosterCard({
   } else if (!isMatched) {
     unlinkColor = "text-destructive"; unlinkTooltip = "Unmatched"
   }
-
-  React.useEffect(() => {
-    if (!hasPoster) return
-    const timer = setTimeout(() => setImgState("loading"), LOAD_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [hasPoster])
 
   return (
     <div style={{ width: cardWidth }} className="group flex flex-col shrink-0">
