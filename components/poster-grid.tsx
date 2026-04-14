@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { PosterToolbar } from "@/components/poster-toolbar"
 import { usePosterFilters } from "@/hooks/use-poster-filters"
+import { PosterLoadingContext } from "@/components/poster-loading-context"
 import type { PosterItem } from "@/lib/posters"
 import { CARD_GAP, CARD_META_HEIGHT, GRID_PADDING, CARD_SIZE_MIN_WIDTH } from "@/lib/posters"
 import type { CardSize } from "@/lib/posters"
@@ -106,6 +107,20 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const [collectionMatchTitle, setCollectionMatchTitle] = React.useState<string | null>(null)
 
   const qc = useQueryClient()
+
+  const [loadingTitles, setLoadingTitles] = React.useState<ReadonlySet<string>>(new Set<string>())
+
+  const refreshCard = React.useCallback(async (title: string) => {
+    setLoadingTitles(prev => new Set(prev).add(title))
+    try {
+      await qc.invalidateQueries({ queryKey: ["posters", folderId] })
+    } finally {
+      setLoadingTitles(prev => { const s = new Set(prev); s.delete(title); return s })
+    }
+  }, [qc, folderId])
+
+  const ctxValue = React.useMemo(() => ({ refreshCard }), [refreshCard])
+
   const deleteMutation = useMutation({
     mutationFn: (title: string) => deletePosterTitle(folderId, title),
     onSuccess: () => {
@@ -172,7 +187,8 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   })
 
   return (
-    <div className="flex h-full flex-col">
+    <PosterLoadingContext.Provider value={ctxValue}>
+      <div className="flex h-full flex-col">
       <PosterToolbar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -255,6 +271,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     thumbUrl={poster.thumbUrl}
                     cardWidth={cardWidth}
                     hasPoster={poster.hasPoster}
+                    isRefreshing={loadingTitles.has(poster.dirTitle)}
                     onDeleteFolder={() => setPendingDelete(poster.dirTitle)}
                     isMatchEligible={!poster.isCollection && (poster.isMatched || parseDirectoryTitle(poster.dirTitle).strategy !== "none")}
                     onMatchClick={() => setMatchDialogTitle(poster.dirTitle)}
@@ -309,6 +326,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           currentMatch={collectionMatches[collectionMatchTitle] ?? null}
         />
       )}
-    </div>
+      </div>
+    </PosterLoadingContext.Provider>
   )
 }

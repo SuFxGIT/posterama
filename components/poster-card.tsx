@@ -40,6 +40,7 @@ type PosterCardProps = {
   thumbUrl: string
   cardWidth: number
   hasPoster: boolean
+  isRefreshing?: boolean
   onDeleteFolder?: () => void
   onEditPoster?: () => void
   isMatchEligible?: boolean
@@ -50,13 +51,25 @@ type PosterCardProps = {
 export function PosterCard({
   dirTitle, displayTitle, year, isMatched,
   isCollection, collectionMatchState,
-  thumbUrl, cardWidth, hasPoster,
+  thumbUrl, cardWidth, hasPoster, isRefreshing,
   onDeleteFolder, onEditPoster,
   isMatchEligible, onMatchClick, onCollectionMatchClick,
 }: PosterCardProps) {
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
+
+  if (isRefreshing) {
+    return (
+      <div>
+        <Skeleton className="rounded-none" style={{ height: imgHeight }} />
+        <div className="mt-2 flex flex-col gap-1">
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-6 w-1/2" />
+        </div>
+      </div>
+    )
+  }
 
   let unlinkColor: string | null = null
   let unlinkTooltip: string | null = null
