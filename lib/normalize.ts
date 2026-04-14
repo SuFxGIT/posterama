@@ -270,7 +270,7 @@ export async function normalizeFolders(
       const canonicalDirName = tmdbToDir.get(tmdbId)
       if (!canonicalDirName) {
         skipped += group.length - 1  // all stale dirs would be skipped
-        logger.info({ msg: "normalize_skipped_not_in_plex", detail: `Skipped tmdbId ${tmdbId} — not found in Plex library`, folderId: folder.id, tmdbId })
+        logger.info({ msg: "normalize_skipped_not_in_plex", detail: `Skipped tmdbId ${tmdbId} — not found in Plex library`, folderId: folder.id, tmdbId, dirs: group.map((r) => r.title) })
         continue
       }
 
