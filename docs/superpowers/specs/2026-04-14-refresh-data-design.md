@@ -36,7 +36,7 @@ export type SeasonPosterState = typeof seasonPosterStates.$inferSelect
 - **Matched TV:** after TMDB fetch, iterate `JSON.parse(details.seasons)` (the full TMDB season list) → for each `season_number`, `hasPoster = fileList.some(f => seasonRegex returns N)`. This produces rows with `hasPoster=false` for missing seasons, enabling future grid filter.
 - **Unmatched or movie:** only insert rows where a `Season<N>.*` file actually exists (no TMDB data to infer expected seasons from).
 
-Upsert pattern: `INSERT OR REPLACE` (delete old rows for `(folderId, dirTitle)` then insert new batch) within a transaction, so stale season entries are removed when files disappear.
+Upsert pattern: within a single transaction, `DELETE FROM season_poster_states WHERE folder_id = ? AND dir_title = ?`, then `INSERT` the new batch (zero rows is valid — covers the ENOENT case where the dir is gone). This ensures stale season entries are fully removed when files disappear or season numbers change. Do **not** use `INSERT OR REPLACE` — it only removes exact PK conflicts and will leave rows for season numbers absent from the new batch.
 
 ---
 
@@ -58,26 +58,26 @@ export type RefreshResult = {
 Steps:
 
 1. **Load folder** — `getAssetFolderById(folderId)`. Throw `Error("NOT_FOUND")` if missing.
-2. **Sanitize path** — call `sanitizeTitlePath(title, folder.path)`. Throw `Error("INVALID_PATH")` if not ok.
-3. **Scan dir** — `readdirSync(titleDir)` → detect poster file (first match in `POSTER_FILENAMES`) + `mtime`.
-4. **Delete cached thumb** — compute `hash = sha256(title).slice(0, 16)`, `cachePath = join(THUMBS_DIR, "${folderId}_${hash}.webp")`. If file exists, `unlinkSync(cachePath)`. Thumb route auto-regenerates on next request.
+2. **Sanitize path** — call `sanitizeTitlePath(title, folder.path)`. If not ok, throw `Object.assign(new Error("INVALID_PATH"), { status: result.status })` — preserves the `400` (bad decode / slash) vs `403` (path traversal) distinction for the route handler.
+3. **Scan dir** — `readdirSync(titleDir, ...)`. If it throws `ENOENT` (title dir deleted since last sync), set `fileList = []`, `hasPoster = false`, `modifiedAt = 0`, then continue the normal flow (execute Steps 4–8 using the empty list — do not return early). This ensures the cached thumb is deleted and stale `season_poster_states` rows are purged. Otherwise detect poster file (first match in `POSTER_FILENAMES`) + `mtime`.
+4. **Delete cached thumb** — `decodedTitle` comes from the `sanitizeTitlePath` result (Step 2). Compute `hash = sha256(decodedTitle).slice(0, 16)`, `cachePath = join(THUMBS_DIR, "${folderId}_${hash}.webp")`. If file exists, `unlinkSync(cachePath)`. Thumb route auto-regenerates on next request (its `sourceNewer` check causes a miss when cache is absent).
 5. **Scan season posters** — apply `/^Season(\d+)\./i` to file list, collect `{ seasonNumber, hasPoster }` entries.
 6. **Load match** — query `posterMatches` for `(folderId, title)`.
 7. **TMDB re-fetch** (only if match row exists):
-   - Get TMDB API key from settings; throw `TmdbConfigError` if missing.
+   - Call `getSettings()`. If it returns `null`, or if `settings.tmdbApiKey` is falsy, throw `TmdbConfigError`.
    - Call `getMovieDetails(tmdbId, apiKey)` or `getTvDetails(tmdbId, apiKey)` based on `mediaType`.
    - Upsert **only `mediaItems`** — never touch `posterMatches` (preserves `matchSource`/`matchedAt`).
 8. **Upsert `season_poster_states`** — delete existing rows for `(folderId, title)` and insert new batch (see Section 1 logic).
 9. **Build `displayTitle`/`year`** — from upserted `mediaItems` if matched; from `parseDirectoryTitle` otherwise.
 10. **Return** `RefreshResult`.
 
-**Errors propagate to the route handler** which maps them to HTTP status codes.
+**Errors propagate to the route handler** which maps them to HTTP status codes. `parseDirectoryTitle` returns a discriminated union — for `strategy === "search"` use `.title` and `.year`; for all other strategies ("none", "tmdb-id", "imdb-id") fall back to `dirTitle` as `displayTitle` and `null` as `year`.
 
 ---
 
 ## 3. Migration
 
-Add `drizzle/migrations/0001_season_poster_states.sql`:
+Add `drizzle/migrations/0002_season_poster_states.sql`:
 
 ```sql
 CREATE TABLE IF NOT EXISTS "season_poster_states" (
@@ -100,7 +100,7 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
 - Decode `id` and `title` from params.
 - Call `refreshCardData(id, decodedTitle)`.
 - Return `200` with `RefreshResult` JSON on success.
-- Map errors: `NOT_FOUND` → 404, `INVALID_PATH` → 400/403, `TmdbConfigError` → 422, other → 500.
+- Map errors: `NOT_FOUND` → 404, `INVALID_PATH` → use `err.status` (400 or 403), `TmdbConfigError` → 422, `TmdbUpstreamError` → 502, other → 500.
 
 ---
 
@@ -126,7 +126,7 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
   ```ts
   thumbUrl: `/api/asset-folders/${folderId}/thumb/${encodeURIComponent(title)}?v=${result.modifiedAt}`
   ```
-  Also update `hasPoster`, `displayTitle`, `year`.
+  Also update `hasPoster`, `displayTitle`, `year`, `modifiedAt`.
 - Toast: `"Data refreshed"` on success, `"Refresh failed"` on error.
 - Pass `onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}` to `PosterCard`.
 
@@ -137,7 +137,7 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
 | File | Change |
 |------|--------|
 | `lib/schema.ts` | Add `seasonPosterStates` table + `SeasonPosterState` type |
-| `drizzle/migrations/0001_season_poster_states.sql` | New migration |
+| `drizzle/migrations/0002_season_poster_states.sql` | New migration |
 | `lib/media-refresh.ts` | New — `refreshCardData` + `RefreshResult` |
 | `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts` | New POST route |
 | `components/poster-card.tsx` | Add `onRefreshData` prop + menu item |
