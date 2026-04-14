@@ -100,9 +100,9 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
 
 All mutations that change card state call:
 ```ts
-void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+void refreshCard(title)
 ```
-This refetches the full posters list. Cards briefly show their skeleton state, then update. No in-place patching — no field enumeration, no stale state.
+`refreshCard` (from `PosterLoadingContext`, defined in `PosterGrid`) shows the card skeleton, awaits `qc.invalidateQueries({ queryKey: ["posters", folderId] })`, then clears the skeleton. No in-place patching — no field enumeration, no stale state.
 
 ### `components/poster-card.tsx`
 - Add `onRefreshData?: () => void` prop.
@@ -110,9 +110,9 @@ This refetches the full posters list. Cards briefly show their skeleton state, t
 
 ### `components/poster-grid.tsx`
 
-**Requires Per-Card Loading State to be implemented first** — uses `usePosterLoading()` from `PosterLoadingContext`.
+**Requires Per-Card Loading State to be implemented first** — `PosterGrid` is the context *provider* for `PosterLoadingContext` and already defines `refreshCard` via `useCallback` from that implementation. Do **not** call `usePosterLoading()` here (Grid is the provider, not a consumer — it would throw).
 
-Add `refreshMutation` using `useMutation`. Call `const { refreshCard } = usePosterLoading()` at component top (alongside existing hooks).
+Add `refreshMutation` using `useMutation`. `refreshCard` is already in scope from the Per-Card Loading State `useCallback`.
 
 ```ts
 const refreshMutation = useMutation({
@@ -136,7 +136,7 @@ const refreshMutation = useMutation({
 Pass `onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}` to `PosterCard`.
 
 ### `components/collection-match-dialog.tsx`
-- Already correctly invalidates `["posters", folderId]` — no change needed.
+- Already updated by the Per-Card Loading State implementation to call `void refreshCard(dirTitle)` — no change needed.
 
 ---
 
@@ -150,7 +150,7 @@ Pass `onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}` 
 | `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts` | New POST route |
 | `components/poster-card.tsx` | Add `onRefreshData` prop + menu item |
 | `components/poster-grid.tsx` | Add `refreshMutation` (uses `loadingTitles` infrastructure from Per-Card Loading State), wire `onRefreshData` prop |
-| `components/collection-match-dialog.tsx` | No change needed — already invalidates `["posters", folderId]` |
+| `components/collection-match-dialog.tsx` | No change needed — already calls `refreshCard` via Per-Card Loading State |
 
 ---
 
