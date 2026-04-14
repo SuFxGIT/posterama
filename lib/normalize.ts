@@ -13,7 +13,6 @@ import { and, eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { assetFolders, posterMatches, parsePlexKeys } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
-import { POSTER_FILENAMES } from "@/lib/posters"
 import { refreshFolderStats } from "@/lib/folder-stats"
 import { logger } from "@/lib/logger"
 import { DIR_YEAR_RE } from "@/lib/utils"
@@ -301,15 +300,14 @@ export async function normalizeFolders(
             continue
           }
           if (!_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
-          const canonicalHasPoster = POSTER_FILENAMES.some((f) =>
-            existsSync(join(canonicalPath, f))
-          )
-          const stalePosterFilename = POSTER_FILENAMES.find((f) =>
-            existsSync(join(folder.path, staleDir, f))
-          )
-          const staleHasPoster = !!stalePosterFilename
+          const staleFiles = _partitionDirFiles(stalePath)
+          const canonicalFiles = _partitionDirFiles(canonicalPath)
 
-          if (canonicalHasPoster && staleHasPoster) {
+          const hasConflict =
+            [...staleFiles.imageStems.keys()].some((stem) => canonicalFiles.imageStems.has(stem)) ||
+            [...staleFiles.otherFiles].some((f) => canonicalFiles.otherFiles.has(f))
+
+          if (hasConflict) {
             conflicts++
             logger.info({
               msg: "normalize_conflict",
@@ -321,12 +319,9 @@ export async function normalizeFolders(
             continue
           }
 
-          if (staleHasPoster && stalePosterFilename) {
-            copyFileSync(
-              join(folder.path, staleDir, stalePosterFilename),
-              join(canonicalPath, stalePosterFilename)
-            )
-            unlinkSync(join(folder.path, staleDir, stalePosterFilename))
+          for (const filename of [...staleFiles.imageStems.values(), ...staleFiles.otherFiles]) {
+            copyFileSync(join(stalePath, filename), join(canonicalPath, filename))
+            unlinkSync(join(stalePath, filename))
           }
 
           const remaining = readdirSync(join(folder.path, staleDir))

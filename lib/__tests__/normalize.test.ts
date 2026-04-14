@@ -43,6 +43,7 @@ import { db, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
 import { refreshFolderStats } from "@/lib/folder-stats"
+import { logger } from "@/lib/logger"
 import { normalizeFolders, _normalizeTitle, _jaroWinkler, _isSafeToNormalize, _partitionDirFiles } from "@/lib/normalize"
 
 // ---------------------------------------------------------------------------
@@ -347,27 +348,32 @@ describe("normalizeFolders — orphan pruning", () => {
 
 describe("normalizeFolders — merge pass", () => {
   it("moves poster from stale to canonical, deletes stale dir and DB row", async () => {
-    // folders
     mockSelect([FOLDER])
-    // posterMatches for folder
     const rows = [
       { folderId: "f1", title: "Ready or Not (2019)", tmdbId: 503919, mediaType: "movie", matchSource: "search", matchedAt: 1000 },
       { folderId: "f1", title: "Ready or Not",        tmdbId: 503919, mediaType: "movie", matchSource: "plex",   matchedAt: 2000 },
     ]
     mockSelect(rows)
-
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not": 503919 })
-    // canonical exists on disk, stale dir also exists on disk (not orphaned)
+
+    // Both dirs exist on disk (not orphaned)
     vi.mocked(fs.existsSync).mockImplementation((p: any) => {
       if (String(p) === "/media/movies/Ready or Not (2019)") return true
-      if (String(p).endsWith("Ready or Not")) return true
-      if (String(p).endsWith("poster.jpg") && String(p).includes("Ready or Not (2019)")) return true
-      if (String(p).endsWith("poster.jpg") && String(p).includes("Ready or Not/")) return false
+      if (String(p) === "/media/movies/Ready or Not") return true
       return false
     })
-    vi.mocked(fs.readdirSync).mockReturnValue([] as any)
+
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (opts?.withFileTypes) {
+        // _partitionDirFiles calls: stale dir has poster.jpg, canonical dir has none
+        if (String(p) === "/media/movies/Ready or Not (2019)") return [makeDirent("poster.jpg")] as any
+        if (String(p) === "/media/movies/Ready or Not") return [] as any
+      }
+      // post-move empty check (no withFileTypes)
+      return [] as any
+    })
+
     mockDelete()
-    mockInsert() // not called in this path since canonical exists
 
     const result = await normalizeFolders()
     expect(fs.copyFileSync).toHaveBeenCalledWith(
@@ -388,10 +394,18 @@ describe("normalizeFolders — merge pass", () => {
       { folderId: "f1", title: "Dir B", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 2000 },
     ]
     mockSelect(rows)
-
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 1 })
-    // both have poster.jpg
+
+    // Both dirs exist on disk
     vi.mocked(fs.existsSync).mockReturnValue(true)
+
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (opts?.withFileTypes) {
+        // Both dirs have poster.jpg → same stem → conflict
+        return [makeDirent("poster.jpg")] as any
+      }
+      return [] as any
+    })
 
     const result = await normalizeFolders()
     expect(fs.copyFileSync).not.toHaveBeenCalled()
@@ -399,29 +413,178 @@ describe("normalizeFolders — merge pass", () => {
     expect(result.merged).toBe(0)
   })
 
-  it("skips stale dir when files remain after removing poster", async () => {
+  it("counts conflict when stale has poster.jpg and canonical has poster.png (same stem, different ext)", async () => {
     mockSelect([FOLDER])
     const rows = [
-      { folderId: "f1", title: "Interstellar",        tmdbId: 99, mediaType: "movie", matchSource: "plex",   matchedAt: 1000 },
-      { folderId: "f1", title: "Interstellar (2014)", tmdbId: 99, mediaType: "movie", matchSource: "search", matchedAt: 2000 },
+      { folderId: "f1", title: "Dir A", tmdbId: 2, mediaType: "movie", matchSource: "plex", matchedAt: 1000 },
+      { folderId: "f1", title: "Dir B", tmdbId: 2, mediaType: "movie", matchSource: "plex", matchedAt: 2000 },
     ]
     mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 2 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
 
-    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Interstellar: 99 })
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any
+      if (String(p).endsWith("Dir A")) return [makeDirent("poster.png")] as any  // canonical
+      return [makeDirent("poster.jpg")] as any  // stale
+    })
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).not.toHaveBeenCalled()
+    expect(result.conflicts).toBe(1)
+  })
+
+  it("counts conflict when stale has Season01.jpg and canonical has Season01.webp (same stem)", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Dir A", tmdbId: 3, mediaType: "tv", matchSource: "plex", matchedAt: 1000 },
+      { folderId: "f1", title: "Dir B", tmdbId: 3, mediaType: "tv", matchSource: "plex", matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 3 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any
+      if (String(p).endsWith("Dir A")) return [makeDirent("Season01.webp")] as any
+      return [makeDirent("Season01.jpg")] as any
+    })
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).not.toHaveBeenCalled()
+    expect(result.conflicts).toBe(1)
+  })
+
+  it("counts conflict when stale and canonical share an exact non-image filename", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Dir A", tmdbId: 4, mediaType: "movie", matchSource: "plex", matchedAt: 1000 },
+      { folderId: "f1", title: "Dir B", tmdbId: 4, mediaType: "movie", matchSource: "plex", matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 4 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any
+      return [makeDirent("meta.json")] as any  // both dirs have meta.json
+    })
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).not.toHaveBeenCalled()
+    expect(result.conflicts).toBe(1)
+  })
+
+  it("does NOT conflict when stale has meta.json and canonical has meta.yml (different filenames)", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Dir A", tmdbId: 5, mediaType: "movie", matchSource: "plex", matchedAt: 1000 },
+      { folderId: "f1", title: "Dir B", tmdbId: 5, mediaType: "movie", matchSource: "plex", matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 5 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any
+      if (String(p).endsWith("Dir A")) return [makeDirent("meta.yml")] as any
+      return [makeDirent("meta.json")] as any
+    })
+
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).toHaveBeenCalledWith(
+      expect.stringContaining("Dir B/meta.json"),
+      expect.stringContaining("Dir A/meta.json")
+    )
+    expect(result.merged).toBe(1)
+    expect(result.conflicts).toBe(0)
+  })
+
+  it("moves all files (poster + season) when no conflict, deletes stale dir", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Show A",        tmdbId: 10, mediaType: "tv", matchSource: "plex",   matchedAt: 1000 },
+      { folderId: "f1", title: "Show A (2021)", tmdbId: 10, mediaType: "tv", matchSource: "search", matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Show A": 10 })
+
+    // Both dirs exist on disk
     vi.mocked(fs.existsSync).mockImplementation((p: any) => {
-      // canonical has no poster, stale has poster
-      if (String(p).includes("Interstellar (2014)/poster")) return true
-      if (String(p).includes("Interstellar/poster")) return false
-      if (String(p).endsWith("Interstellar")) return true
+      if (String(p) === "/media/movies/Show A") return true
+      if (String(p) === "/media/movies/Show A (2021)") return true
       return false
     })
-    // after unlinkSync, other files remain
-    vi.mocked(fs.readdirSync).mockReturnValue(["extras.jpg"] as any)
+
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any  // post-move empty check
+      if (String(p).endsWith("Show A (2021)")) return [makeDirent("poster.jpg"), makeDirent("Season01.webp")] as any
+      return [] as any  // canonical has no files
+    })
+
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).toHaveBeenCalledTimes(2)
+    expect(fs.copyFileSync).toHaveBeenCalledWith(
+      "/media/movies/Show A (2021)/poster.jpg",
+      "/media/movies/Show A/poster.jpg"
+    )
+    expect(fs.copyFileSync).toHaveBeenCalledWith(
+      "/media/movies/Show A (2021)/Season01.webp",
+      "/media/movies/Show A/Season01.webp"
+    )
+    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/Show A (2021)", { recursive: true })
+    expect(result.merged).toBe(1)
+  })
+
+  it("merges stale dir with no files (empty dir)", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Dir A", tmdbId: 20, mediaType: "movie", matchSource: "plex",   matchedAt: 1000 },
+      { folderId: "f1", title: "Dir B", tmdbId: 20, mediaType: "movie", matchSource: "search", matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 20 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+
+    // Both dirs return no files — stale is empty
+    vi.mocked(fs.readdirSync).mockReturnValue([] as any)
+
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).not.toHaveBeenCalled()
+    expect(fs.rmdirSync).toHaveBeenCalledWith(expect.stringContaining("Dir B"), { recursive: true })
+    expect(result.merged).toBe(1)
+    expect(result.conflicts).toBe(0)
+  })
+
+  it("logs normalize_stale_not_empty when stale dir has a subdirectory after moving all files", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "Dir A", tmdbId: 30, mediaType: "tv", matchSource: "plex",   matchedAt: 1000 },
+      { folderId: "f1", title: "Dir B", tmdbId: 30, mediaType: "tv", matchSource: "search", matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 30 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (opts?.withFileTypes) return [] as any  // no files to move
+      // post-move check: subdir remains
+      return [{ name: "Extras" }] as any
+    })
 
     const result = await normalizeFolders()
     expect(fs.rmdirSync).not.toHaveBeenCalled()
     expect(result.merged).toBe(0)
-    expect(result.skipped).toBe(0) // safely left alone — not an error
+    expect(result.skipped).toBe(0)
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_stale_not_empty" })
+    )
   })
 })
 
