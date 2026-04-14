@@ -14,11 +14,11 @@ export async function POST(
     return new NextResponse(null, { status: 204 })
   } catch (err) {
     if (err instanceof Error) {
-      if (err.message === "NOT_FOUND") return new NextResponse(null, { status: 404 })
-      if (err.message === "INVALID_PATH")
-        return new NextResponse(null, { status: (err as Error & { status: number }).status })
       if (err instanceof TmdbConfigError) return new NextResponse(null, { status: 422 })
       if (err instanceof TmdbUpstreamError) return new NextResponse(null, { status: 502 })
+      if (err.message === "NOT_FOUND") return new NextResponse(null, { status: 404 })
+      if (err.message === "INVALID_PATH")
+        return new NextResponse(null, { status: (err as unknown as { status: number }).status })
     }
     logger.error({
       msg: "refresh_card_failed",
