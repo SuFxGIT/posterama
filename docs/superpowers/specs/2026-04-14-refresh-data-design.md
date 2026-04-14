@@ -50,7 +50,7 @@ Steps:
 
 1. **Load folder** — `getAssetFolderById(folderId)`. Throw `Error("NOT_FOUND")` if missing.
 2. **Sanitize path** — call `sanitizeTitlePath(title, folder.path)`. If not ok, throw `Object.assign(new Error("INVALID_PATH"), { status: result.status })` — preserves the `400` (bad decode / slash) vs `403` (path traversal) distinction for the route handler.
-3. **Scan dir** — `readdirSync(titleDir, ...)`. If it throws `ENOENT` (title dir deleted since last sync), set `fileList = []`, `hasPoster = false`, `modifiedAt = 0`, then continue the normal flow (execute Steps 4–8 using the empty list — do not return early). This ensures the cached thumb is deleted and stale `season_poster_states` rows are purged. Otherwise detect poster file (first match in `POSTER_FILENAMES`) + `mtime`.
+3. **Scan dir** — `readdirSync(titleDir, ...)`. If it throws `ENOENT` (title dir deleted since last sync), set `fileList = []` and `hasPoster = false`, then continue the normal flow (execute Steps 4–8 using the empty list — do not return early). This ensures the cached thumb is deleted and stale `season_poster_states` rows are purged. Otherwise detect poster file (first match in `POSTER_FILENAMES`) and set `hasPoster` accordingly.
 4. **Delete cached thumb** — `decodedTitle` comes from the `sanitizeTitlePath` result (Step 2). Compute `hash = sha256(decodedTitle).slice(0, 16)`, `cachePath = join(THUMBS_DIR, "${folderId}_${hash}.webp")`. If file exists, `unlinkSync(cachePath)`. Thumb route auto-regenerates on next request (its `sourceNewer` check causes a miss when cache is absent).
 5. **Scan season posters** — apply `/^Season(\d+)\./i` to file list, collect `{ seasonNumber, hasPoster }` entries.
 6. **Load match** — query `posterMatches` for `(folderId, title)`.
@@ -127,8 +127,8 @@ This refetches the full posters list. Cards briefly show their skeleton state, t
 - Both `onSuccess` handlers (save new match + update existing) currently only invalidate `["matches", folderId]`.
 - Add `void qc.invalidateQueries({ queryKey: ["posters", folderId] })` to both, so the broken-link icon updates after matching without a page refresh.
 
-### `components/collection-match-dialog.tsx` (bug fix)
-- Same as above: add `["posters", folderId]` invalidation to its `onSuccess`.
+### `components/collection-match-dialog.tsx`
+- Already correctly invalidates `["posters", folderId]` — no change needed.
 
 ---
 
@@ -138,12 +138,12 @@ This refetches the full posters list. Cards briefly show their skeleton state, t
 |------|--------|
 | `lib/schema.ts` | Add `seasonPosterStates` table + `SeasonPosterState` type |
 | `drizzle/migrations/0002_season_poster_states.sql` | New migration |
-| `lib/media-refresh.ts` | New — `refreshCardData` + `RefreshResult` |
+| `lib/media-refresh.ts` | New — `refreshCardData` |
 | `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts` | New POST route |
 | `components/poster-card.tsx` | Add `onRefreshData` prop + menu item |
 | `components/poster-grid.tsx` | Add `refreshMutation`, invalidate `["posters"]` on success, wire prop |
 | `components/match-dialog.tsx` | Add `["posters", folderId]` invalidation to both `onSuccess` handlers |
-| `components/collection-match-dialog.tsx` | Add `["posters", folderId]` invalidation to `onSuccess` |
+| `components/collection-match-dialog.tsx` | No change needed — already invalidates `["posters", folderId]` |
 
 ---
 
