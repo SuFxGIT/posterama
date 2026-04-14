@@ -66,7 +66,7 @@ function mockSelect(returnValue: unknown) {
   const get = vi.fn().mockReturnValue(returnValue)
   const where = vi.fn().mockReturnValue({ get })
   const from = vi.fn().mockReturnValue({ where })
-  vi.mocked(db.select).mockReturnValueOnce({ from } as any)
+  vi.mocked(db.select).mockReturnValueOnce({ from } as unknown as ReturnType<typeof db.select>)
 }
 
 /**
@@ -75,7 +75,7 @@ function mockSelect(returnValue: unknown) {
  */
 function mockTransaction() {
   const insertedRows: unknown[] = []
-  vi.mocked(db.transaction).mockImplementation((fn: (tx: any) => void) => {
+  vi.mocked(db.transaction).mockImplementation((fn: (tx: unknown) => unknown) => {
     const txRun = vi.fn()
     const txInsert = vi.fn().mockImplementation(() => ({
       values: vi.fn().mockImplementation((row) => {
@@ -93,8 +93,8 @@ function mockTransaction() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as any)
-  vi.mocked(getSettings).mockReturnValue(SETTINGS as any)
+  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as ReturnType<typeof getAssetFolderById>)
+  vi.mocked(getSettings).mockReturnValue(SETTINGS as ReturnType<typeof getSettings>)
   vi.mocked(sanitizeTitlePath).mockReturnValue({
     ok: true,
     decodedTitle: DECODED,
@@ -107,11 +107,11 @@ beforeEach(() => {
 describe("refreshCardData", () => {
   it("matched movie: mediaItems upserted, thumb deleted, posterMatches not touched", async () => {
     vi.mocked(existsSync).mockReturnValue(true) // thumb exists
-    vi.mocked(readdirSync).mockReturnValue(["poster.jpg"] as any)
+    vi.mocked(readdirSync).mockReturnValue(["poster.jpg"] as unknown as ReturnType<typeof readdirSync>)
     const match = { tmdbId: 603, mediaType: "movie", folderId: "f1", title: DECODED }
     mockSelect(match)
     const movieDetails = { tmdbId: 603, mediaType: "movie", title: "The Matrix", genres: "[]", seasons: null }
-    vi.mocked(getMovieDetails).mockResolvedValue(movieDetails as any)
+    vi.mocked(getMovieDetails).mockResolvedValue(movieDetails as Awaited<ReturnType<typeof getMovieDetails>>)
     mockTransaction()
 
     await refreshCardData("f1", RAW_TITLE)
@@ -129,7 +129,7 @@ describe("refreshCardData", () => {
   })
 
   it("matched TV with seasons: season_poster_states rows match TMDB list with correct hasPoster", async () => {
-    vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg", "Season3.png"] as any)
+    vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg", "Season3.png"] as unknown as ReturnType<typeof readdirSync>)
     const match = { tmdbId: 1396, mediaType: "tv", folderId: "f1", title: DECODED }
     mockSelect(match)
     // TMDB says 4 seasons; disk has Season1 and Season3
@@ -140,7 +140,7 @@ describe("refreshCardData", () => {
         { season_number: 3 }, { season_number: 4 },
       ]),
     }
-    vi.mocked(getTvDetails).mockResolvedValue(tvDetails as any)
+    vi.mocked(getTvDetails).mockResolvedValue(tvDetails as Awaited<ReturnType<typeof getTvDetails>>)
     const insertedRows = mockTransaction()
 
     await refreshCardData("f1", RAW_TITLE)
@@ -159,7 +159,7 @@ describe("refreshCardData", () => {
   })
 
   it("unmatched card: no TMDB call, no mediaItems upsert, season rows only for files that exist", async () => {
-    vi.mocked(readdirSync).mockReturnValue(["Season2.jpg", "Season5.png"] as any)
+    vi.mocked(readdirSync).mockReturnValue(["Season2.jpg", "Season5.png"] as unknown as ReturnType<typeof readdirSync>)
     mockSelect(undefined) // no match
     const insertedRows = mockTransaction()
 
@@ -178,7 +178,7 @@ describe("refreshCardData", () => {
   })
 
   it("missing poster file: completes without error, no season rows", async () => {
-    vi.mocked(readdirSync).mockReturnValue(["nfo.xml"] as any) // no poster, no season files
+    vi.mocked(readdirSync).mockReturnValue(["nfo.xml"] as unknown as ReturnType<typeof readdirSync>) // no poster, no season files
     mockSelect(undefined)
     const insertedRows = mockTransaction()
 
