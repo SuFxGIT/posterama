@@ -120,11 +120,15 @@ type PosterInfoDialogProps = {
 - Fetches `GET /api/asset-folders/{folderId}/posters/{encodeURIComponent(dirTitle)}/info`.
 - While loading: Dialog body shows a spinner (centred). No stale-time — always fresh on open.
 
+**`isMatched` prop usage:**
+- Used only to render the correct footer button label (`"Match"` vs `"Fix Match"`) during the loading state before `data` resolves. Once data is available, use `data.match !== null` for all matched/unmatched logic.
+
 **Dialog layout:**
 
 ```
 DialogHeader
-  title (media.title if matched, else dirTitle)  ·  year  ·  type Badge
+  title (media.title if matched, else dirTitle)  ·  year (if known)
+  type Badge ("Movie" or "TV" — only when match.mediaType is available, omitted for unmatched)
   dir name (always)  ·  folder label (always)
 
 DialogContent (scrollable)
@@ -159,14 +163,14 @@ DialogFooter
 - Shows `ImageOff` placeholder if load fails.
 
 **Season count pill:**
-- Renders only when `seasons.length > 0` and `media.mediaType === "tv"`.
+- Renders only when `seasons.length > 0` (the API guarantees this is empty for movies and unmatched items; no `mediaType` check needed in the component).
 - Count: number of seasons with `hasPoster: true` / total seasons.
 - Clicking opens a shadcn `Popover`.
 - Popover content: comma-separated list of `"Season {n}"` for seasons where `hasPoster` is false, or `"All seasons have posters"` if none are missing.
 - If all seasons have posters, pill renders as non-interactive (no popover trigger).
 
 **Season carousel:**
-- Renders only when `seasons.length > 0` and `media.mediaType === "tv"`.
+- Renders only when `seasons.length > 0` (same guard as the count pill).
 - Uses the shadcn `Carousel` component with `opts={{ align: "start" }}`.
 - One `CarouselItem` per season, fixed width (e.g. `basis-1/4`).
 - Slot with `hasPoster: true`: `<img src="/api/asset-folders/{folderId}/thumb/{encodedTitle}/season/{n}" …>` in a 2:3 ratio container.
@@ -174,8 +178,8 @@ DialogFooter
 - Each slot shows `"Season {n}"` label below the image.
 
 **Unmatched state:**
-- No main poster image (thumb route returns 404 if no poster file exists; use `ImageOff` placeholder).
-- Body shows: `"No TMDB match"` muted notice + directory name + folder label only.
+- Main poster image renders the same as matched (thumb route, `ImageOff` fallback). Many unmatched items have a poster file on disk and it should display.
+- Body shows: `"No TMDB match"` muted notice + directory name + folder label only. No metadata fields.
 - Footer shows `Match` button (not Fix Match).
 
 **Footer match action:**
@@ -254,7 +258,7 @@ Import `PosterInfoDialog` from `@/components/poster-info-dialog`.
 ## Error Handling
 
 - **Folder not found:** Route returns 404; component shows error state.
-- **Path traversal:** `sanitizeTitlePath` returns 400; component shows error state.
+- **Path traversal / invalid path:** `sanitizeTitlePath` returns an error with `.status` (403 for traversal, 400 for decode failure). Routes must forward `sanitized.status` directly — do not hardcode 400.
 - **Season thumb missing:** Route returns 404; carousel slot falls back to `ImageOff` placeholder.
 - **Main poster missing:** Thumb route returns 404; main poster image falls back to `ImageOff`.
 - **TMDB data missing:** `media` field is null; dialog renders gracefully with available disk info only.
