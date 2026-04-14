@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Replace the early-exit conflict skip in the normalize MERGE pass with a per-file strategy that moves conflicting files to a trash quarantine directory and non-conflicting files to canonical, then always cleans up the stale dir.
 
 **Architecture:** Add `TRASH_DIR` to `lib/constants.ts`. In `normalizeFolders()`, generate a single `runId = nanoid()` at entry. Replace the `hasConflict` pre-scan + early `continue` in the stale-dir loop with a per-file dispatch: conflicting files go to `/config/trash/<folderId>/<staleDirName>-<runId>/`, non-conflicting files go to canonical. `conflicts++` and the WARN log fire after the loop if any conflict occurred. The post-move `rmdirSync` + DB-delete path runs unconditionally as before.

@@ -1,7 +1,7 @@
 # Per-Card Loading State — Design Spec
 
 **Date:** 2026-04-14  
-**Status:** Approved
+**Status:** ✅ Implemented
 
 ---
 

@@ -1,7 +1,7 @@
 # Task Mutex Groups — Design Spec
 
 **Date:** 2026-03-29
-**Status:** Approved
+**Status:** ✅ Implemented
 
 ## Goal
 

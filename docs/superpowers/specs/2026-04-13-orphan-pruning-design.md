@@ -1,7 +1,7 @@
 # Orphan Row Pruning + Destructive Full Resync — Design Spec
 
 **Date:** 2026-04-13  
-**Status:** Approved
+**Status:** ✅ Implemented
 
 ---
 

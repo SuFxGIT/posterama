@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Replace the poster-only file move in the normalize MERGE pass with a general move-all-files strategy, using extension-agnostic conflict detection for images and exact-filename detection for other files.
 
 **Architecture:** Add `_partitionDirFiles` helper to `lib/normalize.ts` that partitions a directory's direct-child files into image stems and other filenames. Replace the `POSTER_FILENAMES`-based conflict/move block in the MERGE pass with calls to this helper. Remove the now-dead `POSTER_FILENAMES` import and its mock in the test file.

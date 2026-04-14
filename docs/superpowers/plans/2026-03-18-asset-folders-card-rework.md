@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Rework the asset folders page to display per-folder stats (Total, Matched, Unmatched, With Poster, Collections) inside Card components, backed by 5 new DB columns maintained by a shared `refreshFolderStats` helper called at all write sites.
 
 **Architecture:** Five new integer columns are added to `asset_folders` via a Drizzle migration and kept up-to-date by `lib/folder-stats.ts#refreshFolderStats`, which is called synchronously after every write operation that changes folder contents across 9 call sites (route handlers + lib modules). A new `StatsGrid` component is extracted from the inline grid in `CacheStatsRow` and reused in both the schedule page and the new folder cards.

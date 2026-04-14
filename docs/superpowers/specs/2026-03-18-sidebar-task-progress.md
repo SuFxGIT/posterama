@@ -1,7 +1,7 @@
 # Sidebar Task Progress — Design Spec
 
 **Date:** 2026-03-18  
-**Status:** Approved
+**Status:** ✅ Implemented
 
 ## Goal
 

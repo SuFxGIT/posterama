@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Fix `fetchRecentlyAdded` in `lib/plex.ts` so it correctly fetches recently-added TV shows using a two-pass approach (shows for TMDB GUID resolution, episodes for file paths), and extract the shared Pass 1 logic into a `buildShowRatingKeyMap` helper used by both `fetchRecentlyAdded` and `fetchPlexTmdbMap`.
 
 **Architecture:** Two-pass strategy — Pass 1 fetches show items (`type=2`) to build a `Map<ratingKey, tmdbId>` with no `addedAt` filter (shows added long ago may have new episodes); Pass 2 fetches episode items (`type=4`) with an `addedAt>>=` filter using raw URL construction (to avoid percent-encoding `>>=`). The show TMDB ID is resolved by joining on `grandparentRatingKey`. `fetchPlexTmdbMap` TV Pass 1 is refactored to call the same shared helper.

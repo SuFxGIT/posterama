@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Spec:** `docs/superpowers/specs/2026-03-29-tv-folder-creation.md`
 
 **Goal:** Fix TV library support in `fetchPagedItems` and `fetchPlexTmdbMap`. Extract a shared `dirNameFromFile` helper. Update two callers to pass `folder.type`.

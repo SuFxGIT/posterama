@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Add a `normalize-folders` scheduled task that renames mismatched poster directories and merges duplicates to match Plex canonical names.
 
 **Architecture:** New `lib/normalize.ts` module with `normalizeFolders()` function. DB schema gains one column (`run_after_library_sync`). Scheduler registers the handler, adds it to the `"library"` mutex group, and chains it after `library-sync`/`library-resync` when the toggle is on. UI replaces `ClearThumbnailsCard` with a combined `MaintenanceCard` housing both `normalize-folders` and `clear-thumbnails`.

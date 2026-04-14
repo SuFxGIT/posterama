@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Add a skeleton-in-place loading state to individual poster cards, driven by a shared React Context that any dialog can call with a single `refreshCard(dirTitle)` after its mutation succeeds.
 
 **Architecture:** A new `PosterLoadingContext` provides `refreshCard(dirTitle)` to all components inside `PosterGrid`. Calling it adds the card to a `loadingTitles` set (showing a skeleton), awaits `invalidateQueries(["posters", folderId])`, then removes the title from the set (skeleton disappears). Dialogs call it after their own mutations succeed — they keep their own detail-cache invalidations alongside.

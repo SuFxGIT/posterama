@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Add a "Refresh Data" action to the poster card `...` menu that re-scans disk, regenerates the cached thumbnail, upserts season poster state in a new DB table, and (for matched cards) re-fetches TMDB metadata — all without a page reload.
 
 **Architecture:** A shared `lib/media-refresh.ts` module owns the refresh logic. A new `POST /api/asset-folders/[id]/posters/[title]/refresh` route exposes it. `PosterCard` gains an `onRefreshData` prop and menu item. `PosterGrid` drives the mutation and calls the existing `refreshCard` (from Per-Card Loading State) on success.

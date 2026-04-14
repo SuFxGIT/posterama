@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Add two safety guards to `normalizeFolders` that prevent renaming/merging disk folders when the stored `tmdbId` doesn't match what Plex says, or when the target canonical name is unrelated to the current name.
 
 **Architecture:** A single `isSafeToNormalize` helper encapsulates both guards. Guard 1 does a direct `plexMap` lookup; Guard 2 (only when Guard 1 is inconclusive) applies a year strict-check followed by Jaro-Winkler title similarity. The helper is called at the top of each pass's `try` block before any disk/DB mutation.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Eliminate orphaned `posterMatches` rows (DB row exists, disk dir does not) and make `library-resync` truly destructive so an interrupted run can be cleanly resumed by a quick sync.
 
 **Architecture:** Three targeted edits across two files: (1) normalize MERGE + RENAME passes detect missing dirs and prune the DB row instead of crashing; (2) `syncFolder` prunes non-manual orphans before processing; (3) `syncAllFolders(force=true)` deletes all non-manual rows upfront before the loop.

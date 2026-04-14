@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Replace "Loading…" with skeleton cards, add `staleTime` to queries, and eliminate the `SUM(LENGTH(data))` table scan by maintaining an incremental `sizeBytes` counter.
 
 **Architecture:** Three sequential tasks across four files. Task 1 adds the DB column + migration. Task 2 updates `lib/cache.ts` to maintain the counter incrementally. Task 3 updates `app/schedule/page.tsx` with skeleton components, `staleTime`, and the new poll interval.

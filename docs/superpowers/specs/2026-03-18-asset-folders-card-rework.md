@@ -1,6 +1,7 @@
 # Spec: Asset Folders Card Rework + StatsGrid
 
 **Date:** 2026-03-18
+**Status:** ✅ Implemented
 
 ## Overview
 

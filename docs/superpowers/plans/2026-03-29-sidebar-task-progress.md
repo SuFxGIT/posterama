@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Show live progress bars for running background tasks in the sidebar footer, eliminating the redundant per-task polling on the schedule page.
 
 **Architecture:** Inline `progress` into the existing `GET /api/schedule` response so all consumers share the same `["scheduled-tasks"]` TanStack Query key and get progress in one fetch. The sidebar polls this endpoint and renders running tasks above the ThemeToggle. The schedule page stops spawning per-task progress queries and reads `task.progress` directly.

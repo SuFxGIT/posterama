@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Prevent concurrent execution of tasks in the same mutex group (e.g. `library-sync` and `library-resync`) by making the later caller wait for the blocker to finish, then run itself.
 
 **Architecture:** Add a `TASK_MUTEX_GROUPS` constant to `lib/scheduler.ts` mapping task IDs to group names. Inside `runTask`, after the same-task dedup check, detect if another group member is running, chain the waiter to run after the blocker resolves, and store the chained promise in `runPromises` immediately so concurrent callers deduplicate against it.

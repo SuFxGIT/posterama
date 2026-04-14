@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status: ✅ Implemented**
+
 **Goal:** Fix six Next.js App Router convention violations identified during a skills review: missing `"use client"` directive, missing metadata title template, missing `generateMetadata` with deduped DB call, missing `not-found.tsx`, missing root and scoped `error.tsx`, and missing `loading.tsx`.
 
 **Architecture:** All changes are isolated to existing files or new special files (`error.tsx`, `not-found.tsx`, `loading.tsx`) that Next.js auto-wires. No new abstractions or dependencies required.

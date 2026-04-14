@@ -1,5 +1,7 @@
 # Spec: Normalize Folders Task
 
+**Status:** ✅ Implemented
+
 ## Overview
 
 A new `normalize-folders` scheduled task that brings poster directory names into alignment with Plex canonical names. It handles two cases: (1) a single directory whose name differs from Plex's canonical name is **renamed** to match; (2) multiple directories mapped to the same TMDB ID are **merged** — the stale dir's poster is moved to the canonical dir, the stale dir is deleted from disk, and its `posterMatches` row is removed. Plex is the authoritative source for canonical names in both cases.

@@ -1,7 +1,7 @@
 # normalize MERGE pass — conflict quarantine design
 
 **Date:** 2026-04-14
-**Status:** Draft
+**Status:** ✅ Implemented
 
 ---
 

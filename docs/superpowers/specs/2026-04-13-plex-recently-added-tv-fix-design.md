@@ -1,7 +1,7 @@
 # Spec: Fix `fetchRecentlyAdded` TV mode
 
 **Date:** 2026-04-13
-**Status:** Approved
+**Status:** ✅ Implemented
 
 ---
 
