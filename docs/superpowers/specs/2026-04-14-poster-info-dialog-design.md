@@ -159,7 +159,7 @@ DialogFooter
 ```
 
 **Main poster image** (both movies and TV):
-- Rendered as `<img src="/api/asset-folders/{folderId}/thumb/{encodedTitle}" …>` in a fixed 3:2 ratio container.
+- Rendered as `<img src="/api/asset-folders/{folderId}/thumb/{encodedTitle}" …>` in a fixed 2:3 ratio container (portrait — matches `THUMB_W=200 × THUMB_H=300`).
 - Shows `ImageOff` placeholder if load fails.
 
 **Season count pill:**
