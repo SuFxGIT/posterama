@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { PosterResultRow, SearchDialog, SearchSection, TMDB_POSTER_BASE } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
 import { formatTitleWithYear, type ParsedTitle } from "@/lib/utils"
+import { usePosterLoading } from "@/components/poster-loading-context"
 
 type TmdbResult = {
   tmdbId: number
@@ -109,6 +110,7 @@ export function MatchDialog({
   currentMatch,
 }: MatchDialogProps) {
   const qc = useQueryClient()
+  const { refreshCard } = usePosterLoading()
 
   const [selectedMatch, setSelectedMatch] = React.useState<SelectedMatch | null>(
     currentMatch ?? null
@@ -196,6 +198,7 @@ export function MatchDialog({
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["matches", folderId] })
+      void refreshCard(dirTitle)
       toast.success("Match saved")
       onOpenChange(false)
     },
@@ -206,6 +209,7 @@ export function MatchDialog({
     mutationFn: () => deleteMatch(folderId, dirTitle),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["matches", folderId] })
+      void refreshCard(dirTitle)
       toast.success("Match removed")
       onOpenChange(false)
     },

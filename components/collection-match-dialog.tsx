@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Separator } from "@/components/ui/separator"
 import { PosterResultRow, SearchDialog, SearchSection, TMDB_POSTER_BASE } from "@/components/dialog-search"
 import { useDebounce } from "@/hooks/use-debounce"
+import { usePosterLoading } from "@/components/poster-loading-context"
 
 export type CollectionMatchEntry = {
   plexRatingKey: string | null
@@ -106,6 +107,7 @@ export function CollectionMatchDialog({
   })
 
   const qc = useQueryClient()
+  const { refreshCard } = usePosterLoading()
   const saveMutation = useMutation({
     mutationFn: () =>
       saveMatch(folderId, {
@@ -115,8 +117,8 @@ export function CollectionMatchDialog({
         tmdbPosterPath: selectedTmdb?.posterPath ?? null,
       }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["posters", folderId] })
       void qc.invalidateQueries({ queryKey: ["collectionMatches", folderId] })
+      void refreshCard(dirTitle)
       onOpenChange(false)
     },
     onError: () => {
