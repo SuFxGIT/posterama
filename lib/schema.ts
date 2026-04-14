@@ -154,7 +154,7 @@ export const apiCacheStats = sqliteTable("api_cache_stats", {
 export const seasonPosterStates = sqliteTable(
   "season_poster_states",
   {
-    folderId:     text("folder_id").notNull(),
+    folderId:     text("folder_id").notNull().references(() => assetFolders.id, { onDelete: "cascade" }),
     dirTitle:     text("dir_title").notNull(),
     seasonNumber: integer("season_number").notNull(),
     hasPoster:    integer("has_poster", { mode: "boolean" }).notNull(),
