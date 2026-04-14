@@ -15,7 +15,7 @@ The current normalize MERGE pass stops and skips a stale directory when any file
 
 When a conflict is detected:
 - Move non-conflicting files from the stale dir to the canonical dir (same as the current no-conflict path).
-- Move conflicting files from the stale dir to a **trash quarantine directory** under `/config/trash/<folderId>/<staleDirName>/`. The canonical dir's copy is preserved; the stale dir's copy lands in the trash.
+- Move conflicting files from the stale dir to a **trash quarantine directory** under `/config/trash/<folderId>/<staleDirName>-<runId>/`. The canonical dir's copy is preserved; the stale dir's copy lands in the trash.
 - Delete the now-empty stale dir and prune its DB row.
 - Log the trash location so users can find rescued files.
 
@@ -26,13 +26,15 @@ The `conflicts` counter increments once per stale dir that had at least one conf
 ## Quarantine Path Structure
 
 ```
-/config/trash/<assetFolderId>/<staleDirName>/<filename>
+/config/trash/<assetFolderId>/<staleDirName>-<runId>/<filename>
 ```
 
 Example:
 ```
-/config/trash/AoiiC4ppaCp7zG1DdaiDE/Rebel Moon Part Two The Scargiver (2024)/poster.jpg
+/config/trash/AoiiC4ppaCp7zG1DdaiDE/Rebel Moon Part Two The Scargiver (2024)-V1StGXR8/poster.jpg
 ```
+
+`runId` is a single `nanoid()` generated at the start of each `normalizeFolders()` call. All trash dirs produced by the same run share the same `runId`, making it easy to correlate quarantined files with log output. Using a per-run ID prevents path collisions if the same stale dir reappears across multiple runs.
 
 The trash dir is configured via a new constant in `lib/constants.ts`:
 
@@ -40,7 +42,7 @@ The trash dir is configured via a new constant in `lib/constants.ts`:
 export const TRASH_DIR = process.env.TRASH_PATH ?? "/config/trash"
 ```
 
-The quarantine subdir is created with `mkdirSync(..., { recursive: true })` before the first file is moved into it.
+The quarantine subdir is created with `mkdirSync(..., { recursive: true })` before the first conflicting file is moved into it. `nanoid` is already a project dependency — no new package needed.
 
 ---
 
@@ -60,10 +62,14 @@ rmdirSync stale, delete DB row, merged++
 ### New MERGE pass per stale dir
 
 ```
+runId generated once at normalizeFolders() entry via nanoid()
+
+...
+
 partition stale dir files
 partition canonical dir files
 
-trashDestDir = join(TRASH_DIR, folder.id, staleDir)
+trashDestDir = join(TRASH_DIR, folder.id, `${staleDir}-${runId}`)
 hadConflict = false
 
 for each file in stale dir:
@@ -111,7 +117,7 @@ All other log messages are unchanged.
 | File | Change |
 |------|--------|
 | `lib/constants.ts` | Add `TRASH_DIR` export |
-| `lib/normalize.ts` | Import `TRASH_DIR`; replace `hasConflict` pre-scan + early continue with per-file conflict dispatch; add `trashDestDir` + `hadConflict`; move `conflicts++` and `normalize_conflict` log after the loop; update `NormalizeResult.conflicts` comment to `// stale dirs that had at least one conflict (files moved to trash; dir still merged)` |
+| `lib/normalize.ts` | Import `TRASH_DIR` and `nanoid`; generate `runId = nanoid()` at `normalizeFolders()` entry; replace `hasConflict` pre-scan + early continue with per-file conflict dispatch; add `trashDestDir` + `hadConflict`; move `conflicts++` and `normalize_conflict` log after the loop; update `NormalizeResult.conflicts` comment to `// stale dirs that had at least one conflict (files moved to trash; dir still merged)` |
 | `lib/__tests__/normalize.test.ts` | Delete 4 tests; rewrite `"does NOT conflict…"`; add 4 new tests |
 
 ---
