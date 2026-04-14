@@ -9,6 +9,8 @@
 
 Add a "Refresh Data" action to the `...` menu on every poster card. It re-scans disk, regenerates the cached thumbnail, upserts season poster state in a new DB table, and (for matched cards) re-fetches TMDB metadata — all without a full-page reload. The core logic lives in a shared `lib/media-refresh.ts` module consumed by the POST route now, and by the Info Modal and Poster Editor later.
 
+On success, the card's query cache is fully invalidated and refetched in-place (card briefly shows skeleton, then updates). This is the same mechanism used to fix an existing bug where matching an unmatched card did not update the broken-link icon without a full page reload.
+
 ---
 
 ## 1. New DB Table: `season_poster_states`
@@ -42,18 +44,7 @@ Upsert pattern: within a single transaction, `DELETE FROM season_poster_states W
 
 ## 2. `lib/media-refresh.ts` — Shared Function
 
-**Return type:**
-
-```ts
-export type RefreshResult = {
-  hasPoster: boolean
-  modifiedAt: number     // mtime of poster file (or dir if no poster) — client uses for thumbUrl cache-busting
-  displayTitle: string   // TMDB title if matched, folder-parsed title if not
-  year: number | null
-}
-```
-
-**`refreshCardData(folderId: string, title: string): Promise<RefreshResult>`**
+**`refreshCardData(folderId: string, title: string): Promise<void>`**
 
 Steps:
 
@@ -68,10 +59,9 @@ Steps:
    - Call `getMovieDetails(tmdbId, apiKey)` or `getTvDetails(tmdbId, apiKey)` based on `mediaType`.
    - Upsert **only `mediaItems`** — never touch `posterMatches` (preserves `matchSource`/`matchedAt`).
 8. **Upsert `season_poster_states`** — delete existing rows for `(folderId, title)` and insert new batch (see Section 1 logic).
-9. **Build `displayTitle`/`year`** — from upserted `mediaItems` if matched; from `parseDirectoryTitle` otherwise.
-10. **Return** `RefreshResult`.
+9. **Return** — no value. The route handler returns `204`.
 
-**Errors propagate to the route handler** which maps them to HTTP status codes. `parseDirectoryTitle` returns a discriminated union — for `strategy === "search"` use `.title` and `.year`; for all other strategies ("none", "tmdb-id", "imdb-id") fall back to `dirTitle` as `displayTitle` and `null` as `year`.
+**Errors propagate to the route handler** which maps them to HTTP status codes.
 
 ---
 
@@ -99,12 +89,20 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
 
 - Decode `id` and `title` from params.
 - Call `refreshCardData(id, decodedTitle)`.
-- Return `200` with `RefreshResult` JSON on success.
-- Map errors: `NOT_FOUND` → 404, `INVALID_PATH` → use `err.status` (400 or 403), `TmdbConfigError` → 422, `TmdbUpstreamError` → 502, other → 500.
+- Return `204` on success.
+- Map errors: `NOT_FOUND` → 404, `INVALID_PATH` → use `(err as Error & { status: number }).status` (400 or 403), `TmdbConfigError` → 422, `TmdbUpstreamError` → 502, other → 500.
 
 ---
 
 ## 5. Frontend Wiring
+
+### Shared invalidation pattern
+
+All mutations that change card state call:
+```ts
+void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+```
+This refetches the full posters list. Cards briefly show their skeleton state, then update. No in-place patching — no field enumeration, no stale state.
 
 ### `components/poster-card.tsx`
 - Add `onRefreshData?: () => void` prop.
@@ -119,16 +117,18 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
       { method: "POST" }
     )
     if (!res.ok) throw new Error("Refresh failed")
-    return (await res.json()) as RefreshResult
   }
   ```
-- On success: patch the single `PosterItem` in the `["posters", folderId]` query cache in-place using `qc.setQueryData`, rebuilding `thumbUrl` from returned `modifiedAt`:
-  ```ts
-  thumbUrl: `/api/asset-folders/${folderId}/thumb/${encodeURIComponent(title)}?v=${result.modifiedAt}`
-  ```
-  Also update `hasPoster`, `displayTitle`, `year`, `modifiedAt`.
+- On success: `void qc.invalidateQueries({ queryKey: ["posters", folderId] })`
 - Toast: `"Data refreshed"` on success, `"Refresh failed"` on error.
 - Pass `onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}` to `PosterCard`.
+
+### `components/match-dialog.tsx` (bug fix)
+- Both `onSuccess` handlers (save new match + update existing) currently only invalidate `["matches", folderId]`.
+- Add `void qc.invalidateQueries({ queryKey: ["posters", folderId] })` to both, so the broken-link icon updates after matching without a page refresh.
+
+### `components/collection-match-dialog.tsx` (bug fix)
+- Same as above: add `["posters", folderId]` invalidation to its `onSuccess`.
 
 ---
 
@@ -141,7 +141,9 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
 | `lib/media-refresh.ts` | New — `refreshCardData` + `RefreshResult` |
 | `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts` | New POST route |
 | `components/poster-card.tsx` | Add `onRefreshData` prop + menu item |
-| `components/poster-grid.tsx` | Add `refreshMutation`, in-place cache patch, wire prop |
+| `components/poster-grid.tsx` | Add `refreshMutation`, invalidate `["posters"]` on success, wire prop |
+| `components/match-dialog.tsx` | Add `["posters", folderId]` invalidation to both `onSuccess` handlers |
+| `components/collection-match-dialog.tsx` | Add `["posters", folderId]` invalidation to `onSuccess` |
 
 ---
 
@@ -149,9 +151,10 @@ File: `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts`
 
 New `lib/__tests__/media-refresh.test.ts` covering:
 
-1. **Matched movie** — thumb deleted, `mediaItems` upserted, `posterMatches` NOT changed, correct `RefreshResult` returned.
+1. **Matched movie** — thumb deleted, `mediaItems` upserted, `posterMatches` NOT changed, resolves without error.
 2. **Matched TV with seasons** — `season_poster_states` rows match TMDB season list; `hasPoster` correct per file presence.
 3. **Unmatched card** — no TMDB call, no `mediaItems` upsert; season rows only for files that exist.
-4. **Missing poster file** — `hasPoster: false`, `modifiedAt` from dir mtime.
-5. **Unknown folder** — throws `NOT_FOUND`.
-6. **Path traversal in title** — throws `INVALID_PATH`.
+4. **Missing poster file** — completes without error; no `season_poster_states` season rows for missing seasons (unmatched case).
+5. **ENOENT (dir deleted)** — stale `season_poster_states` rows purged; cached thumb deleted; resolves without error.
+6. **Unknown folder** — throws `NOT_FOUND`.
+7. **Path traversal in title** — throws `INVALID_PATH` with correct `status` property.
