@@ -68,7 +68,7 @@ hadConflict = false
 
 for each file in stale dir:
   if conflicts with canonical file:
-    mkdirSync(trashDestDir, { recursive: true })   ← only on first conflict
+    if (!hadConflict) mkdirSync(trashDestDir, { recursive: true })
     copyFileSync(stale/file, trashDestDir/file)
     unlinkSync(stale/file)
     hadConflict = true
@@ -100,6 +100,8 @@ Key differences from current:
 |--------|-------|
 | `normalize_conflict` — level `INFO`, no `trash` field | `normalize_conflict` — level `WARN`, adds `trash: string` field with the full quarantine dir path |
 
+`WARN` is appropriate because quarantined files are invisible to the app and require manual user review; this log is the only user-visible signal that files were diverted.
+
 All other log messages are unchanged.
 
 ---
@@ -109,7 +111,8 @@ All other log messages are unchanged.
 | File | Change |
 |------|--------|
 | `lib/constants.ts` | Add `TRASH_DIR` export |
-| `lib/normalize.ts` | Import `TRASH_DIR`; replace `hasConflict` pre-scan + early continue with per-file conflict dispatch; add `trashDestDir` + `hadConflict`; move `conflicts++` and `normalize_conflict` log after the loop |
+| `lib/normalize.ts` | Import `TRASH_DIR`; replace `hasConflict` pre-scan + early continue with per-file conflict dispatch; add `trashDestDir` + `hadConflict`; move `conflicts++` and `normalize_conflict` log after the loop; update `NormalizeResult.conflicts` comment to `// stale dirs that had at least one conflict (files moved to trash; dir still merged)` |
+| `lib/__tests__/normalize.test.ts` | Delete 4 tests; rewrite `"does NOT conflict…"`; add 4 new tests |
 
 ---
 
@@ -132,7 +135,7 @@ File: `lib/__tests__/normalize.test.ts`
 
 2. **`"trashes all files when all conflict, still merges stale dir"`** — stale has `poster.jpg` (conflict with canonical's `poster.jpg`). Expects: `copyFileSync` to trash, `rmdirSync` called; `conflicts` = 1; `merged` = 1.
 
-3. **`"merges stale dir without conflict — no trash dir created"`** — stale has `poster.jpg`, canonical has no files. Expects: `copyFileSync` to canonical only (no trash path); `rmdirSync` called; `conflicts` = 0; `merged` = 1.
+3. **`"merges stale dir without conflict — no trash dir created"`** — stale has `poster.jpg`, canonical has no files. Expects: `copyFileSync` to canonical only (no trash path); `fs.mkdirSync` NOT called with a path containing `"trash"`; `rmdirSync` called; `conflicts` = 0; `merged` = 1.
 
 4. **`"normalize_conflict log is WARN with trash field"`** — stale has conflicting `poster.jpg`. Expects: `vi.mocked(logger.warn)` called with `expect.objectContaining({ msg: "normalize_conflict", trash: expect.stringContaining("trash/") })`.
 
