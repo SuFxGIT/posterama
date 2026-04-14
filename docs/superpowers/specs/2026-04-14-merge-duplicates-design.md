@@ -44,7 +44,7 @@ export function _mergeStaleDir(
 | `conflictWinner` | Behavior on conflict |
 |---|---|
 | `"target"` | Stale conflicting file → trash. Canonical file kept. (Current normalize behavior.) |
-| `"source"` | Canonical conflicting file → trash first, then stale file copies to canonical. Stale file wins. |
+| `"source"` | Canonical conflicting file → trash first, then stale file copies to canonical and is deleted from the stale dir. Stale file wins. |
 
 ### Non-conflicting files
 Always copy from stale → canonical regardless of `conflictWinner`. Unchanged from current logic.
@@ -73,7 +73,7 @@ isDuplicate: boolean      // true when another dir in this folder shares this tm
 ```
 
 Populated in `GET /api/asset-folders/[id]/posters`:
-- `tmdbId` comes from the existing `posterMatches` join (already queried)
+- `tmdbId`: add `tmdbId: posterMatches.tmdbId` to the existing select query (currently only selects `dirTitle`, `mediaTitle`, `year`). Unmatched posters (not in `matchRows`) get `tmdbId: null`.
 - `isDuplicate`: second pass — build a `Set` of `tmdbId`s that appear more than once among rows, set flag per item
 
 ---
@@ -228,9 +228,10 @@ Icon: `GitMerge` from `lucide-react`.
 
 1. `"copies non-conflicting file to canonical"` — stale has `poster.jpg`, canonical empty → `copyFileSync` to canonical, no trash dir created
 2. `"trashes stale conflicting file when conflictWinner=target"` — both have `poster.jpg` → stale goes to trash, canonical untouched
-3. `"trashes canonical conflicting file and copies stale when conflictWinner=source"` — both have `poster.jpg` → canonical copy to trash first, then stale copies to canonical
+3. `"trashes canonical conflicting file and copies stale when conflictWinner=source"` — both have `poster.jpg` → canonical copy to trash first, then stale copies to canonical, stale file deleted from stale dir
 4. `"returns hadConflict=false when no conflicts"` — stale has `poster.jpg`, canonical empty
 5. `"returns hadConflict=true when conflict exists"` — both have `poster.jpg`
+6. `"trashes stale non-image conflicting file when conflictWinner=target"` — stale has `meta.json`, canonical also has `meta.json` → `meta.json` goes to trash, `hadConflict=true`
 
 ---
 
