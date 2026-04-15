@@ -118,27 +118,38 @@ No API changes — `POST /refresh` and `GET /info` routes are unchanged.
 
 ### TanStack Query pattern
 
+Follows the same `async/await` style as `refreshMutation` in `poster-grid.tsx`.
+
 ```ts
-// Mutation fires on open
+// Same mutationFn structure as poster-grid.tsx refreshMutation
 const refreshMutation = useMutation({
-  mutationFn: () => fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/refresh`, { method: "POST" })
-    .then(r => { if (!r.ok) throw new Error(`${r.status}`); }),
+  mutationFn: async () => {
+    const res = await fetch(
+      `/api/asset-folders/${folderId}/posters/${encodedTitle}/refresh`,
+      { method: "POST" }
+    )
+    if (!res.ok) throw new Error("Refresh failed")
+  },
   onSuccess: () => {
     void qc.invalidateQueries({ queryKey: ["posters", folderId] })
     void qc.invalidateQueries({ queryKey: ["poster-info", folderId, dirTitle] })
   },
 })
 
-// Fires open → true
+// mutate() is stable (same reference across renders) — [open] is the complete dep array
 React.useEffect(() => {
   if (open) refreshMutation.mutate()
   else refreshMutation.reset()
 }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
-// Query enabled only after refresh succeeds
+// Existing useQuery — add enabled gate and staleTime: 0, everything else unchanged
 const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
   queryKey: ["poster-info", folderId, dirTitle],
-  queryFn: ...,
+  queryFn: async () => {
+    const res = await fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/info`)
+    if (!res.ok) throw new Error(`${res.status}`)
+    return res.json() as Promise<PosterInfoResponse>
+  },
   enabled: open && refreshMutation.isSuccess,
   staleTime: 0,
 })
