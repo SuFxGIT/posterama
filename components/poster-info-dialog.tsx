@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ImageOff } from "lucide-react"
+import { ChevronDown, ImageOff } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -129,7 +129,7 @@ export function PosterInfoDialog({
                 ) : null}
               </DialogTitle>
               <div className="flex items-center gap-1 shrink-0">
-                <Badge variant="outline">{data?.folderLabel ?? ""}</Badge>
+                {data?.folderLabel && <Badge variant="outline">{data.folderLabel}</Badge>}
                 {data?.match?.mediaType && (
                   <Badge variant="secondary">
                     {data.match.mediaType === "tv" ? "TV" : "Movie"}
@@ -197,7 +197,10 @@ export function PosterInfoDialog({
                   <MetaRow label="Networks" value={data.media.networks.map((n) => n.name).join(", ")} />
                 )}
                 {data.media.numberOfSeasons !== null && (
-                  <MetaRow label="Seasons" value={`${data.media.numberOfSeasons} (${data.media.numberOfEpisodes} eps)`} />
+                  <MetaRow
+                    label="Seasons"
+                    value={`${data.media.numberOfSeasons}${data.media.numberOfEpisodes !== null ? ` (${data.media.numberOfEpisodes} eps)` : ""}`}
+                  />
                 )}
               </dl>
 
@@ -229,7 +232,7 @@ export function PosterInfoDialog({
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button variant="ghost" size="sm" className="h-6 text-xs px-2">
-                        {presentCount} / {totalCount} seasons ▾
+                        {presentCount} / {totalCount} seasons <ChevronDown className="inline size-3 ml-0.5" />
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto text-xs p-3">
