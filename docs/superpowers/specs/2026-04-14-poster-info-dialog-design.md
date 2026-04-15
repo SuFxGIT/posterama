@@ -1,7 +1,7 @@
 # Poster Info Dialog — Design Spec
 
 **Date:** 2026-04-14  
-**Status:** Draft
+**Status:** Approved
 
 ---
 
@@ -28,6 +28,7 @@ New route created at `app/api/asset-folders/[id]/posters/[title]/info/route.ts`.
 type PosterInfoResponse = {
   dirTitle: string
   folderLabel: string
+  folderPath: string
   match: {
     tmdbId: number
     mediaType: "movie" | "tv"
@@ -61,7 +62,7 @@ type PosterInfoResponse = {
 - `match` is null when the item has no entry in `posterMatches`.
 - `media` is null when no match exists or no `mediaItems` row is found.
 - `seasons` is an empty array for movies and unmatched items.
-- Returns `404` for unknown folder, `400` for path traversal.
+- Returns `404` for unknown folder, `403` for path traversal, `400` for decode failure.
 
 ---
 
@@ -123,44 +124,52 @@ type PosterInfoDialogProps = {
 **`isMatched` prop usage:**
 - Used only to render the correct footer button label (`"Match"` vs `"Fix Match"`) during the loading state before `data` resolves. Once data is available, use `data.match !== null` for all matched/unmatched logic.
 
+**Dialog sizing:**
+- `DialogContent` class: `sm:max-w-3xl flex flex-col max-h-[90vh]`
+- Header, separator, footer, and carousel are `shrink-0` — they never scroll.
+- Only the metadata body scrolls (`overflow-y-auto flex-1 min-h-0`).
+
 **Dialog layout:**
 
 ```
-DialogHeader
-  title (media.title if matched, else dirTitle)  ·  year (if known)
-  type Badge ("Movie" or "TV" — only when match.mediaType is available, omitted for unmatched)
-  dir name (always)  ·  folder label (always)
-
-DialogContent (scrollable)
-  ┌─────────────────────────────────────────────────────┐
-  │ [3:2 Poster]   Metadata fields (right column)       │
-  │                Genre badges                         │
-  │                Rating · Runtime · Status            │
-  │                Certification · Language             │
-  │                TMDB ID · IMDB ID                    │
-  │                Match source · Matched date          │
-  │                Overview                             │
-  │                Tagline                              │
-  │                (TV) Air dates · Network · Status    │
-  └─────────────────────────────────────────────────────┘
-  
-  (TV only, at bottom)
-  ─────────────────────────────────────────────────────
-  Season Posters
-  [9 / 12 seasons ▾]  ← Popover trigger button
-    Popover content: "Missing: Season 3 · Season 7 · Season 11"
-  
-  <Carousel>  ← shadcn Carousel
-    [Season 1 thumb] [Season 2 thumb] [❌ Season 3] [Season 4 thumb] …
-  </Carousel>
-
-DialogFooter
-  [Match / Fix Match]  [Close]
+DialogContent  (sm:max-w-3xl, flex col, max-h-90vh)
+│
+├── DialogHeader  (shrink-0, flex row, gap-4, items-start, p-6)
+│     ├── Poster  (w-24 h-36 — 2:3, rounded-sm, object-cover)
+│     └── right col (flex-1)
+│           top row (flex, items-center, gap-2):
+│             Title · Year (flex-1)
+│             [folderLabel Badge]  [Movie/TV Badge]  ← right-aligned
+│           subtitle: {folderPath}/{dirTitle}  (muted, text-xs, mt-0.5)
+│
+├── Separator  (shrink-0)
+│
+├── <div flex-1 overflow-y-auto p-6>  ← scrollable metadata body
+│     Genre badges  (flex-wrap, gap-1)
+│     ┌─────────────────────┬──────────────────────┐
+│     │ Rating   8.2 / 10   │ Runtime   142 min    │  ← 2-col key/value grid
+│     │ Status   Released   │ Language  en         │
+│     │ Cert     PG-13      │ IMDB      tt1234567  │
+│     │ TMDB ID  12345      │ Matched   via search │
+│     └─────────────────────┴──────────────────────┘
+│     Overview  (full-width paragraph below grid)
+│     Tagline   (muted, italic)
+│     (TV) First air · Last air · Networks · In production
+│
+├── (TV only) Separator + season section  (shrink-0)
+│     header row: "Season Posters"  +  [9 / 12 seasons ▾] Popover trigger
+│       Popover content: "Missing: Season 3 · Season 7 · Season 11"
+│     <Carousel opts={{ align: "start" }}>
+│       [Season 1] [Season 2] [❌ Season 3] [Season 4] …
+│     </Carousel>
+│
+└── DialogFooter  (shrink-0)
+      [Match / Fix Match]  [Close]
 ```
 
-**Main poster image** (both movies and TV):
-- Rendered as `<img src="/api/asset-folders/{folderId}/thumb/{encodedTitle}" …>` in a fixed 2:3 ratio container (portrait — matches `THUMB_W=200 × THUMB_H=300`).
-- Shows `ImageOff` placeholder if load fails.
+**Poster in header:** `w-24 h-36` (96×144 px, 2:3 portrait — matches `THUMB_W=200 × THUMB_H=300` ratio). Rendered as `<img src="/api/asset-folders/{folderId}/thumb/{encodedTitle}" …>` with `object-cover`. Shows `ImageOff` placeholder (`bg-muted`, centred icon) if the image fails to load.
+
+**Metadata key/value grid:** `grid grid-cols-2 gap-x-6 gap-y-1 text-xs`. Each cell: label (`text-muted-foreground`) + value. Fields omitted when null/undefined.
 
 **Season count pill:**
 - Renders only when `seasons.length > 0` (the API guarantees this is empty for movies and unmatched items; no `mediaType` check needed in the component).
