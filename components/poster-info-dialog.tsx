@@ -14,7 +14,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
-import { Spinner } from "@/components/ui/spinner"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Carousel,
@@ -23,6 +23,7 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel"
+import { useDialogAutoRefresh } from "@/hooks/use-dialog-auto-refresh"
 
 type PosterInfoResponse = {
   dirTitle: string
@@ -87,6 +88,9 @@ export function PosterInfoDialog({
   const encodedTitle = encodeURIComponent(dirTitle)
   const thumbUrl = `/api/asset-folders/${folderId}/thumb/${encodedTitle}`
 
+  const { isRefreshing, isError: isRefreshError, isSuccess: refreshDone, retry } =
+    useDialogAutoRefresh(folderId, dirTitle, open)
+
   const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
     queryFn: async () => {
@@ -94,8 +98,11 @@ export function PosterInfoDialog({
       if (!res.ok) throw new Error(`${res.status}`)
       return res.json() as Promise<PosterInfoResponse>
     },
-    enabled: open,
+    enabled: open && refreshDone,
+    staleTime: 0,
   })
+
+  const showSkeleton = isRefreshing || isLoading
 
   const isMatchedResolved = data ? data.match !== null : isMatched
   const matchLabel = isMatchedResolved ? "Fix Match" : "Match"
@@ -139,10 +146,32 @@ export function PosterInfoDialog({
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 overscroll-contain">
-          {isLoading && (
-            <div className="flex items-center justify-center py-12">
-              <Spinner />
+          {showSkeleton && (
+            <div className="flex gap-4 sm:gap-5">
+              <Skeleton className="w-28 sm:w-36 aspect-[2/3] rounded-sm shrink-0" />
+              <div className="flex-1 min-w-0 flex flex-col gap-2">
+                <div className="flex gap-1">
+                  <Skeleton className="h-5 w-16" />
+                  <Skeleton className="h-5 w-20" />
+                </div>
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-3/4" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-2/3" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-3/4" />
+                <Skeleton className="h-12 w-full mt-1" />
+              </div>
             </div>
+          )}
+
+          {isRefreshError && !isRefreshing && (
+            <p className="text-sm text-muted-foreground text-center py-8">
+              Refresh failed.{" "}
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={retry}>
+                Retry
+              </Button>
+            </p>
           )}
 
           {isError && (
@@ -152,7 +181,7 @@ export function PosterInfoDialog({
           )}
 
           {/* Poster + metadata side by side */}
-          {data && (
+          {!showSkeleton && data && (
             <div className="flex gap-4 sm:gap-5 mb-4">
               {/* Poster — width-constrained, height flows from natural image ratio */}
               <div className="w-28 sm:w-36 shrink-0">
@@ -222,7 +251,7 @@ export function PosterInfoDialog({
           )}
 
           {/* Season carousel — inside scroll area, TV only */}
-          {hasSeasons && (
+          {!showSkeleton && hasSeasons && (
             <>
               <Separator className="my-4" />
               <div>
