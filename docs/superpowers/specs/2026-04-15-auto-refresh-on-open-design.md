@@ -23,7 +23,7 @@ When `open` transitions `false → true`:
 4. On query success → full content renders.
 5. On dialog close → mutation state is reset (via `reset()`) so error state doesn't persist across reopens.
 
-On mutation or query success, the dialog also calls:
+On mutation success, the dialog also calls:
 ```ts
 void qc.invalidateQueries({ queryKey: ["posters", folderId] })
 ```
@@ -37,27 +37,52 @@ Two distinct error surfaces:
 |-------|-----------|----|
 | Mutation (refresh) | `POST /refresh` returns non-2xx | "Refresh failed" message + **Retry** button that calls `mutate()` again |
 | Query (info fetch) | `GET /info` fails after successful refresh | Existing "Failed to load info." message |
+Mutation error renders inside the scrollable body in place of the skeleton:
 
+```tsx
+{refreshMutation.isError && !refreshMutation.isPending && (
+  <p className="text-sm text-muted-foreground text-center py-8">
+    Refresh failed.{" "}
+    <Button variant="link" size="sm" className="h-auto p-0" onClick={() => refreshMutation.mutate()}>
+      Retry
+    </Button>
+  </p>
+)}
+```
 ### Loading State — Skeleton Layout
 
 The skeleton mirrors the actual content layout for a smooth transition. It is shown whenever `isPending` (mutation) or `isLoading` (query) is true.
 
-**Header area** (always visible, not skeletonised — uses static `dirTitle` prop):
-- `DialogTitle`: renders `dirTitle` immediately from props (same as current behaviour when `data` is absent)
+**Header area** (never skeletonised — uses static `dirTitle` prop from the start):
+- `DialogTitle`: renders `dirTitle` immediately
 - `DialogDescription`: renders `…/{dirTitle}` path fallback
 
-**Body skeleton** (inside the scrollable area):
-```
-[poster column]        [metadata column]
-  Skeleton             Skeleton (short — genre row)
-  w-28 sm:w-36         Skeleton (medium — 6-8 dl rows)
-  aspect-[2/3]         Skeleton (tall — overview paragraph)
-                       Skeleton (short — tagline)
+**Body skeleton** (replaces content area while loading):
+
+```tsx
+{showSkeleton && (
+  <div className="flex gap-4 sm:gap-5">
+    <Skeleton className="w-28 sm:w-36 aspect-[2/3] rounded-sm shrink-0" />
+    <div className="flex-1 min-w-0 flex flex-col gap-2">
+      <div className="flex gap-1">
+        <Skeleton className="h-5 w-16" />
+        <Skeleton className="h-5 w-20" />
+      </div>
+      <Skeleton className="h-3 w-full" />
+      <Skeleton className="h-3 w-3/4" />
+      <Skeleton className="h-3 w-full" />
+      <Skeleton className="h-3 w-2/3" />
+      <Skeleton className="h-3 w-full" />
+      <Skeleton className="h-3 w-3/4" />
+      <Skeleton className="h-12 w-full mt-1" />
+    </div>
+  </div>
+)}
 ```
 
-- Poster placeholder: `<Skeleton className="w-28 sm:w-36 aspect-[2/3] rounded-sm" />`
-- Metadata placeholders: `flex flex-col gap-2` with varied widths (`w-3/4`, `w-full`, `w-2/3`) to avoid mechanical uniformity
-- No season skeleton — season section only appears once data loads; absence is not jarring
+Requires: `import { Skeleton } from "@/components/ui/skeleton"` added to imports.
+
+No season skeleton — the section only appears after data loads.
 
 ### State Machine
 
@@ -100,6 +125,7 @@ const refreshMutation = useMutation({
     .then(r => { if (!r.ok) throw new Error(`${r.status}`); }),
   onSuccess: () => {
     void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+    void qc.invalidateQueries({ queryKey: ["poster-info", folderId, dirTitle] })
   },
 })
 
