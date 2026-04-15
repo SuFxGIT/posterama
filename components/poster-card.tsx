@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, Library, Link, MoreHorizontal, Pencil, RefreshCw, Trash2, Unlink } from "lucide-react"
+import { ImageOff, Info, Library, Link, MoreHorizontal, Pencil, RefreshCw, Trash2, Unlink } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -44,6 +44,7 @@ type PosterCardProps = {
   onDeleteFolder?: () => void
   onEditPoster?: () => void
   isMatchEligible?: boolean
+  onInfoClick?: () => void
   onMatchClick?: () => void
   onCollectionMatchClick?: () => void
   onRefreshData?: () => void
@@ -54,7 +55,7 @@ export function PosterCard({
   isCollection, collectionMatchState,
   thumbUrl, cardWidth, hasPoster, isRefreshing,
   onDeleteFolder, onEditPoster,
-  isMatchEligible, onMatchClick, onCollectionMatchClick,
+  isMatchEligible, onInfoClick, onMatchClick, onCollectionMatchClick,
   onRefreshData,
 }: PosterCardProps) {
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
@@ -158,6 +159,12 @@ export function PosterCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuGroup>
+                {onInfoClick && (
+                  <DropdownMenuItem onSelect={onInfoClick}>
+                    <Info />
+                    Info
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem disabled onSelect={onEditPoster}>
                   <Pencil />
                   Edit Poster

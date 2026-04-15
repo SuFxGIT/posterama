@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { PosterCard } from "@/components/poster-card"
 import { MatchDialog } from "@/components/match-dialog"
 import { CollectionMatchDialog } from "@/components/collection-match-dialog"
+import { PosterInfoDialog } from "@/components/poster-info-dialog"
 import type { CollectionMatchEntry } from "@/components/collection-match-dialog"
 import { parseDirectoryTitle } from "@/lib/utils"
 import {
@@ -103,6 +104,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   })
 
   const [pendingDelete, setPendingDelete] = React.useState<string | null>(null)
+  const [infoDialogTitle, setInfoDialogTitle] = React.useState<string | null>(null)
   const [matchDialogTitle, setMatchDialogTitle] = React.useState<string | null>(null)
   const [collectionMatchTitle, setCollectionMatchTitle] = React.useState<string | null>(null)
 
@@ -291,6 +293,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     isRefreshing={loadingTitles.has(poster.dirTitle)}
                     onDeleteFolder={() => setPendingDelete(poster.dirTitle)}
                     isMatchEligible={!poster.isCollection && (poster.isMatched || parseDirectoryTitle(poster.dirTitle).strategy !== "none")}
+                    onInfoClick={() => setInfoDialogTitle(poster.dirTitle)}
                     onMatchClick={() => setMatchDialogTitle(poster.dirTitle)}
                     onCollectionMatchClick={() => setCollectionMatchTitle(poster.dirTitle)}
                     onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}
@@ -342,6 +345,16 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           dirTitle={collectionMatchTitle}
           folderId={folderId}
           currentMatch={collectionMatches[collectionMatchTitle] ?? null}
+        />
+      )}
+      {infoDialogTitle !== null && (
+        <PosterInfoDialog
+          open
+          onOpenChange={(open) => { if (!open) setInfoDialogTitle(null) }}
+          folderId={folderId}
+          dirTitle={infoDialogTitle}
+          isMatched={matches[infoDialogTitle] !== undefined}
+          onMatchClick={() => setMatchDialogTitle(infoDialogTitle)}
         />
       )}
       </div>
