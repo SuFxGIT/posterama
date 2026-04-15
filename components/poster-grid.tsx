@@ -354,7 +354,10 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           folderId={folderId}
           dirTitle={infoDialogTitle}
           isMatched={matches[infoDialogTitle] !== undefined}
-          onMatchClick={() => setMatchDialogTitle(infoDialogTitle)}
+          onMatchClick={() => {
+            setMatchDialogTitle(infoDialogTitle)
+            setInfoDialogTitle(null)
+          }}
         />
       )}
       </div>
