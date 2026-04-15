@@ -5,7 +5,7 @@ import { join } from "path"
 import { getAssetFolderById } from "@/lib/db"
 import { THUMB_W, THUMB_H, THUMB_QUALITY } from "@/lib/posters"
 import { THUMBS_DIR } from "@/lib/constants"
-import { seasonThumbCachePath } from "@/lib/thumbnails"
+import { seasonThumbCachePath, seasonFileRe } from "@/lib/thumbnails"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 
@@ -28,7 +28,7 @@ export async function GET(
   const { decodedTitle, titleDir } = sanitized
 
   // Find the first matching Season{n}.* file (case-insensitive)
-  const seasonRe = new RegExp(`^Season${seasonNumber}\\.`, "i")
+  const seasonRe = seasonFileRe(seasonNumber)
   let seasonFilename: string | undefined
   try {
     seasonFilename = readdirSync(titleDir).find((f) => seasonRe.test(f))

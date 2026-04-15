@@ -66,3 +66,8 @@ export function seasonThumbCachePath(
 ): string {
   return join(THUMBS_DIR, `${folderId}_${titleHash(decodedTitle)}_s${seasonNumber}.webp`)
 }
+
+/** Matches a season poster filename for the given season number, including zero-padded variants (e.g. Season01.jpg). */
+export function seasonFileRe(seasonNumber: number): RegExp {
+  return new RegExp(`^Season0*${seasonNumber}\.`, "i")
+}

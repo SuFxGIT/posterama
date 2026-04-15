@@ -49,6 +49,15 @@ export async function GET(
       .orderBy(asc(seasonPosterStates.seasonNumber))
       .all()
 
+    // Build a name lookup from mediaRow.seasons JSON
+    const seasonNameMap = new Map<number, string>()
+    if (mediaRow?.seasons) {
+      const parsed = JSON.parse(mediaRow.seasons) as { season_number: number; name: string }[]
+      for (const s of parsed) {
+        seasonNameMap.set(s.season_number, s.name)
+      }
+    }
+
     const response = {
       dirTitle: decodedTitle,
       folderLabel: folder.label,
@@ -89,6 +98,7 @@ export async function GET(
         : null,
       seasons: seasonRows.map((r) => ({
         seasonNumber: r.seasonNumber,
+        name: seasonNameMap.get(r.seasonNumber) ?? null,
         hasPoster: r.hasPoster,
       })),
     }

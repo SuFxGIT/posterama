@@ -146,6 +146,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     },
     onSuccess: (_, { title }) => {
       void refreshCard(title)
+      void qc.invalidateQueries({ queryKey: ["poster-info", folderId, title] })
       toast.success("Data refreshed")
     },
     onError: () => {

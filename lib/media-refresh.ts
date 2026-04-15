@@ -7,7 +7,7 @@ import { posterMatches, seasonPosterStates } from "@/lib/schema"
 import { getMovieDetails, getTvDetails, TmdbConfigError } from "@/lib/tmdb"
 import { upsertMediaItem } from "@/lib/sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
-import { thumbCachePath } from "@/lib/thumbnails"
+import { thumbCachePath, seasonFileRe } from "@/lib/thumbnails"
 import { logger } from "@/lib/logger"
 
 export { TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
@@ -71,7 +71,7 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
       upsertMediaItem(tvDetails)
       const tmdbSeasons = JSON.parse(tvDetails.seasons ?? "[]") as TmdbSeason[]
       for (const s of tmdbSeasons) {
-        const re = new RegExp(`^Season${s.season_number}\\.`, "i")
+        const re = seasonFileRe(s.season_number)
         seasonEntries.push({
           seasonNumber: s.season_number,
           hasPoster: fileList.some((f) => re.test(f)),
