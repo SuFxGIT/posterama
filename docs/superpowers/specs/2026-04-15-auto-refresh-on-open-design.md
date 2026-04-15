@@ -40,10 +40,10 @@ Two distinct error surfaces:
 Mutation error renders inside the scrollable body in place of the skeleton:
 
 ```tsx
-{refreshMutation.isError && !refreshMutation.isPending && (
+{isRefreshError && !isRefreshing && (
   <p className="text-sm text-muted-foreground text-center py-8">
     Refresh failed.{" "}
-    <Button variant="link" size="sm" className="h-auto p-0" onClick={() => refreshMutation.mutate()}>
+    <Button variant="link" size="sm" className="h-auto p-0" onClick={retry}>
       Retry
     </Button>
   </p>
@@ -122,6 +122,8 @@ No API changes — `POST /refresh` and `GET /info` routes are unchanged.
 Encapsulates the mutation lifecycle so any dialog can add auto-refresh in two lines.
 
 ```ts
+"use client"
+
 import * as React from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
@@ -194,14 +196,6 @@ const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
 })
 
 const showSkeleton = isRefreshing || isLoading
-```
-
-### Loading condition
-
-```ts
-const isRefreshing = refreshMutation.isPending
-const isFetchingInfo = isLoading   // useQuery isLoading
-const showSkeleton = isRefreshing || isFetchingInfo
 ```
 
 ---
