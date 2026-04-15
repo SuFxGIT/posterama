@@ -1,0 +1,135 @@
+# Poster Info Dialog — Auto-Refresh on Open
+
+**Date:** 2026-04-15
+**Status:** Approved
+
+---
+
+## Overview
+
+When `PosterInfoDialog` opens, it currently fetches the last-known DB snapshot via `GET /info`. The data may be stale — season file detection, TMDB metadata, or the poster itself may have changed since the last manual "Refresh Data". This spec adds automatic refresh-on-open so every dialog open delivers fully up-to-date data.
+
+---
+
+## Design
+
+### Behaviour
+
+When `open` transitions `false → true`:
+
+1. `useMutation` immediately fires `POST /api/asset-folders/[id]/posters/[title]/refresh`.
+2. A skeleton layout (see below) is shown for the entire duration — the full refresh + info fetch pipeline.
+3. On mutation success → `useQuery` for `GET /info` becomes `enabled` (`staleTime: 0`).
+4. On query success → full content renders.
+5. On dialog close → mutation state is reset (via `reset()`) so error state doesn't persist across reopens.
+
+On mutation or query success, the dialog also calls:
+```ts
+void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+```
+…to sync the grid card with any updated match / poster state — the same behaviour as the existing "Refresh Data" action in `poster-grid.tsx`.
+
+### Error Handling
+
+Two distinct error surfaces:
+
+| Phase | Condition | UI |
+|-------|-----------|----|
+| Mutation (refresh) | `POST /refresh` returns non-2xx | "Refresh failed" message + **Retry** button that calls `mutate()` again |
+| Query (info fetch) | `GET /info` fails after successful refresh | Existing "Failed to load info." message |
+
+### Loading State — Skeleton Layout
+
+The skeleton mirrors the actual content layout for a smooth transition. It is shown whenever `isPending` (mutation) or `isLoading` (query) is true.
+
+**Header area** (always visible, not skeletonised — uses static `dirTitle` prop):
+- `DialogTitle`: renders `dirTitle` immediately from props (same as current behaviour when `data` is absent)
+- `DialogDescription`: renders `…/{dirTitle}` path fallback
+
+**Body skeleton** (inside the scrollable area):
+```
+[poster column]        [metadata column]
+  Skeleton             Skeleton (short — genre row)
+  w-28 sm:w-36         Skeleton (medium — 6-8 dl rows)
+  aspect-[2/3]         Skeleton (tall — overview paragraph)
+                       Skeleton (short — tagline)
+```
+
+- Poster placeholder: `<Skeleton className="w-28 sm:w-36 aspect-[2/3] rounded-sm" />`
+- Metadata placeholders: `flex flex-col gap-2` with varied widths (`w-3/4`, `w-full`, `w-2/3`) to avoid mechanical uniformity
+- No season skeleton — season section only appears once data loads; absence is not jarring
+
+### State Machine
+
+```
+IDLE (open=false)
+  ↓ open → true
+REFRESHING  mutation isPending=true   → show skeleton
+  ↓ mutation success
+FETCHING    query isLoading=true      → show skeleton
+  ↓ query success
+LOADED      show content
+  ↓ open → false
+IDLE        mutation.reset()
+```
+
+Retry path: `REFRESHING_ERROR` → user clicks Retry → back to `REFRESHING`.
+
+---
+
+## Implementation
+
+### Files changed
+
+| File | Change |
+|------|--------|
+| `components/poster-info-dialog.tsx` | Replace spinner + single `useQuery` with mutation-then-query pattern + skeleton layout |
+
+No API changes — `POST /refresh` and `GET /info` routes are unchanged.
+
+### Props unchanged
+
+`PosterInfoDialogProps` is not modified. The `folderId` and `dirTitle` props already provide everything needed for the mutation call.
+
+### TanStack Query pattern
+
+```ts
+// Mutation fires on open
+const refreshMutation = useMutation({
+  mutationFn: () => fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/refresh`, { method: "POST" })
+    .then(r => { if (!r.ok) throw new Error(`${r.status}`); }),
+  onSuccess: () => {
+    void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+  },
+})
+
+// Fires open → true
+React.useEffect(() => {
+  if (open) refreshMutation.mutate()
+  else refreshMutation.reset()
+}, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+// Query enabled only after refresh succeeds
+const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
+  queryKey: ["poster-info", folderId, dirTitle],
+  queryFn: ...,
+  enabled: open && refreshMutation.isSuccess,
+  staleTime: 0,
+})
+```
+
+### Loading condition
+
+```ts
+const isRefreshing = refreshMutation.isPending
+const isFetchingInfo = isLoading   // useQuery isLoading
+const showSkeleton = isRefreshing || isFetchingInfo
+```
+
+---
+
+## Out of Scope
+
+- Progress indicators for the two phases (refresh vs fetch) — single skeleton covers both
+- Cancellation of in-flight refresh if dialog closes mid-request
+- Configurable auto-refresh toggle
