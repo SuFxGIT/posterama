@@ -101,6 +101,7 @@ export async function GET(
         name: seasonNameMap.get(r.seasonNumber) ?? null,
         hasPoster: r.hasPoster,
       })),
+      syncedAt: mediaRow?.syncedAt ?? null,
     }
 
     return NextResponse.json(response)

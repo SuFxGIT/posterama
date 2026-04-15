@@ -12,7 +12,7 @@ type UseDialogAutoRefreshResult = {
 
 /**
  * Fires POST /refresh when `open` becomes true, resets on close.
- * Invalidates ["posters", folderId] on success.
+ * Invalidates ["posters", folderId] and ["poster-info", folderId, dirTitle] on success.
  */
 export function useDialogAutoRefresh(
   folderId: string,
@@ -32,6 +32,7 @@ export function useDialogAutoRefresh(
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+      void qc.invalidateQueries({ queryKey: ["poster-info", folderId, dirTitle] })
     },
   })
 
