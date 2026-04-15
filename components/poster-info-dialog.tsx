@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
-import { CheckCircle2, ChevronDown, ImageOff, XCircle } from "lucide-react"
+import { AlertCircle, CheckCircle2, ChevronDown, Database, ImageOff, Loader2, XCircle } from "lucide-react"
+import { formatDistanceToNow } from "date-fns"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -56,6 +57,7 @@ type PosterInfoResponse = {
     networks: { id: number; name: string }[]
   } | null
   seasons: { seasonNumber: number; name: string | null; hasPoster: boolean }[]
+  syncedAt: number | null
 }
 
 type PosterInfoDialogProps = {
@@ -88,21 +90,21 @@ export function PosterInfoDialog({
   const encodedTitle = encodeURIComponent(dirTitle)
   const thumbUrl = `/api/asset-folders/${folderId}/thumb/${encodedTitle}`
 
-  const { isRefreshing, isError: isRefreshError, isSuccess: refreshDone, retry } =
+  const { isRefreshing, isError: isRefreshError, retry } =
     useDialogAutoRefresh(folderId, dirTitle, open)
 
-  const { data, isLoading, isFetching, isError } = useQuery<PosterInfoResponse>({
+  const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
     queryFn: async () => {
       const res = await fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/info`)
       if (!res.ok) throw new Error(`${res.status}`)
       return res.json() as Promise<PosterInfoResponse>
     },
-    enabled: open && refreshDone,
-    staleTime: 0,
+    enabled: open,
+    staleTime: Infinity,
   })
 
-  const showSkeleton = isRefreshing || isLoading || isFetching
+  const showSkeleton = isLoading
 
   const isMatchedResolved = data ? data.match !== null : isMatched
   const matchLabel = isMatchedResolved ? "Fix Match" : "Match"
@@ -135,6 +137,11 @@ export function PosterInfoDialog({
                   {data.match.mediaType === "tv" ? "TV" : "Movie"}
                 </Badge>
               )}
+              {isRefreshing
+                ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+                : isRefreshError
+                  ? <AlertCircle className="size-3.5 text-destructive" />
+                  : <Database className="size-3.5 text-muted-foreground" />}
             </div>
           </div>
           <DialogDescription className="mt-0.5 truncate text-xs">
@@ -165,7 +172,7 @@ export function PosterInfoDialog({
             </div>
           )}
 
-          {isRefreshError && !isRefreshing && (
+          {isRefreshError && !isRefreshing && !data && (
             <p className="text-sm text-muted-foreground text-center py-8">
               Refresh failed.{" "}
               <Button variant="link" size="sm" className="h-auto p-0" onClick={retry}>
@@ -181,7 +188,7 @@ export function PosterInfoDialog({
           )}
 
           {/* Poster + metadata side by side */}
-          {!showSkeleton && data && (
+          {data && (
             <div className="flex gap-4 sm:gap-5 mb-4">
               {/* Poster — width-constrained, height flows from natural image ratio */}
               <div className="w-28 sm:w-36 shrink-0">
@@ -251,7 +258,7 @@ export function PosterInfoDialog({
           )}
 
           {/* Season carousel — inside scroll area, TV only */}
-          {!showSkeleton && hasSeasons && (
+          {hasSeasons && (
             <>
               <Separator className="my-4" />
               <div>
@@ -320,11 +327,18 @@ export function PosterInfoDialog({
         <Separator className="shrink-0" />
 
         {/* Footer */}
-        <DialogFooter className="shrink-0 p-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-          <Button onClick={onMatchClick}>{matchLabel}</Button>
+        <DialogFooter className="shrink-0 p-4 sm:justify-between">
+          <span className="text-xs text-muted-foreground">
+            {data?.syncedAt != null
+              ? `Synced ${formatDistanceToNow(new Date(data.syncedAt), { addSuffix: true })}`
+              : ""}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+            <Button onClick={onMatchClick}>{matchLabel}</Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
