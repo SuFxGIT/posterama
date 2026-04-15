@@ -6,7 +6,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 type UseDialogAutoRefreshResult = {
   isRefreshing: boolean
   isError: boolean
-  isSuccess: boolean
   retry: () => void
 }
 
@@ -43,9 +42,10 @@ export function useDialogAutoRefresh(
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    isRefreshing: mutation.isPending,
+    // isPending: mutation is in-flight. isIdle+open: effect hasn't fired yet on this render
+    // cycle (effects run after render), so treat it as refreshing to avoid a one-frame flash.
+    isRefreshing: mutation.isPending || (open && mutation.isIdle),
     isError: mutation.isError,
-    isSuccess: mutation.isSuccess,
     retry: () => mutation.mutate(),
   }
 }
