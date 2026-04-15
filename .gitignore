@@ -26,6 +26,7 @@ next-env.d.ts
 # runtime data (local dev — not committed)
 config/
 config_temp_for-testing/
+.temp/
 
 # worktrees
 .worktrees/
