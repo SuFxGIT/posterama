@@ -91,7 +91,7 @@ export function PosterInfoDialog({
   const { isRefreshing, isError: isRefreshError, isSuccess: refreshDone, retry } =
     useDialogAutoRefresh(folderId, dirTitle, open)
 
-  const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
+  const { data, isLoading, isFetching, isError } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
     queryFn: async () => {
       const res = await fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/info`)
@@ -102,7 +102,7 @@ export function PosterInfoDialog({
     staleTime: 0,
   })
 
-  const showSkeleton = isRefreshing || isLoading
+  const showSkeleton = isRefreshing || isLoading || isFetching
 
   const isMatchedResolved = data ? data.match !== null : isMatched
   const matchLabel = isMatchedResolved ? "Fix Match" : "Match"
