@@ -42,11 +42,27 @@ export async function clearThumbnails(
   return { deleted }
 }
 
+/** Private: 16-char SHA-256 prefix of the decoded title used as the cache filename key. */
+function titleHash(decodedTitle: string): string {
+  return createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
+}
+
 /**
  * Returns the deterministic WebP cache path for a given folder + decoded title.
  * Uses a 16-char SHA-256 prefix of the decoded title as the filename key.
  */
 export function thumbCachePath(folderId: string, decodedTitle: string): string {
-  const hash = createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
-  return join(THUMBS_DIR, `${folderId}_${hash}.webp`)
+  return join(THUMBS_DIR, `${folderId}_${titleHash(decodedTitle)}.webp`)
+}
+
+/**
+ * Returns the deterministic WebP cache path for a season poster.
+ * Key format: {folderId}_{titleHash}_s{n}.webp — avoids collision with the main poster thumb.
+ */
+export function seasonThumbCachePath(
+  folderId: string,
+  decodedTitle: string,
+  seasonNumber: number
+): string {
+  return join(THUMBS_DIR, `${folderId}_${titleHash(decodedTitle)}_s${seasonNumber}.webp`)
 }
