@@ -108,41 +108,80 @@ Retry path: `REFRESHING_ERROR` → user clicks Retry → back to `REFRESHING`.
 
 | File | Change |
 |------|--------|
-| `components/poster-info-dialog.tsx` | Replace spinner + single `useQuery` with mutation-then-query pattern + skeleton layout |
+| `hooks/use-dialog-auto-refresh.ts` | New reusable hook — encapsulates mutation + useEffect + reset |
+| `components/poster-info-dialog.tsx` | Consume the hook; replace spinner with skeleton layout |
 
 No API changes — `POST /refresh` and `GET /info` routes are unchanged.
 
 ### Props unchanged
 
-`PosterInfoDialogProps` is not modified. The `folderId` and `dirTitle` props already provide everything needed for the mutation call.
+`PosterInfoDialogProps` is not modified. The `folderId` and `dirTitle` props already provide everything needed.
 
-### TanStack Query pattern
+### `hooks/use-dialog-auto-refresh.ts`
 
-Follows the same `async/await` style as `refreshMutation` in `poster-grid.tsx`.
+Encapsulates the mutation lifecycle so any dialog can add auto-refresh in two lines.
 
 ```ts
-// Same mutationFn structure as poster-grid.tsx refreshMutation
-const refreshMutation = useMutation({
-  mutationFn: async () => {
-    const res = await fetch(
-      `/api/asset-folders/${folderId}/posters/${encodedTitle}/refresh`,
-      { method: "POST" }
-    )
-    if (!res.ok) throw new Error("Refresh failed")
-  },
-  onSuccess: () => {
-    void qc.invalidateQueries({ queryKey: ["posters", folderId] })
-    void qc.invalidateQueries({ queryKey: ["poster-info", folderId, dirTitle] })
-  },
-})
+import * as React from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-// mutate() is stable (same reference across renders) — [open] is the complete dep array
-React.useEffect(() => {
-  if (open) refreshMutation.mutate()
-  else refreshMutation.reset()
-}, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+type UseDialogAutoRefreshResult = {
+  isRefreshing: boolean   // mutation isPending
+  isError: boolean        // mutation isError
+  isSuccess: boolean      // mutation isSuccess — use as `enabled` gate for useQuery
+  retry: () => void       // re-fires the mutation
+}
 
-// Existing useQuery — add enabled gate and staleTime: 0, everything else unchanged
+/**
+ * Fires POST /refresh when `open` becomes true, resets on close.
+ * Invalidates ["posters", folderId] on success.
+ *
+ * @param folderId  - asset folder id
+ * @param dirTitle  - directory title (decoded)
+ * @param open      - dialog open state
+ */
+export function useDialogAutoRefresh(
+  folderId: string,
+  dirTitle: string,
+  open: boolean
+): UseDialogAutoRefreshResult {
+  const qc = useQueryClient()
+  const encodedTitle = encodeURIComponent(dirTitle)
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(
+        `/api/asset-folders/${folderId}/posters/${encodedTitle}/refresh`,
+        { method: "POST" }
+      )
+      if (!res.ok) throw new Error("Refresh failed")
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+    },
+  })
+
+  // mutate() is stable — [open] is the complete dep array
+  React.useEffect(() => {
+    if (open) mutation.mutate()
+    else mutation.reset()
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return {
+    isRefreshing: mutation.isPending,
+    isError: mutation.isError,
+    isSuccess: mutation.isSuccess,
+    retry: () => mutation.mutate(),
+  }
+}
+```
+
+### `components/poster-info-dialog.tsx` consumption
+
+```ts
+const { isRefreshing, isError: isRefreshError, isSuccess: refreshDone, retry } =
+  useDialogAutoRefresh(folderId, dirTitle, open)
+
 const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
   queryKey: ["poster-info", folderId, dirTitle],
   queryFn: async () => {
@@ -150,9 +189,11 @@ const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
     if (!res.ok) throw new Error(`${res.status}`)
     return res.json() as Promise<PosterInfoResponse>
   },
-  enabled: open && refreshMutation.isSuccess,
+  enabled: open && refreshDone,
   staleTime: 0,
 })
+
+const showSkeleton = isRefreshing || isLoading
 ```
 
 ### Loading condition
