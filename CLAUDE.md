@@ -33,6 +33,8 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 3. **Never write implementation code until `writing-plans` has produced an approved plan.** The brainstorming skill terminates by invoking `writing-plans`. Implementation only begins after that plan is approved.
 
+4. **Never invoke `writing-plans` or proceed to the implementation plan unless the user has explicitly said so.** After the spec is written and the user review gate is reached, stop and wait. Do not transition to planning automatically, even if the spec is approved and the next step seems obvious.
+
 4. **No DRY violations.** Extract shared logic before duplicating.
 
 5. **Cleanest implementation.** Fewest moving parts. No future-proofing.
