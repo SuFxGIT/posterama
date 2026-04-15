@@ -47,11 +47,26 @@ git commit -m "feat: install shadcn carousel component"
 **Files:**
 - Modify: `lib/thumbnails.ts`
 
-- [ ] **Step 1: Add the helper**
+- [ ] **Step 1: Refactor `thumbCachePath` and add `seasonThumbCachePath`**
 
-Append to `lib/thumbnails.ts` (after the existing `thumbCachePath` export):
+The existing `thumbCachePath` and the new `seasonThumbCachePath` share the same hash computation. Extract a private helper first to avoid duplication, then add the new export.
+
+Replace the existing `thumbCachePath` export and append the new helper in `lib/thumbnails.ts`:
 
 ```ts
+/** Private: 16-char SHA-256 prefix of the decoded title used as the cache filename key. */
+function titleHash(decodedTitle: string): string {
+  return createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
+}
+
+/**
+ * Returns the deterministic WebP cache path for a given folder + decoded title.
+ * Uses a 16-char SHA-256 prefix of the decoded title as the filename key.
+ */
+export function thumbCachePath(folderId: string, decodedTitle: string): string {
+  return join(THUMBS_DIR, `${folderId}_${titleHash(decodedTitle)}.webp`)
+}
+
 /**
  * Returns the deterministic WebP cache path for a season poster.
  * Key format: {folderId}_{titleHash}_s{n}.webp — avoids collision with the main poster thumb.
@@ -61,12 +76,11 @@ export function seasonThumbCachePath(
   decodedTitle: string,
   seasonNumber: number
 ): string {
-  const hash = createHash("sha256").update(decodedTitle).digest("hex").slice(0, 16)
-  return join(THUMBS_DIR, `${folderId}_${hash}_s${seasonNumber}.webp`)
+  return join(THUMBS_DIR, `${folderId}_${titleHash(decodedTitle)}_s${seasonNumber}.webp`)
 }
 ```
 
-`createHash`, `join`, and `THUMBS_DIR` are already imported in the file — no new imports needed.
+`createHash`, `join`, and `THUMBS_DIR` are already imported in the file — no new imports needed. The refactored `thumbCachePath` is behaviourally identical to the original.
 
 - [ ] **Step 2: Verify TypeScript compiles**
 
@@ -380,7 +394,6 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel"
-import { cn } from "@/lib/utils"
 
 type PosterInfoResponse = {
   dirTitle: string
