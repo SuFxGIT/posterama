@@ -117,7 +117,7 @@ export function PosterInfoDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl flex flex-col max-h-[90vh] p-0 gap-0">
+      <DialogContent showCloseButton={false} className="sm:max-w-3xl flex flex-col max-h-[90vh] p-0 gap-0">
 
         {/* Header — text only, no poster */}
         <DialogHeader className="p-4 sm:p-5 shrink-0">

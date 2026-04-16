@@ -7,6 +7,7 @@ import { assetFolders, posterMatches, scheduledTasks, parsePlexKeys } from "@/li
 import { fetchRecentlyAdded, parseTmdbGuid } from "@/lib/plex"
 import { getMovieDetails, getTvDetails } from "@/lib/tmdb"
 import { upsertMediaAndMatch } from "@/lib/sync"
+import { getUnixTime, subMinutes, subDays, fromUnixTime } from "date-fns"
 import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
 
@@ -35,10 +36,10 @@ export async function plexRecentlyAddedSync(
     .where(eq(scheduledTasks.id, "plex-recently-added"))
     .get()
   const sinceSeconds = taskRow?.lastRunAt
-    ? Math.floor(taskRow.lastRunAt / 1000) - 600   // lastRunAt is ms; convert to sec, subtract 10-min buffer
-    : Math.floor(Date.now() / 1000) - 86400         // fallback: last 24 h on first run
+    ? getUnixTime(subMinutes(new Date(taskRow.lastRunAt), 10))
+    : getUnixTime(subDays(new Date(), 1))
 
-  const sinceIso = new Date(sinceSeconds * 1000).toISOString()
+  const sinceIso = fromUnixTime(sinceSeconds).toISOString()
   logger.info({ msg: "plex_watcher_start", sinceSeconds, sinceIso })
 
   const folders = db

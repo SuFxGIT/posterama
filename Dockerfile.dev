@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY . .
 
-EXPOSE 3000
+EXPOSE 5174
 
 # npm install at startup ensures the node_modules anonymous volume is populated
 # on first run and picks up any new packages added between image rebuilds.

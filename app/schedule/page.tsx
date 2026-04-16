@@ -20,6 +20,7 @@ import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
+import { formatDistanceToNow, format } from "date-fns"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { CacheStats } from "@/lib/cache"
@@ -123,21 +124,12 @@ function getSelectValue(task: ScheduledTaskResponse): string {
 
 function formatRelative(ts: number | null): string {
   if (!ts) return "Never"
-  const diff = Date.now() - ts
-  const minutes = Math.floor(diff / 60_000)
-  if (minutes < 1) return "Just now"
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  return `${Math.floor(hours / 24)}d ago`
+  return formatDistanceToNow(new Date(ts), { addSuffix: true })
 }
 
 function formatNextRun(nextRun: string | null): string {
   if (!nextRun) return "—"
-  return new Date(nextRun).toLocaleString(undefined, {
-    weekday: "short", month: "short", day: "numeric",
-    hour: "numeric", minute: "2-digit",
-  })
+  return format(new Date(nextRun), "EEE, MMM d, h:mm aa")
 }
 
 function formatBytes(bytes: number): string {
