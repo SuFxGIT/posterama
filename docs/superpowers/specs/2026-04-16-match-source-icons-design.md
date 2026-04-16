@@ -37,7 +37,7 @@ The `posterMatches.matchSource` column already exists in the schema; this is pur
 
 ### `poster-grid.tsx` — `MatchEntry` type
 
-Add `matchSource: string | null` to the local `MatchEntry` type to mirror the updated route response.
+Add `matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null` to the local `MatchEntry` type to mirror the updated route response.
 
 The grid already fetches both datasets needed:
 - `matches[poster.dirTitle]?.matchSource` — for regular posters
@@ -91,29 +91,30 @@ Remove the existing `unlinkColor` / `unlinkTooltip` logic block entirely. Replac
 
 ### Regular posters (not collection)
 
-| `matchSource` value | Icon rendered | Tooltip |
-|---|---|---|
-| `null` (unmatched) | `<Unlink>` muted red | "Unmatched" |
-| `"plex"` | `<SiPlex>` brand color | "Matched via Plex" |
-| `"tmdb-id"` / `"imdb-id"` / `"search"` / `"manual"` | `<SiThemoviedatabase>` brand color | "Matched via TMDB" |
+| `matchSource` value | Icon rendered | Color | Tooltip |
+|---|---|---|---|
+| `null` (unmatched) | `<Unlink>` | `text-destructive` | "Unmatched" |
+| `"plex"` | `<SiPlex>` | brand color (natural) | "Matched via Plex" |
+| `"tmdb-id"` / `"imdb-id"` / `"search"` / `"manual"` | `<SiThemoviedatabase>` | brand color (natural) | "Matched via TMDB" |
 
 ### Collections (`isCollection = true`)
 
 Two icons rendered side by side:
 
-| Condition | TMDB slot | Plex slot |
-|---|---|---|
-| Both matched | `<SiThemoviedatabase>` colored | `<SiPlex>` colored |
-| TMDB only | `<SiThemoviedatabase>` colored | `<Unlink>` muted |
-| Plex only | `<Unlink>` muted | `<SiPlex>` colored |
-| Neither matched | `<Unlink>` muted | `<Unlink>` muted |
+| Condition | TMDB slot | TMDB tooltip | Plex slot | Plex tooltip |
+|---|---|---|---|---|
+| Both matched | `<SiThemoviedatabase>` brand color | "Matched via TMDB" | `<SiPlex>` brand color | "Matched via Plex" |
+| TMDB only | `<SiThemoviedatabase>` brand color | "Matched via TMDB" | `<Unlink>` `text-muted-foreground` | "No Plex match" |
+| Plex only | `<Unlink>` `text-muted-foreground` | "No TMDB match" | `<SiPlex>` brand color | "Matched via Plex" |
+| Neither matched | `<Unlink>` `text-muted-foreground` | "No TMDB match" | `<Unlink>` `text-muted-foreground` | "No Plex match" |
 
 ### Styling
 
 - All icons `size-3.5` (matches current Unlink size)
 - Each icon wrapped in `<Tooltip>` with descriptive content
 - Brand icons use their natural color (not themed) — consistent with standard practice for brand icons
-- Muted unmatched icons use `text-muted-foreground`
+- Unmatched regular poster Unlink icon: `text-destructive` (matches existing behavior)
+- Unmatched collection slot Unlink icons: `text-muted-foreground` (partial match is expected; red would be misleading)
 
 ### Imports
 
