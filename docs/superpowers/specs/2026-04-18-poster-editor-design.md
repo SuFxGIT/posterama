@@ -47,6 +47,7 @@ This is Phase 1: hardcoded center-logo compositing only. Template engine, Fanart
 | `components/poster-editor-dialog.tsx` | **New** — the editor modal |
 | `components/poster-card.tsx` | Enable "Edit Poster" item, accept `onEditPoster` prop |
 | `components/poster-grid.tsx` | Pass `onEditPoster` handler, add editor dialog state |
+| `components/ui/tabs.tsx` | **Install** via `npx shadcn@latest add tabs` — not currently in project |
 
 ---
 
@@ -151,6 +152,11 @@ When no logo: omit the `( ... )` block, `-gravity Center` (second), and `-compos
 GET /api/tmdb/images?tmdbId={id}&mediaType=movie|tv
 ```
 
+Route handler must include:
+```ts
+export const dynamic = "force-dynamic"
+```
+
 ### Logic
 1. Read `tmdbApiKey` from `getSettings()` — return 503 if missing
 2. Fetch `https://api.themoviedb.org/3/{mediaType}/{tmdbId}/images?include_image_language=en,null` with Bearer auth header
@@ -199,6 +205,19 @@ Applied to each array: `posters.map(mapImage)`, `backdrops.map(mapImage)`, `logo
 POST /api/asset-folders/[id]/editor/preview
 ```
 
+Route handler signature:
+```ts
+export const dynamic = "force-dynamic"
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params
+  // ...
+}
+```
+
 Body:
 ```ts
 {
@@ -234,6 +253,19 @@ Body:
 GET /api/asset-folders/[id]/editor/preview/{key}
 ```
 
+Route handler signature:
+```ts
+export const dynamic = "force-dynamic"
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string; key: string }> }
+) {
+  const { key } = await params
+  // ...
+}
+```
+
 ### Logic
 1. Validate `key` starts with `PREVIEW_FILE_PREFIX` — 400 if not
 2. Validate `key` contains no path separators — 400 if not  
@@ -248,6 +280,19 @@ GET /api/asset-folders/[id]/editor/preview/{key}
 
 ```
 POST /api/asset-folders/[id]/editor/save
+```
+
+Route handler signature:
+```ts
+export const dynamic = "force-dynamic"
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params
+  // ...
+}
 ```
 
 Body:
@@ -267,11 +312,11 @@ Body:
 6. Look up folder by `id` — 404 if not found
 7. `sanitizeTitlePath(decodedTitle, folder.path)` — 400/403 on failure; destructure `{ decodedTitle, titleDir }` from result
 8. Find existing poster: `POSTER_FILENAMES.find(name => existsSync(join(titleDir, name)))` → default to `"poster.png"` if none found
-8. `posterDest = join(titleDir, posterFilename)`
+9. `posterDest = join(titleDir, posterFilename)`
 10. `fs.copyFileSync(previewPath, posterDest)` — overwrites in place
 11. `fs.unlinkSync(previewPath)` — delete temp file
 12. Delete thumb cache: `const cachePath = thumbCachePath(id, decodedTitle); if (existsSync(cachePath)) unlinkSync(cachePath)`
-12. Return `{ ok: true }`
+13. Return `{ ok: true }`
 
 ### Error handling
 - Copy failure → 500; temp file NOT deleted (preserve for retry)
@@ -305,11 +350,15 @@ This is the same endpoint the `PosterInfoDialog` uses. The response shape is `Po
 - The editor is self-contained — callers only need `folderId` + `dirTitle`
 
 ```ts
-const { data: info } = useQuery({
+const { data: info } = useQuery<PosterInfoResponse>({
   queryKey: ["poster-info", folderId, dirTitle],
-  queryFn: () => fetch(`/api/asset-folders/${folderId}/posters/${encodeURIComponent(dirTitle)}/info`)
-    .then(r => r.json()) as Promise<PosterInfoResponse>,
+  queryFn: async () => {
+    const res = await fetch(`/api/asset-folders/${folderId}/posters/${encodeURIComponent(dirTitle)}/info`)
+    if (!res.ok) throw new Error(`${res.status}`)
+    return res.json() as Promise<PosterInfoResponse>
+  },
   enabled: open,
+  staleTime: Infinity,   // same as PosterInfoDialog — info rarely changes mid-session
 })
 ```
 
@@ -342,33 +391,76 @@ Phase transitions:
 State reset on image selection change: use a `useEffect` that depends on `selectedImagePath`. When it fires and `phase === "previewed"`, reset `phase` to `"ready"` and clear `previewKey`/`previewUrl`.
 
 ### Data fetching
-- `useQuery({ queryKey: ["tmdb-images", tmdbId, mediaType], queryFn: () => fetch("/api/tmdb/images?...").then(r => r.json()), enabled: open && tmdbId != null })`
-- When `tmdbId` is null: images/logos tabs show an empty state with text "No TMDB match — images unavailable"
-- Loading state: spinner in place of the image grid
+```ts
+const tmdbId = info?.match?.tmdbId ?? null
+const mediaType = info?.match?.mediaType ?? null
+
+const { data: images, isLoading: imagesLoading } = useQuery<TmdbImagesResponse>({
+  queryKey: ["tmdb-images", tmdbId, mediaType],
+  queryFn: async () => {
+    const res = await fetch(`/api/tmdb/images?tmdbId=${tmdbId}&mediaType=${mediaType}`)
+    if (!res.ok) throw new Error(`${res.status}`)
+    return res.json() as Promise<TmdbImagesResponse>
+  },
+  enabled: open && tmdbId != null,
+  staleTime: 1000 * 60 * 10,   // TMDB image lists change rarely — cache 10 min
+})
+```
+
+- `TmdbImagesResponse = { posters: TmdbImage[], backdrops: TmdbImage[], logos: TmdbImage[] }`
+- When `tmdbId` is null: image grid replaced by `<Empty>` — see Image grid filtering
+- Loading state: `<Skeleton>` grid (3-col, matching grid proportions) while `imagesLoading`
 
 ### Image grid filtering
+All empty states use the `<Empty>` component (installed: `components/ui/empty.tsx`).
+
 Images tab:
 - `imageTypeFilter === "posters"` → show `posters` array; `"backdrops"` → show `backdrops` array
 - `textlessFilter` → additionally filter by `isoLang === null`
-- If filter produces 0 results AND textless is on: show empty state with "No textless results — try disabling the Textless filter"
-- If filter produces 0 results AND textless is off: show empty state "No images available"
+- If `tmdbId === null`: `<Empty>No TMDB match</Empty>`
+- If filter produces 0 results AND textless is on: `<Empty>No textless results — try disabling the Textless filter</Empty>`
+- If filter produces 0 results AND textless is off: `<Empty>No images available</Empty>`
 
 Logos tab:
 - Always shows `logos` array
 - `textlessFilter` → filter by `isoLang === null`
 - Skip `.svg` logos (`fileType === ".svg"`) — ImageMagick handles PNGs reliably; SVG support deferred
-- If `tmdbId === null`: show empty state "No TMDB match — images unavailable" (applies to both tabs)
-- If `tmdbId != null` but all logos filtered out: show empty state "No matching logos found"
+- If `tmdbId === null`: `<Empty>No TMDB match</Empty>`
+- If `tmdbId != null` but all logos filtered out: `<Empty>No matching logos found</Empty>`
 
 ### Layout structure
-```
+Notes on shadcn rules enforced here:
+- `Badge` must be inside a `flex` div with `DialogTitle`, not a direct `DialogHeader` child (matches existing `poster-info-dialog.tsx` pattern)
+- `Spinner` in buttons must use `data-icon` attribute
+- Loading skeletons use `<Skeleton>`, not custom `animate-pulse`
+- Image thumbnail buttons: raw `<button>` is acceptable here (not shadcn `Button`) — the ring/selection pattern needs full layout control; Button variants add unwanted padding/radius. Use `cn()` for conditional classes.
+- TMDB CDN `<img>` tags: using plain `<img>` (not `next/image`) for the thumbnail grid since images come from an external CDN (`image.tmdb.org`) that isn't in `next.config.mjs` remote patterns. Adding `unoptimized` next/image is also acceptable but adds no benefit for external URLs.
+
+```tsx
 <Dialog>
-  <DialogContent className="max-w-4xl h-[85vh] flex flex-col">
-    <DialogHeader>
-      <DialogTitle>{displayTitle} {year && `(${year})`}</DialogTitle>
-      <Badge>{dirTitle}</Badge>
-      <DialogDescription>{folderPath}</DialogDescription>
+  <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 gap-0">
+    <DialogHeader className="p-4 sm:p-5 shrink-0">
+      <div className="flex items-start gap-2">
+        <DialogTitle className="flex-1 leading-snug text-balance">
+          {info?.media?.title ?? dirTitle}
+          {info?.media?.year && (
+            <span className="text-muted-foreground font-normal ml-1.5">
+              {info.media.year}
+            </span>
+          )}
+        </DialogTitle>
+        {info?.match?.mediaType && (
+          <Badge variant="secondary">
+            {info.match.mediaType === "tv" ? "TV" : "Movie"}
+          </Badge>
+        )}
+      </div>
+      <DialogDescription className="mt-0.5 truncate text-xs">
+        {info ? `${info.folderPath}/${info.dirTitle}` : `…/${dirTitle}`}
+      </DialogDescription>
     </DialogHeader>
+
+    <Separator className="shrink-0" />
 
     <div className="flex gap-4 flex-1 overflow-hidden">
       {/* Left column — ~55% */}
@@ -415,18 +507,25 @@ Logos tab:
       </div>
     </div>
 
-    <DialogFooter>
-      <Button variant="outline" onClick={close}>Cancel</Button>
-      <Button
-        disabled={!selectedImagePath || phase === "generating" || phase === "saving"}
-        onClick={handleGeneratePreview}>
-        {phase === "generating" ? <Spinner /> : null} Generate Preview
-      </Button>
-      <Button
-        disabled={phase !== "previewed" || phase === "saving"}
-        onClick={handleSave}>
-        {phase === "saving" ? <Spinner /> : null} Save
-      </Button>
+    <DialogFooter className="p-4 sm:p-5 shrink-0 flex-col gap-2">
+      {errorMessage && (
+        <p className="text-sm text-destructive w-full">{errorMessage}</p>
+      )}
+      <div className="flex gap-2 justify-end">
+        <Button variant="outline" onClick={close}>Cancel</Button>
+        <Button
+          disabled={!selectedImagePath || phase === "generating" || phase === "saving"}
+          onClick={handleGeneratePreview}>
+          {phase === "generating" && <Spinner data-icon="inline-start" />}
+          Generate Preview
+        </Button>
+        <Button
+          disabled={phase !== "previewed" || phase === "saving"}
+          onClick={handleSave}>
+          {phase === "saving" && <Spinner data-icon="inline-start" />}
+          Save
+        </Button>
+      </div>
     </DialogFooter>
   </DialogContent>
 </Dialog>
