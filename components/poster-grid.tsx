@@ -58,6 +58,7 @@ type MatchEntry = {
   certification: string | null
   voteAverage: number
   posterPath: string | null
+  matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null
 }
 
 async function fetchMatches(folderId: string): Promise<Record<string, MatchEntry>> {

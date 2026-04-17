@@ -17,6 +17,7 @@ type MatchResponse = {
   certification: string | null
   voteAverage: number
   posterPath: string | null
+  matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null
 }
 
 // GET /api/asset-folders/[id]/matches
@@ -41,6 +42,7 @@ export async function GET(
         certification: mediaItems.certification,
         voteAverage: mediaItems.voteAverage,
         posterPath: mediaItems.posterPath,
+        matchSource: posterMatches.matchSource,
       })
       .from(posterMatches)
       .innerJoin(
@@ -66,6 +68,7 @@ export async function GET(
         certification: row.certification,
         voteAverage: row.voteAverage ?? 0,
         posterPath: row.posterPath,
+        matchSource: row.matchSource ?? null,
       }
     }
 
@@ -139,6 +142,7 @@ export async function POST(
       certification: details.certification,
       voteAverage: details.voteAverage,
       posterPath: details.posterPath,
+      matchSource: "manual",
     }
 
     logger.info({ msg: "poster_matched", folderId: id, title, tmdbId, mediaType })
