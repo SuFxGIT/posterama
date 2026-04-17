@@ -41,6 +41,7 @@ vi.mock("@/lib/api-utils", () => ({
 
 vi.mock("@/lib/thumbnails", () => ({
   thumbCachePath: vi.fn(),
+  seasonFileRe: vi.fn((n: number) => new RegExp(`^Season0*${n}\\.`, "i")),
 }))
 
 vi.mock("@/lib/sync", () => ({
