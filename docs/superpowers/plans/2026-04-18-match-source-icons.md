@@ -14,6 +14,7 @@
 
 | File | Change |
 |------|--------|
+| `app/globals.css` | Add `--brand-plex` and `--brand-tmdb` CSS variables |
 | `app/api/asset-folders/[id]/matches/route.ts` | Add `matchSource` to `MatchResponse` type + SELECT |
 | `components/poster-grid.tsx` | Add `matchSource` to `MatchEntry` type; update `PosterCard` callsite |
 | `components/poster-card.tsx` | Replace `isMatched`/`collectionMatchState` props with `matchSource`/`plexMatched`/`tmdbMatched`; update rendering |
@@ -115,6 +116,7 @@ git commit -m "feat: expose matchSource in matches API and MatchEntry type"
 **Skills:** `shadcn`
 
 **Files:**
+- Modify: `app/globals.css`
 - Modify: `components/poster-card.tsx`
 - Modify: `components/poster-grid.tsx`
 
@@ -123,7 +125,25 @@ git commit -m "feat: expose matchSource in matches API and MatchEntry type"
 Read the following skills in full before proceeding:
 - `superpowers:shadcn`
 
-- [ ] **Step 2: Add react-icons import to `poster-card.tsx`**
+- [ ] **Step 2: Add brand color CSS variables to `app/globals.css`**
+
+The shadcn rule prohibits raw hex colors — brand colors must be declared as CSS variables. Add to both `:root` and `.dark` blocks (brand colors are the same in both — they represent brand identity, not semantic state).
+
+In the `:root` block, add before the closing `}`:
+```css
+--brand-plex: oklch(0.74 0.17 68);   /* Plex orange #E5A00D */
+--brand-tmdb: oklch(0.72 0.14 218);  /* TMDB teal #01B4E4 */
+```
+
+In the `.dark` block, add before the closing `}`:
+```css
+--brand-plex: oklch(0.74 0.17 68);
+--brand-tmdb: oklch(0.72 0.14 218);
+```
+
+Then use them in `poster-card.tsx` as `text-[var(--brand-plex)]` and `text-[var(--brand-tmdb)]`.
+
+- [ ] **Step 3: Add react-icons import to `poster-card.tsx`**
 
 At the top of `components/poster-card.tsx`, add after the lucide-react import line:
 
@@ -133,7 +153,7 @@ import { SiPlex, SiThemoviedatabase } from "react-icons/si"
 
 The existing lucide-react import line is unchanged — `Unlink` and `Link` are both still needed.
 
-- [ ] **Step 3: Update `PosterCardProps` type**
+- [ ] **Step 4: Update `PosterCardProps` type**
 
 Replace the current `PosterCardProps` type with:
 
@@ -160,7 +180,7 @@ type PosterCardProps = {
 }
 ```
 
-- [ ] **Step 4: Update destructuring + derive `isMatched`**
+- [ ] **Step 5: Update destructuring + derive `isMatched`**
 
 Replace the `export function PosterCard({...})` destructuring to remove `isMatched` and `collectionMatchState`, and add the new props. Then add a derived `isMatched` const for the dropdown menu labels:
 
@@ -181,7 +201,7 @@ export function PosterCard({
 
 Place the `isMatched` const immediately after the opening brace of the function body, before the existing `React.useState` calls.
 
-- [ ] **Step 5: Replace the old unlink logic + rendering**
+- [ ] **Step 6: Replace the old unlink logic + rendering**
 
 Remove the entire old unlink logic block:
 
@@ -220,7 +240,7 @@ with the new rendering:
       <TooltipTrigger asChild>
         <span className="flex shrink-0 items-center">
           {tmdbMatched
-            ? <SiThemoviedatabase className="size-3.5 text-[#01B4E4]" aria-hidden="true" />
+            ? <SiThemoviedatabase className="size-3.5 text-[var(--brand-tmdb)]" aria-hidden="true" />
             : <Unlink className="size-3.5 text-muted-foreground" aria-hidden="true" />
           }
         </span>
@@ -231,7 +251,7 @@ with the new rendering:
       <TooltipTrigger asChild>
         <span className="flex shrink-0 items-center">
           {plexMatched
-            ? <SiPlex className="size-3.5 text-[#E5A00D]" aria-hidden="true" />
+            ? <SiPlex className="size-3.5 text-[var(--brand-plex)]" aria-hidden="true" />
             : <Unlink className="size-3.5 text-muted-foreground" aria-hidden="true" />
           }
         </span>
@@ -246,8 +266,8 @@ with the new rendering:
         {matchSource == null
           ? <Unlink className="size-3.5 text-destructive" aria-hidden="true" />
           : matchSource === "plex"
-            ? <SiPlex className="size-3.5 text-[#E5A00D]" aria-hidden="true" />
-            : <SiThemoviedatabase className="size-3.5 text-[#01B4E4]" aria-hidden="true" />
+            ? <SiPlex className="size-3.5 text-[var(--brand-plex)]" aria-hidden="true" />
+            : <SiThemoviedatabase className="size-3.5 text-[var(--brand-tmdb)]" aria-hidden="true" />
         }
       </span>
     </TooltipTrigger>
@@ -265,7 +285,7 @@ with the new rendering:
 
 This block goes in the metadata `<div className="flex items-center gap-1">` in place of the old icon block, keeping its position between the badge and the dropdown trigger.
 
-- [ ] **Step 6: Update `poster-grid.tsx` — PosterCard callsite**
+- [ ] **Step 7: Update `poster-grid.tsx` — PosterCard callsite**
 
 In `components/poster-grid.tsx`, replace the entire `<PosterCard ... />` element with:
 
@@ -295,7 +315,7 @@ Note: `poster.isMatched` in `isMatchEligible` reads from `PosterItem` (unchanged
 
 The `getCollectionMatchState` helper function in `poster-grid.tsx` is now unused — delete it.
 
-- [ ] **Step 7: Typecheck**
+- [ ] **Step 8: Typecheck**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npm run typecheck 2>&1 | tail -20
@@ -303,9 +323,9 @@ cd /mnt/user/projects/git/posterama && npm run typecheck 2>&1 | tail -20
 
 Expected: no errors.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
-git add components/poster-card.tsx components/poster-grid.tsx
+git add app/globals.css components/poster-card.tsx components/poster-grid.tsx
 git commit -m "feat: replace match status icon with per-source brand icons (TMDB/Plex)"
 ```
