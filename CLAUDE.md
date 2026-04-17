@@ -117,6 +117,7 @@ All skill files live under `.agents/skills/<skill-name>/SKILL.md`.
 | UI quality review | `web-design-guidelines` | `.agents/skills/web-design-guidelines/SKILL.md` |
 | Distinctive / production-grade frontend UI | `frontend-design` | `.agents/skills/frontend-design/SKILL.md` |
 | Image optimisation | `optimize-images` | `.agents/skills/optimize-images/SKILL.md` |
+| ImageMagick CLI (resize, crop, composite, batch) | `imagemagick` | `.agents/skills/imagemagick/SKILL.md` |
 
 ### ⚡ Next.js
 

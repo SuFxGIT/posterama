@@ -90,13 +90,30 @@ export type CompositeParams = {
 
 ### Logic
 1. Create a temp working directory under `THUMBS_DIR` using `fs.mkdtempSync`
-2. Download `TMDB_IMAGE_BASE + imagePath` to `<tempDir>/base` using `fetch`
+2. Download `TMDB_IMAGE_BASE + imagePath` to `<tempDir>/base.jpg` using `fetch` (TMDB posters/backdrops are JPEG; explicit extension ensures IM format detection is reliable)
 3. If `logoPath`: download `TMDB_IMAGE_BASE + logoPath` to `<tempDir>/logo.png`
-4. Build the `convert` argument array:
-   - Base args: `base -resize 1000x1500^ -gravity Center -extent 1000x1500`
-   - If logo: `( logo.png -resize 700x300 ) -gravity Center -composite`
-   - Output: `outPath`
-5. Execute: `execFile("convert", args)` — no shell string, no injection risk
+4. Build the `convert` argument array as `string[]` — each token is a **separate element**, no shell escaping:
+   ```ts
+   const args: string[] = [
+     "base.jpg",
+     "-resize", "1000x1500^",
+     "-gravity", "Center",
+     "-extent", "1000x1500",
+     "+repage",                         // reset virtual canvas after extent
+     ...(logoPath ? [
+       "(",                             // IM sub-expression — not shell-escaped in execFile array
+       "logo.png",
+       "-resize", "700x300",
+       ")",
+       "-gravity", "Center",
+       "-composite",
+     ] : []),
+     "-quality", "95",                  // PNG: Zlib level 9 + filter 5
+     "-strip",                          // remove EXIF/metadata to reduce file size
+     outPath,
+   ]
+   ```
+5. Execute: `execFile("convert", args)` — no shell string, no injection risk. Note: `convert` is ImageMagick 6 (installed via Debian apt). IM7 users would use `magick` instead.
 6. Delete temp working directory
 7. On any error: delete temp directory before rethrowing
 
@@ -107,17 +124,24 @@ export type CompositeParams = {
 - Caller is responsible for cleaning up `outPath` on error if needed
 
 ### ImageMagick command (Phase 1 — center logo)
-```
-convert base \
+```bash
+# Shell representation (note \( \) escaping required in shell)
+convert base.jpg \
   -resize 1000x1500^ \
   -gravity Center \
   -extent 1000x1500 \
-  ( logo.png -resize 700x300 ) \
+  +repage \
+  \( logo.png -resize 700x300 \) \
   -gravity Center \
   -composite \
+  -quality 95 \
+  -strip \
   out.png
 ```
-When no logo: omit the logo and `-composite` args.
+
+> **Shell vs execFile:** In shell, IM sub-expressions require `\(` and `\)` because bare `(` is a shell metacharacter. When passed via `execFile` args array, use `"("` and `")"` as plain strings (see Logic step 4). The execFile form is the source of truth.
+
+When no logo: omit the `( ... )` block, `-gravity Center` (second), and `-composite` args.
 
 ---
 
