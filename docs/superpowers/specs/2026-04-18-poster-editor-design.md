@@ -264,15 +264,32 @@ type PosterEditorDialogProps = {
   onOpenChange: (open: boolean) => void
   folderId: string
   dirTitle: string
-  displayTitle: string
-  year: number | null
-  folderPath: string
-  tmdbId: number | null
-  mediaType: "movie" | "tv" | null
   thumbUrl: string          // current poster — shown as initial preview
   onSaved: () => void       // called after successful save (triggers card refresh)
 }
 ```
+
+Props are intentionally minimal. All display metadata (`displayTitle`, `year`, `folderPath`, `tmdbId`, `mediaType`, `genres`, `networks`, `voteAverage`, `certification`, `runtime`, `seasons`, etc.) is fetched internally from:
+
+```
+GET /api/asset-folders/{folderId}/posters/{encodeURIComponent(dirTitle)}/info
+```
+
+This is the same endpoint the `PosterInfoDialog` uses. The response shape is `PosterInfoResponse` (defined in `components/poster-info-dialog.tsx`). Fetching inside the dialog means:
+- No stale data passed through props
+- All metadata is available for future template engine conditions/overlays without any prop changes
+- The editor is self-contained — callers only need `folderId` + `dirTitle`
+
+```ts
+const { data: info } = useQuery({
+  queryKey: ["poster-info", folderId, dirTitle],
+  queryFn: () => fetch(`/api/asset-folders/${folderId}/posters/${encodeURIComponent(dirTitle)}/info`)
+    .then(r => r.json()) as Promise<PosterInfoResponse>,
+  enabled: open,
+})
+```
+
+`tmdbId` and `mediaType` are read from `info.match`. The dialog header uses `info.media.title`, `info.media.year`, `info.folderPath`, and `info.dirTitle`. The image browser query is gated on `info.match != null`.
 
 ### State
 ```ts
@@ -452,33 +469,22 @@ onEditPoster={() => setEditPosterTitle(poster.dirTitle)}
 
 ### Editor dialog
 ```tsx
-{editPosterTitle && (() => {
-  const poster = posters.find(p => p.dirTitle === editPosterTitle)
-  const match = poster ? matches[poster.dirTitle] : undefined
-  return (
-    <PosterEditorDialog
-      open={!!editPosterTitle}
-      onOpenChange={(open) => { if (!open) setEditPosterTitle(null) }}
-      folderId={folderId}
-      dirTitle={editPosterTitle}
-      displayTitle={poster?.displayTitle ?? editPosterTitle}
-      year={poster?.year ?? null}
-      folderPath={folderPath}   // passed down from page
-      tmdbId={match?.tmdbId ?? null}
-      mediaType={match?.mediaType ?? null}
-      thumbUrl={poster?.thumbUrl ?? ""}
-      onSaved={() => {
-        queryClient.invalidateQueries({ queryKey: ["posters", folderId] })
-        setEditPosterTitle(null)
-      }}
-    />
-  )
-})()}
+{editPosterTitle && (
+  <PosterEditorDialog
+    open={!!editPosterTitle}
+    onOpenChange={(open) => { if (!open) setEditPosterTitle(null) }}
+    folderId={folderId}
+    dirTitle={editPosterTitle}
+    thumbUrl={posters.find(p => p.dirTitle === editPosterTitle)?.thumbUrl ?? ""}
+    onSaved={() => {
+      queryClient.invalidateQueries({ queryKey: ["posters", folderId] })
+      setEditPosterTitle(null)
+    }}
+  />
+)}
 ```
 
-**`folderPath` availability:** The grid needs the folder's filesystem path to pass to the dialog (for the `DialogDescription`). Add `folderPath: string` to the `PosterGridProps` type. The posters page (`app/asset-folders/[id]/page.tsx`) already fetches the folder from `GET /api/asset-folders/{id}` — pass `folder.path` as the new prop when rendering `<PosterGrid>`.
-
-**`match` shape for editor:** The `matches` map currently holds `MatchEntry` (`{ tmdbId, mediaType, matchSource }`). These are the fields needed by the editor. No schema changes required.
+No new props needed on `PosterGridProps` — the dialog fetches all metadata internally.
 
 ---
 
@@ -486,8 +492,10 @@ onEditPoster={() => setEditPosterTitle(poster.dirTitle)}
 
 ```
 User opens modal
-  → useQuery fetches /api/tmdb/images
-  → grid shows filtered thumbnails
+  → useQuery fetches /api/asset-folders/{id}/posters/{title}/info
+      → provides tmdbId, mediaType, title, year, folderPath, genres, networks, seasons, etc.
+  → useQuery fetches /api/tmdb/images (gated on info.match != null)
+      → grid shows filtered thumbnails
 
 User selects image (+ optional logo)
   → phase: idle → ready
