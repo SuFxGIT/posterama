@@ -75,12 +75,6 @@ async function fetchCollectionMatches(
   return (await res.json()) as Record<string, CollectionMatchEntry>
 }
 
-function getCollectionMatchState(m: CollectionMatchEntry | undefined): "full" | "partial" | "none" {
-  if (m?.plexRatingKey && m?.tmdbId) return "full"
-  if (m?.plexRatingKey || m?.tmdbId) return "partial"
-  return "none"
-}
-
 export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
@@ -286,9 +280,10 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     dirTitle={poster.dirTitle}
                     displayTitle={poster.displayTitle}
                     year={poster.year}
-                    isMatched={poster.isMatched}
                     isCollection={poster.isCollection}
-                    collectionMatchState={poster.isCollection ? getCollectionMatchState(collectionMatches[poster.dirTitle]) : undefined}
+                    matchSource={poster.isCollection ? undefined : (matches[poster.dirTitle]?.matchSource ?? null)}
+                    plexMatched={poster.isCollection ? !!collectionMatches[poster.dirTitle]?.plexRatingKey : undefined}
+                    tmdbMatched={poster.isCollection ? !!collectionMatches[poster.dirTitle]?.tmdbId : undefined}
                     thumbUrl={poster.thumbUrl}
                     cardWidth={cardWidth}
                     hasPoster={poster.hasPoster}

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ImageOff, Info, Library, Link, MoreHorizontal, Pencil, RefreshCw, Trash2, Unlink } from "lucide-react"
+import { SiPlex, SiThemoviedatabase } from "react-icons/si"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -34,15 +35,16 @@ type PosterCardProps = {
   dirTitle: string       // used for: img alt, delete, match dialog key — never rendered
   displayTitle: string   // rendered in the <p> title element
   year: number | null
-  isMatched: boolean     // controls both badge and the link/unlink icon
   isCollection: boolean
-  collectionMatchState?: "full" | "partial" | "none" // only meaningful when isCollection=true
+  matchSource?: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null  // regular posters
+  plexMatched?: boolean   // collections only
+  tmdbMatched?: boolean   // collections only
   thumbUrl: string
   cardWidth: number
   hasPoster: boolean
   isRefreshing?: boolean
   onDeleteFolder?: () => void
-  onEditPoster?: () => void
+  onEditPoster?: () => void  // RETAINED — existing prop; the grid does NOT pass this (already the case today); the dropdown item is rendered disabled
   isMatchEligible?: boolean
   onInfoClick?: () => void
   onMatchClick?: () => void
@@ -51,13 +53,17 @@ type PosterCardProps = {
 }
 
 export function PosterCard({
-  dirTitle, displayTitle, year, isMatched,
-  isCollection, collectionMatchState,
+  dirTitle, displayTitle, year,
+  isCollection, matchSource, plexMatched, tmdbMatched,
   thumbUrl, cardWidth, hasPoster, isRefreshing,
   onDeleteFolder, onEditPoster,
   isMatchEligible, onInfoClick, onMatchClick, onCollectionMatchClick,
   onRefreshData,
 }: PosterCardProps) {
+  // Derived for dropdown menu labels only
+  const isMatched = isCollection
+    ? (plexMatched ?? false) || (tmdbMatched ?? false)
+    : matchSource != null
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
   const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
@@ -78,15 +84,6 @@ export function PosterCard({
         </div>
       </div>
     )
-  }
-
-  let unlinkColor: string | null = null
-  let unlinkTooltip: string | null = null
-  if (isCollection) {
-    if (collectionMatchState === "none") { unlinkColor = "text-destructive"; unlinkTooltip = "Unmatched" }
-    else if (collectionMatchState === "partial") { unlinkColor = "text-warning"; unlinkTooltip = "Partially matched" }
-  } else if (!isMatched) {
-    unlinkColor = "text-destructive"; unlinkTooltip = "Unmatched"
   }
 
   return (
@@ -133,14 +130,51 @@ export function PosterCard({
         <div className="flex items-center gap-1">
           {isCollection && <Badge variant="outline">Collection</Badge>}
           {!isCollection && year && <Badge variant="secondary">{year}</Badge>}
-          {unlinkColor && (
+          {isCollection ? (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="flex shrink-0 items-center">
+                    {tmdbMatched
+                      ? <SiThemoviedatabase className="size-3.5 text-[var(--brand-tmdb)]" aria-hidden="true" />
+                      : <Unlink className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    }
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{tmdbMatched ? "Matched via TMDB" : "No TMDB match"}</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="flex shrink-0 items-center">
+                    {plexMatched
+                      ? <SiPlex className="size-3.5 text-[var(--brand-plex)]" aria-hidden="true" />
+                      : <Unlink className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    }
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{plexMatched ? "Matched via Plex" : "No Plex match"}</TooltipContent>
+              </Tooltip>
+            </>
+          ) : (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex shrink-0 items-center">
-                  <Unlink className={cn("size-3.5", unlinkColor)} aria-hidden="true" />
+                  {matchSource == null
+                    ? <Unlink className="size-3.5 text-destructive" aria-hidden="true" />
+                    : matchSource === "plex"
+                      ? <SiPlex className="size-3.5 text-[var(--brand-plex)]" aria-hidden="true" />
+                      : <SiThemoviedatabase className="size-3.5 text-[var(--brand-tmdb)]" aria-hidden="true" />
+                  }
                 </span>
               </TooltipTrigger>
-              <TooltipContent>{unlinkTooltip}</TooltipContent>
+              <TooltipContent>
+                {matchSource == null
+                  ? "Unmatched"
+                  : matchSource === "plex"
+                    ? "Matched via Plex"
+                    : "Matched via TMDB"
+                }
+              </TooltipContent>
             </Tooltip>
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>

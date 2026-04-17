@@ -40,6 +40,8 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+    --brand-plex: oklch(0.74 0.17 68);   /* Plex orange #E5A00D */
+    --brand-tmdb: oklch(0.72 0.14 218);  /* TMDB teal #01B4E4 */
 }
 
 .dark {
@@ -77,6 +79,8 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+    --brand-plex: oklch(0.74 0.17 68);
+    --brand-tmdb: oklch(0.72 0.14 218);
 }
 
 @theme inline {
