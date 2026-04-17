@@ -92,15 +92,16 @@
   - **`builder`** stage — needed during `next build` if any server code is executed at build time
   - **`runner`** stage — needed at runtime when `convert` is called
 
-  In `Dockerfile`, add the apt install in both the `builder` and `runner` stages (after `FROM` / `WORKDIR`, before any `COPY`):
+  All new routes use `export const dynamic = "force-dynamic"` so `next build` never executes them. Only the **`runner`** stage needs ImageMagick (where the app executes at request time).
+
+  In `Dockerfile`, add the apt install **only in the `runner` stage** (after `WORKDIR /app`, before `RUN groupadd`):
 
   ```dockerfile
-  # In the builder stage (after WORKDIR /app):
-  RUN apt-get update && apt-get install -y --no-install-recommends imagemagick && rm -rf /var/lib/apt/lists/*
-
-  # In the runner stage (after WORKDIR /app, before RUN groupadd):
+  # In the runner stage only (after WORKDIR /app, before RUN groupadd):
   RUN apt-get update && apt-get install -y --no-install-recommends imagemagick && rm -rf /var/lib/apt/lists/*
   ```
+
+  Do NOT add it to `deps` or `builder` — they don't execute route handlers.
 
 - [ ] **Step 6: Verify `convert` available**
 
@@ -336,7 +337,13 @@
       return NextResponse.json({ error: "TMDB API key is not configured" }, { status: 503 })
     }
 
-    const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/images?include_image_language=en,null&api_key=${apiKey}`
+    // Validate tmdbId is a positive integer — injected into URL path, must not contain separators
+    const tmdbIdNum = parseInt(tmdbId, 10)
+    if (isNaN(tmdbIdNum) || tmdbIdNum <= 0 || String(tmdbIdNum) !== tmdbId) {
+      return NextResponse.json({ error: "tmdbId must be a positive integer" }, { status: 400 })
+    }
+
+    const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbIdNum}/images?include_image_language=en,null&api_key=${apiKey}`
     const res = await fetch(url)
     if (!res.ok) {
       return NextResponse.json({ error: "TMDB upstream error" }, { status: res.status })
@@ -611,10 +618,10 @@
     const folder = getAssetFolderById(id)
     if (!folder) return new NextResponse(null, { status: 404 })
 
-    const decodedTitle = decodeURIComponent(title)
-    const sanitized = sanitizeTitlePath(decodedTitle, folder.path)
+    // Pass the raw title directly — sanitizeTitlePath decodes internally (same pattern as DELETE /posters/[title])
+    const sanitized = sanitizeTitlePath(title, folder.path)
     if (!sanitized.ok) return new NextResponse(null, { status: sanitized.status })
-    const { titleDir } = sanitized
+    const { decodedTitle, titleDir } = sanitized
 
     const posterFilename =
       POSTER_FILENAMES.find((name) => existsSync(join(titleDir, name))) ?? "poster.png"
@@ -903,12 +910,18 @@
   }
   ```
 
-  **UploadCard inner component** (define inside `PosterEditorDialog` as a local function, or inline):
+  **UploadCard component** (define BEFORE `PosterEditorDialog` at module level — NOT inside the component, to avoid React remount on every render):
+
   ```tsx
-  function UploadCard({ tab }: { tab: "images" | "logos" }) {
-    const isUploading = tab === "images" ? uploadingImage : uploadingLogo
-    const tabSelection = tab === "images" ? selectedImage : selectedLogo
-    const hasUpload = tabSelection?.source === "upload"
+  type UploadCardProps = {
+    tab: "images" | "logos"
+    isUploading: boolean
+    selected: SelectedImage | null
+    onUpload: (file: File) => void
+  }
+
+  function UploadCard({ tab, isUploading, selected, onUpload }: UploadCardProps) {
+    const hasUpload = selected?.source === "upload"
 
     const { getRootProps, getInputProps, isDragActive } = useDropzone({
       accept: {
@@ -920,12 +933,11 @@
       multiple: false,
       onDrop: (acceptedFiles) => {
         const file = acceptedFiles[0]
-        if (file) void handleUpload(file, tab)
+        if (file) onUpload(file)
       },
     })
 
-    if (hasUpload && tabSelection?.source === "upload") {
-      // Show uploaded image with selection ring
+    if (hasUpload && selected?.source === "upload") {
       return (
         <button
           {...getRootProps()}
@@ -936,7 +948,7 @@
         >
           <input {...getInputProps()} />
           <img
-            src={tabSelection.blobUrl}
+            src={selected.blobUrl}
             className="w-full h-full object-cover"
             alt="Uploaded image"
           />
@@ -962,13 +974,34 @@
             <Upload className="text-muted-foreground size-5" />
           )}
           <span className="text-xs text-muted-foreground text-center leading-tight">
-            {isDragActive ? "Drop here" : isUploading ? "Uploading…" : "Upload\nDrag or click"}
+            {isDragActive ? "Drop here" : isUploading ? "Uploading…" : "Upload • Drag or click"}
           </span>
         </CardContent>
       </Card>
     )
   }
   ```
+
+  In the JSX grid, use `UploadCard` with explicit props:
+  ```tsx
+  <UploadCard
+    tab="images"
+    isUploading={uploadingImage}
+    selected={selectedImage}
+    onUpload={(file) => void handleUpload(file, "images")}
+  />
+  ```
+  And for logos tab:
+  ```tsx
+  <UploadCard
+    tab="logos"
+    isUploading={uploadingLogo}
+    selected={selectedLogo}
+    onUpload={(file) => void handleUpload(file, "logos")}
+  />
+  ```
+
+  Note: `handleUpload` remains defined inside `PosterEditorDialog` (it closes over state setters — that's fine; only the component definition must be outside).
 
   **Filtered image arrays:**
   ```ts
@@ -1063,8 +1096,22 @@
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-2">
-                {/* Upload card — always slot [0] */}
-                <UploadCard tab={activeTab} />
+                {/* Upload card — always slot [0], props depend on active tab */}
+                {activeTab === "images" ? (
+                  <UploadCard
+                    tab="images"
+                    isUploading={uploadingImage}
+                    selected={selectedImage}
+                    onUpload={(file) => void handleUpload(file, "images")}
+                  />
+                ) : (
+                  <UploadCard
+                    tab="logos"
+                    isUploading={uploadingLogo}
+                    selected={selectedLogo}
+                    onUpload={(file) => void handleUpload(file, "logos")}
+                  />
+                )}
 
                 {/* TMDB thumbnails */}
                 {activeTab === "images" ? (
@@ -1245,21 +1292,11 @@
 
 - [ ] **Step 2: Enable Edit Poster in poster-card.tsx**
 
-  The `DropdownMenuItem` at line 202 currently has `disabled` attribute. Remove it:
+  Replace the current `<DropdownMenuItem disabled onSelect={onEditPoster}>` block with the guarded form (same pattern as `onInfoClick`):
 
   ```tsx
-  // Before:
+  // Before (single block to replace):
   <DropdownMenuItem disabled onSelect={onEditPoster}>
-
-  // After:
-  <DropdownMenuItem onSelect={onEditPoster}>
-  ```
-
-  The item should only be rendered (not just enabled) when `onEditPoster` is defined — the same guard pattern used for `onInfoClick`. Update the JSX:
-
-  ```tsx
-  // Before:
-  <DropdownMenuItem onSelect={onEditPoster}>
     <Pencil />
     Edit Poster
   </DropdownMenuItem>
