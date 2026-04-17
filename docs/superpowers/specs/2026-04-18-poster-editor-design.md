@@ -101,8 +101,9 @@ export type CompositeParams = {
 7. On any error: delete temp directory before rethrowing
 
 ### Error handling
-- Non-zero exit from `convert` → throw with stderr content as message
-- Network failure downloading images → throw
+- Non-zero exit from `convert` → delete temp dir, throw with stderr content as message
+- Network failure downloading images → delete temp dir, throw
+- Temp dir cleanup failure on error path → log warn, do not throw (don't mask the original error)
 - Caller is responsible for cleaning up `outPath` on error if needed
 
 ### ImageMagick command (Phase 1 — center logo)
@@ -144,6 +145,23 @@ type TmdbImage = {
 }
 ```
 
+### Response transformation
+The TMDB API returns snake_case fields. The route maps them to `TmdbImage`:
+```ts
+function mapImage(r: Record<string, unknown>): TmdbImage {
+  return {
+    filePath: r.file_path as string,
+    isoLang: (r.iso_639_1 as string | null) ?? null,
+    aspectRatio: r.aspect_ratio as number,
+    width: r.width as number,
+    height: r.height as number,
+    voteAverage: r.vote_average as number,
+    fileType: r.file_type as string | undefined,
+  }
+}
+```
+Applied to each array: `posters.map(mapImage)`, `backdrops.map(mapImage)`, `logos.map(mapImage)`.
+
 ### Error handling
 - Missing `tmdbId` or `mediaType` → 400
 - Missing TMDB API key → 503
@@ -176,8 +194,8 @@ Body:
 6. Return `{ previewKey }`
 
 ### Error handling
-- Composite failure → 500 with `{ error: string }` (IM stderr)
-- outPath is never written to by the client — it's computed server-side from nanoid
+- Composite failure → 500 with `{ error: "Preview generation failed" }`
+- `outPath` is never written to by the client — it's computed server-side from nanoid
 
 ### Security
 - `imagePath` / `logoPath` are used only to build TMDB CDN URLs — they are not used as filesystem paths
@@ -221,13 +239,14 @@ Body:
 2. Resolve `previewPath = join(THUMBS_DIR, previewKey + ".jpg")`
 3. Traversal guard: `previewPath.startsWith(THUMBS_DIR + sep)` — 403 if not
 4. `existsSync(previewPath)` — 404 if missing
-5. Look up folder by `id` — 404 if not found
-6. `sanitizeTitlePath(title, folder.path)` — 400/403 on failure
-7. Find existing poster: `POSTER_FILENAMES.find(name => existsSync(join(titleDir, name)))` → default to `"poster.jpg"` if none found
+5. `const decodedTitle = decodeURIComponent(title)` — used in sanitize + cache bust
+6. Look up folder by `id` — 404 if not found
+7. `sanitizeTitlePath(decodedTitle, folder.path)` — 400/403 on failure; destructure `{ decodedTitle, titleDir }` from result
+8. Find existing poster: `POSTER_FILENAMES.find(name => existsSync(join(titleDir, name)))` → default to `"poster.jpg"` if none found
 8. `posterDest = join(titleDir, posterFilename)`
-9. `fs.copyFileSync(previewPath, posterDest)` — overwrites in place
-10. `fs.unlinkSync(previewPath)` — delete temp file
-11. Delete thumb cache: `const cachePath = thumbCachePath(id, decodedTitle); if (existsSync(cachePath)) unlinkSync(cachePath)`
+10. `fs.copyFileSync(previewPath, posterDest)` — overwrites in place
+11. `fs.unlinkSync(previewPath)` — delete temp file
+12. Delete thumb cache: `const cachePath = thumbCachePath(id, decodedTitle); if (existsSync(cachePath)) unlinkSync(cachePath)`
 12. Return `{ ok: true }`
 
 ### Error handling
@@ -260,18 +279,26 @@ type PosterEditorDialogProps = {
 type EditorPhase = "idle" | "ready" | "generating" | "previewed" | "saving"
 
 // Internal state:
-selectedImagePath: string | null      // selected from Images tab
-selectedLogoPath: string | null       // selected from Logos tab
-activeTab: "images" | "logos"
-imageTypeFilter: "posters" | "backdrops"
-textlessFilter: boolean               // default true
-phase: EditorPhase
-previewKey: string | null             // returned from preview API
-previewUrl: string | null             // built from previewKey
-errorMessage: string | null
+selectedImagePath: string | null      // selected from Images tab — initially null
+selectedLogoPath: string | null       // selected from Logos tab — initially null
+activeTab: "images" | "logos"         // initially "images"
+imageTypeFilter: "posters" | "backdrops"  // initially "posters"
+textlessFilter: boolean               // initially true
+phase: EditorPhase                    // initially "idle"
+previewKey: string | null             // returned from preview API — initially null
+previewUrl: string | null             // built from previewKey — initially null
+errorMessage: string | null           // initially null
 ```
 
-When `selectedImagePath` changes (after a preview has been generated), reset `phase` to `"ready"` and clear `previewKey`/`previewUrl` — user must re-generate.
+Phase transitions:
+- `"idle"` → `"ready"` when `selectedImagePath` becomes non-null
+- `"ready"` → `"generating"` on Generate Preview click
+- `"generating"` → `"previewed"` on success; `"ready"` on error
+- `"previewed"` → `"ready"` when `selectedImagePath` changes (user must re-generate)
+- `"previewed"` → `"saving"` on Save click
+- `"saving"` → modal closes on success; `"previewed"` on error
+
+State reset on image selection change: use a `useEffect` that depends on `selectedImagePath`. When it fires and `phase === "previewed"`, reset `phase` to `"ready"` and clear `previewKey`/`previewUrl`.
 
 ### Data fetching
 - `useQuery({ queryKey: ["tmdb-images", tmdbId, mediaType], queryFn: () => fetch("/api/tmdb/images?...").then(r => r.json()), enabled: open && tmdbId != null })`
@@ -282,12 +309,15 @@ When `selectedImagePath` changes (after a preview has been generated), reset `ph
 Images tab:
 - `imageTypeFilter === "posters"` → show `posters` array; `"backdrops"` → show `backdrops` array
 - `textlessFilter` → additionally filter by `isoLang === null`
-- If filter produces 0 results: show empty state "No textless images found — try disabling the textless filter"
+- If filter produces 0 results AND textless is on: show empty state with "No textless results — try disabling the Textless filter"
+- If filter produces 0 results AND textless is off: show empty state "No images available"
 
 Logos tab:
 - Always shows `logos` array
 - `textlessFilter` → filter by `isoLang === null`
 - Skip `.svg` logos (`fileType === ".svg"`) — ImageMagick handles PNGs reliably; SVG support deferred
+- If `tmdbId === null`: show empty state "No TMDB match — images unavailable" (applies to both tabs)
+- If `tmdbId != null` but all logos filtered out: show empty state "No matching logos found"
 
 ### Layout structure
 ```
@@ -368,15 +398,16 @@ Logos tab:
 useMutation({
   mutationFn: () => fetch(`/api/asset-folders/${folderId}/editor/preview`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ tmdbId, mediaType, imagePath: selectedImagePath, logoPath: selectedLogoPath ?? undefined })
   }).then(r => r.json()),
-  onMutate: () => setPhase("generating"),
+  onMutate: () => { setPhase("generating"); setErrorMessage(null) },
   onSuccess: ({ previewKey }) => {
     setPreviewKey(previewKey)
     setPreviewUrl(`/api/asset-folders/${folderId}/editor/preview/${previewKey}`)
     setPhase("previewed")
   },
-  onError: () => { setPhase("ready"); setErrorMessage("Preview generation failed") }
+  onError: () => { setPhase("ready"); setErrorMessage("Preview generation failed — check logs") }
 })
 ```
 
@@ -385,13 +416,16 @@ useMutation({
 useMutation({
   mutationFn: () => fetch(`/api/asset-folders/${folderId}/editor/save`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ previewKey, title: encodeURIComponent(dirTitle) })
-  }).then(r => r.json()),
-  onMutate: () => setPhase("saving"),
+  }).then(r => r.json()),  // returns { ok: true } — unused
+  onMutate: () => { setPhase("saving"); setErrorMessage(null) },
   onSuccess: () => { onSaved(); onOpenChange(false) },
-  onError: () => { setPhase("previewed"); setErrorMessage("Save failed") }
+  onError: () => { setPhase("previewed"); setErrorMessage("Save failed — please try again") }
 })
 ```
+
+**Error display:** `errorMessage` is rendered as a `<p className="text-sm text-destructive">` inside the footer, above the action buttons. Cleared on each new mutation start.
 
 ---
 
@@ -442,7 +476,7 @@ onEditPoster={() => setEditPosterTitle(poster.dirTitle)}
 })()}
 ```
 
-**`folderPath` availability:** The grid needs the folder's filesystem path to pass to the dialog (for display in `DialogDescription`). This is already available — `assetFolders` table has `path`, and the posters page already fetches the folder. Pass it down as a prop or read from the posters query response. Exact wiring is implementation detail.
+**`folderPath` availability:** The grid needs the folder's filesystem path to pass to the dialog (for the `DialogDescription`). Add `folderPath: string` to the `PosterGridProps` type. The posters page (`app/asset-folders/[id]/page.tsx`) already fetches the folder from `GET /api/asset-folders/{id}` — pass `folder.path` as the new prop when rendering `<PosterGrid>`.
 
 **`match` shape for editor:** The `matches` map currently holds `MatchEntry` (`{ tmdbId, mediaType, matchSource }`). These are the fields needed by the editor. No schema changes required.
 
