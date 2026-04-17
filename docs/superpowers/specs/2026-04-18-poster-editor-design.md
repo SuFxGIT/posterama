@@ -90,10 +90,10 @@ export type CompositeParams = {
 
 ### Logic
 1. Create a temp working directory under `THUMBS_DIR` using `fs.mkdtempSync`
-2. Download `TMDB_IMAGE_BASE + imagePath` to `<tempDir>/base.jpg` using `fetch`
+2. Download `TMDB_IMAGE_BASE + imagePath` to `<tempDir>/base` using `fetch`
 3. If `logoPath`: download `TMDB_IMAGE_BASE + logoPath` to `<tempDir>/logo.png`
 4. Build the `convert` argument array:
-   - Base args: `base.jpg -resize 1000x1500^ -gravity Center -extent 1000x1500`
+   - Base args: `base -resize 1000x1500^ -gravity Center -extent 1000x1500`
    - If logo: `( logo.png -resize 700x300 ) -gravity Center -composite`
    - Output: `outPath`
 5. Execute: `execFile("convert", args)` — no shell string, no injection risk
@@ -108,14 +108,14 @@ export type CompositeParams = {
 
 ### ImageMagick command (Phase 1 — center logo)
 ```
-convert base.jpg \
+convert base \
   -resize 1000x1500^ \
   -gravity Center \
   -extent 1000x1500 \
   ( logo.png -resize 700x300 ) \
   -gravity Center \
   -composite \
-  out.jpg
+  out.png
 ```
 When no logo: omit the logo and `-composite` args.
 
@@ -189,7 +189,7 @@ Body:
 1. Validate body with zod: `imagePath` must start with `/`, `logoPath` optional same rule
 2. Look up folder by `id` — 404 if not found
 3. Generate `previewKey = PREVIEW_FILE_PREFIX + nanoid(10)` (e.g. `_preview_abc1234567`)
-4. `outPath = join(THUMBS_DIR, previewKey + ".jpg")`
+4. `outPath = join(THUMBS_DIR, previewKey + ".png")`
 5. Call `posterComposite({ imagePath, logoPath, outPath })`
 6. Return `{ previewKey }`
 
@@ -213,10 +213,10 @@ GET /api/asset-folders/[id]/editor/preview/{key}
 ### Logic
 1. Validate `key` starts with `PREVIEW_FILE_PREFIX` — 400 if not
 2. Validate `key` contains no path separators — 400 if not  
-3. Resolve `filePath = join(THUMBS_DIR, key + ".jpg")`
+3. Resolve `filePath = join(THUMBS_DIR, key + ".png")`
 4. Verify path starts with `THUMBS_DIR + sep` — 403 if not (traversal guard)
 5. `existsSync(filePath)` — 404 if missing
-6. Read and return file with `Content-Type: image/jpeg`, `Cache-Control: no-store`
+6. Read and return file with `Content-Type: image/png`, `Cache-Control: no-store`
 
 ---
 
@@ -236,13 +236,13 @@ Body:
 
 ### Logic
 1. Validate `previewKey` starts with `PREVIEW_FILE_PREFIX`, no separators
-2. Resolve `previewPath = join(THUMBS_DIR, previewKey + ".jpg")`
+2. Resolve `previewPath = join(THUMBS_DIR, previewKey + ".png")`
 3. Traversal guard: `previewPath.startsWith(THUMBS_DIR + sep)` — 403 if not
 4. `existsSync(previewPath)` — 404 if missing
 5. `const decodedTitle = decodeURIComponent(title)` — used in sanitize + cache bust
 6. Look up folder by `id` — 404 if not found
 7. `sanitizeTitlePath(decodedTitle, folder.path)` — 400/403 on failure; destructure `{ decodedTitle, titleDir }` from result
-8. Find existing poster: `POSTER_FILENAMES.find(name => existsSync(join(titleDir, name)))` → default to `"poster.jpg"` if none found
+8. Find existing poster: `POSTER_FILENAMES.find(name => existsSync(join(titleDir, name)))` → default to `"poster.png"` if none found
 8. `posterDest = join(titleDir, posterFilename)`
 10. `fs.copyFileSync(previewPath, posterDest)` — overwrites in place
 11. `fs.unlinkSync(previewPath)` — delete temp file
@@ -494,14 +494,14 @@ User selects image (+ optional logo)
 
 User clicks "Generate Preview"
   → POST /api/asset-folders/[id]/editor/preview
-      → poster-composite.ts downloads images, runs convert, writes _preview_*.jpg to THUMBS_DIR
+      → poster-composite.ts downloads images, runs convert, writes _preview_*.png to THUMBS_DIR
       → returns { previewKey }
   → preview img src = /api/asset-folders/[id]/editor/preview/{previewKey}
   → phase: ready → generating → previewed
 
 User clicks "Save"
   → POST /api/asset-folders/[id]/editor/save
-      → copies _preview_*.jpg → poster.jpg on disk
+      → copies _preview_*.png → poster.png on disk
       → deletes temp file
       → busts thumb cache
   → onSaved() → invalidate posters query → modal closes
