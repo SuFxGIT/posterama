@@ -1,10 +1,260 @@
-import { LayoutTemplate } from "lucide-react"
+"use client"
+
+import * as React from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { LayoutTemplate, MoreHorizontal } from "lucide-react"
+import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
+import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+interface TemplateEntry {
+  id: string
+  name: string
+  description?: string
+  stepCount?: number
+  version?: string
+  author?: string
+  error?: string
+}
+
+type FilterValue = "all" | "local" | "repos"
+
+// ---------------------------------------------------------------------------
+// Fetch helpers
+// ---------------------------------------------------------------------------
+
+async function fetchTemplates(): Promise<TemplateEntry[]> {
+  const res = await fetch("/api/templates")
+  if (!res.ok) throw new Error("Failed to load templates")
+  const data = (await res.json()) as { templates: TemplateEntry[] }
+  return data.templates
+}
+
+async function deleteTemplate(id: string): Promise<void> {
+  const res = await fetch(`/api/templates/${id}`, { method: "DELETE" })
+  if (!res.ok && res.status !== 404) throw new Error("Failed to delete template")
+}
+
+async function copyToLocal(id: string): Promise<string> {
+  const res = await fetch(`/api/templates/${id}/copy-to-local`, { method: "POST" })
+  if (!res.ok) {
+    const data = (await res.json()) as { error?: string }
+    throw new Error(data.error ?? "Failed to copy template")
+  }
+  const data = (await res.json()) as { localId: string }
+  return data.localId
+}
+
+// ---------------------------------------------------------------------------
+// Template Card
+// ---------------------------------------------------------------------------
+
+interface TemplateCardProps {
+  template: TemplateEntry
+  onDelete: (id: string) => void
+  onCopy: (id: string) => void
+}
+
+function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
+  const [imgError, setImgError] = React.useState(false)
+  const isLocal = template.id.startsWith("local/")
+  const repoDir = isLocal ? null : template.id.split("/")[1] ?? null
+
+  return (
+    <div
+      className={[
+        "relative rounded-lg border overflow-hidden flex",
+        template.error ? "opacity-60" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={{ aspectRatio: "3/2" }}
+    >
+      {/* Thumbnail — left 40% */}
+      <div className="w-[40%] shrink-0 bg-muted flex items-center justify-center overflow-hidden">
+        {imgError ? (
+          <LayoutTemplate className="size-10 text-muted-foreground" aria-hidden="true" />
+        ) : (
+          <img
+            src={`/api/templates/${template.id}/thumb`}
+            alt=""
+            className="w-full h-full object-cover object-center"
+            onError={() => setImgError(true)}
+          />
+        )}
+      </div>
+
+      {/* Metadata — right 60% */}
+      <div className="flex flex-col gap-1 p-3 min-w-0 flex-1">
+        <p className="font-semibold text-sm leading-tight line-clamp-1">{template.name}</p>
+
+        {template.error ? (
+          <div className="flex items-start gap-1.5">
+            <Badge variant="outline" className="text-amber-500 border-amber-500/50 shrink-0 text-xs">
+              Invalid
+            </Badge>
+            <p className="text-xs text-muted-foreground line-clamp-2">{template.error}</p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground line-clamp-2 min-h-[2.5em]">
+            {template.description ?? ""}
+          </p>
+        )}
+
+        <div className="mt-auto space-y-1">
+          {/* Source badge */}
+          {isLocal ? (
+            <Badge variant="default" className="text-xs">Local</Badge>
+          ) : repoDir ? (
+            <Badge variant="secondary" className="text-xs">{repoDir}</Badge>
+          ) : null}
+
+          {/* ID badge */}
+          <p className="text-xs font-mono text-muted-foreground truncate">{template.id}</p>
+
+          {/* Version · Author */}
+          <p className="text-xs text-muted-foreground">
+            Version: {template.version ?? "—"}&nbsp;·&nbsp;Author: {template.author ?? "—"}
+          </p>
+
+          {/* Step count */}
+          {template.stepCount !== undefined && (
+            <p className="text-xs text-muted-foreground">{template.stepCount} steps</p>
+          )}
+        </div>
+      </div>
+
+      {/* Dropdown trigger */}
+      <div className="absolute top-2 right-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-7" aria-label="Template actions">
+              <MoreHorizontal aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroup>
+              {isLocal ? (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => onDelete(template.id)}
+                >
+                  Delete
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={() => onCopy(template.id)}>
+                  Copy to Local
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  )
+}
+
+function TemplateCardSkeleton() {
+  return (
+    <div className="rounded-lg border flex overflow-hidden" style={{ aspectRatio: "3/2" }}>
+      <Skeleton className="w-[40%] rounded-none" />
+      <div className="flex flex-col gap-2 p-3 flex-1">
+        <Skeleton className="h-3 w-3/4" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-1/2 mt-auto" />
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Empty state messages per filter
+// ---------------------------------------------------------------------------
+
+const EMPTY_MESSAGES: Record<FilterValue, { title: string; description: string }> = {
+  all: {
+    title: "No templates found",
+    description:
+      "Add a repository and sync it, or drop template folders into /config/templates/local/.",
+  },
+  local: {
+    title: "No local templates",
+    description: "Copy a template from a repository to get started.",
+  },
+  repos: {
+    title: "No repository templates",
+    description: "Add a repository and sync it to see templates here.",
+  },
+}
+
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
 
 export default function TemplatesPage() {
+  const queryClient = useQueryClient()
+  const [filter, setFilter] = React.useState<FilterValue>("all")
+  const [deleteTarget, setDeleteTarget] = React.useState<string | null>(null)
+
+  const { data: templates = [], isLoading } = useQuery({
+    queryKey: ["templates"],
+    queryFn: fetchTemplates,
+    staleTime: 30_000,
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteTemplate,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["templates"] })
+      toast.success("Template deleted")
+      setDeleteTarget(null)
+    },
+    onError: (err: Error) => toast.error(err.message),
+  })
+
+  const copyMutation = useMutation({
+    mutationFn: copyToLocal,
+    onSuccess: (localId) => {
+      void queryClient.invalidateQueries({ queryKey: ["templates"] })
+      toast.success(`Copied to local as ${localId}`)
+    },
+    onError: (err: Error) => toast.error(err.message),
+  })
+
+  const filtered = templates.filter((t) => {
+    if (filter === "local") return t.id.startsWith("local/")
+    if (filter === "repos") return t.id.startsWith("repos/")
+    return true
+  })
+
+  const emptyMsg = EMPTY_MESSAGES[filter]
+
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex h-14 items-center gap-2 px-4 border-b shrink-0">
@@ -13,26 +263,69 @@ export default function TemplatesPage() {
         <h1 className="text-sm font-medium">Templates</h1>
       </header>
 
-      <main id="main-content" className="flex flex-1 flex-col">
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <LayoutTemplate aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle>No Templates</EmptyTitle>
-            <EmptyDescription>
-              Templates are used to generate posters with ImageMagick. Add a template
-              repository to get started.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button>
-              <LayoutTemplate data-icon="inline-start" aria-hidden="true" />
-              Add Template
-            </Button>
-          </EmptyContent>
-        </Empty>
+      <main id="main-content" className="flex flex-1 flex-col gap-4 p-6">
+        {/* Filter bar */}
+        <ToggleGroup
+          type="single"
+          value={filter}
+          onValueChange={(v) => v && setFilter(v as FilterValue)}
+          className="self-start"
+        >
+          <ToggleGroupItem value="all">All</ToggleGroupItem>
+          <ToggleGroupItem value="local">Local</ToggleGroupItem>
+          <ToggleGroupItem value="repos">From Repos</ToggleGroupItem>
+        </ToggleGroup>
+
+        {/* Grid */}
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <TemplateCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <LayoutTemplate aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>{emptyMsg.title}</EmptyTitle>
+              <EmptyDescription>{emptyMsg.description}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filtered.map((t) => (
+              <TemplateCard
+                key={t.id}
+                template={t}
+                onDelete={(id) => setDeleteTarget(id)}
+                onCopy={(id) => copyMutation.mutate(id)}
+              />
+            ))}
+          </div>
+        )}
       </main>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete template?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove the template directory from{" "}
+              <code>/config/templates/local/</code>. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget)}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
