@@ -83,9 +83,14 @@ variables:
     type: expr
     value: "'★ ' + voteAverage + '/10'"
 
+# Advanced: skip auto base normalization (resize+crop to 1000x1500).
+# Use when building from a blank canvas (e.g. starting with -size 1000x1500 xc:black).
+# Omit or set to false to use the default base normalization.
+# skipBaseNormalization: true
+
 # Steps — each produces a flat list of IM args appended to the command
 # The engine automatically resizes and crops the base image to posterWidth x posterHeight
-# before any steps run. Steps start from a normalized canvas.
+# before any steps run (unless skipBaseNormalization is true). Steps start from a normalized canvas.
 steps:
   - name: "Add gradient overlay"
     args:
@@ -193,7 +198,7 @@ const variableSchema = z.discriminatedUnion("type", [
 const stepSchema = z.object({
   name: z.string(),
   condition: z.string().optional(),
-  args: z.array(z.string()),
+  args: z.array(z.string()).min(1),  // empty args arrays are a validation error
 })
 
 const templateSchema = z.object({
@@ -201,6 +206,7 @@ const templateSchema = z.object({
   description: z.string().optional(),
   version: z.string().optional(),
   author: z.string().optional(),
+  skipBaseNormalization: z.boolean().optional(),  // see section 9
   variables: z.record(variableSchema).optional(),
   steps: z.array(stepSchema),
 })
@@ -271,6 +277,10 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
   isCanceled: boolean
   isInProduction: boolean
 
+  // Convenience computed vars
+  year: string | null              // release year — from firstAirDate (TV) or releaseDate (movie), e.g. "2021"; null if neither field is set
+  voteAverageRounded: number | null // voteAverage rounded to nearest tenth, e.g. 7.8; null when unmatched
+
   // Aliases
   seasonCount: number | null   // alias for numberOfSeasons
   episodeCount: number | null  // alias for numberOfEpisodes
@@ -307,15 +317,16 @@ export function runTemplate(template: Template, context: TemplateContext, poster
 
 ### Process
 
-1. **Normalize base image** — before any template steps, the engine prepends these fixed IM args:
+1. **Normalize base image** — unless `skipBaseNormalization: true` is set in the template, the engine prepends these fixed IM args:
    ```
    <posterPath> -resize 1000x1500^ -gravity center -extent 1000x1500 +repage
    ```
-   This is always done and cannot be overridden by templates. `posterPath` is internal — not exposed to template authors.
-2. **Resolve variables** — evaluate each variable in order:
-   - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → fall back to `default`
+   When `skipBaseNormalization` is true, `posterPath` is not prepended and steps begin from a blank state — the template is responsible for establishing the canvas (e.g. `-size 1000x1500 xc:black`). `posterPath` is always internal and never exposed to template authors.
+2. **Resolve variables** — evaluate each variable in YAML insertion order:
+   - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → if key not found (including when `source` evaluates to `null`) → fall back to `default`
    - `expr`: evaluate `value` as jexl expression → coerce to string
-   - Add resolved variables to the context under their key name — they are then available both in subsequent conditions and in `{{...}}` arg interpolation
+   - If any variable's expression throws, the variable resolves to `null`, the error is logged, and evaluation continues
+   - Each resolved variable is added to the context immediately — later variables may reference earlier ones by name, but not ones defined later in the block
 3. **For each step:**
    a. If `condition` present: evaluate as jexl boolean expression. If falsy → skip step entirely.
    b. For each arg string: replace all `{{expr}}` occurrences — evaluate `expr` as jexl, coerce result to string
@@ -338,6 +349,25 @@ Simple regex: `/\{\{(.+?)\}\}/g`. Each match's inner expression is evaluated wit
 ### jexl context
 
 All `TemplateContext` fields are available as top-level variables. Resolved `variables` block results are merged in before step evaluation.
+
+### Registered jexl transforms
+
+The engine registers the following transforms before evaluation. Authors use them with pipe syntax: `value|transform` or `value|transform:arg`.
+
+| Transform | Usage | Notes |
+|-----------|-------|-------|
+| `upper` | `title\|upper` | Uppercases a string |
+| `lower` | `title\|lower` | Lowercases a string |
+| `trim` | `title\|trim` | Strips leading/trailing whitespace |
+| `truncate:N` | `overview\|truncate:120` | Caps string at N chars, appends `…` if truncated |
+| `round` | `voteAverage\|round` | Rounds to nearest integer |
+| `floor` | `voteAverage\|floor` | Floors to integer |
+| `ceil` | `voteAverage\|ceil` | Ceils to integer |
+| `abs` | `someNumber\|abs` | Absolute value |
+| `default:'x'` | `title\|default:'Unknown'` | Returns `'x'` if value is `null`, `undefined`, or `''` |
+| `year` | `firstAirDate\|year` | Extracts first 4 chars of a date string; returns `''` on null |
+
+All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing.
 
 ### Security
 
@@ -418,6 +448,7 @@ When `templateId` is present:
 | jexl expression error in arg interpolation | Step skipped, error logged, generation continues |
 | `TEMPLATES_DIR` missing | `listTemplates()` returns `[]`, `GET /api/templates` returns `{ templates: [] }` |
 | Template ID fails regex | Loader throws immediately, no file I/O attempted |
+| IM process exits non-zero (missing font, bad resource path, etc.) | `execFile` throws → `posterComposite` throws → preview route returns 500; IM stderr logged |
 
 ---
 
