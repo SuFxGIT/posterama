@@ -304,6 +304,12 @@ Takes a loaded `Template` + `TemplateContext`, returns `string[]` of IM args (ex
    c. Append resolved args to output array
 4. Return flat `string[]`
 
+### ImageMagick settings state
+
+ImageMagick settings (`-gravity`, `-fill`, `-stroke`, `-strokewidth`, `-font`, `-pointsize`, etc.) are sticky — set in one step, they persist into all subsequent steps in the same command. The engine makes no attempt to reset state between steps.
+
+**Template authors are responsible for explicitly setting every setting a step depends on.** Never assume a previous step has left settings in a known state. A step that draws text should always set `-gravity`, `-fill`, `-font`, `-pointsize` itself, even if a previous step set the same values.
+
 ### `{{...}}` interpolation
 
 Simple regex: `/\{\{(.+?)\}\}/g`. Each match's inner expression is evaluated with jexl. Result coerced to string. If jexl throws, the step is skipped and the error is logged (not fatal).
