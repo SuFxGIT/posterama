@@ -35,7 +35,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 | `lib/template-context.ts` | **Create** — build context object from MediaItem + engine vars |
 | `lib/template-engine.ts` | **Create** — evaluate variables, conditions, interpolate args |
 | `lib/constants.ts` | Modify — add `TEMPLATES_DIR` |
-| `lib/poster-composite.ts` | Modify — accept `templateId` + `mediaItem` + `seasonNumber`, delegate to engine |
+| `lib/poster-composite.ts` | Modify — accept `templateId` + `mediaItem` + `collection` + `seasonNumber` + `stepOverrides` + `collectionMemberCount`, delegate to engine |
 | `app/api/templates/route.ts` | **Create** — `GET` list of discovered templates |
 | `app/api/templates/[id]/route.ts` | **Create** — `GET` single template (id, name, description, steps with name + condition) |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | Modify — fetch MediaItem, build context, pass templateId |
@@ -247,10 +247,10 @@ Reads `<TEMPLATES_DIR>/<id>/template.yml`, parses YAML (`js-yaml`, already a tra
 Exposes:
 ```ts
 export async function loadTemplate(id: string): Promise<Template>
-export async function listTemplates(): Promise<{ id: string; name: string; description: string }[]>
+export async function listTemplates(): Promise<{ id: string; name: string; description?: string; error?: string }[]>
 ```
 
-`listTemplates()` scans `TEMPLATES_DIR` for subdirectories containing `template.yml`, loads each, returns summary. Errors in individual templates are logged and skipped (other templates still load).
+`listTemplates()` scans `TEMPLATES_DIR` for subdirectories containing `template.yml`, loads each. On success the summary `{ id, name, description? }` is included; on failure the error is caught, logged, and included as `{ id, name: id, error: <message> }` (consistent with §11). Other templates continue loading regardless.
 
 Security: template IDs must match `/^[\w-]+$/` — reject any ID with path separators or dots before any file I/O.
 
@@ -280,12 +280,12 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
 
 ```ts
 {
-  // Parsed from JSON strings
-  genreList: string[]          // e.g. ["Action", "Drama"]
+  // Parsed from JSON fields on MediaItem — see DB schema for raw shapes
+  genreList: string[]          // mapped from genres JSON ({id,name}[]) → name strings; e.g. ["Action", "Drama"]
   genre1: string | null        // genreList[0] or null
   genre2: string | null        // genreList[1] or null
-  networkName: string | null   // first network name or null
-  seasonList: SeasonSummary[]  // parsed seasons array — shape: { seasonNumber: number; name: string; episodeCount: number }
+  networkName: string | null   // networks JSON ({id,name,logo_path}[]) → networks[0].name or null
+  seasonList: SeasonSummary[]  // seasons JSON ({season_number,episode_count,air_date,name}[]) mapped to camelCase — shape: { seasonNumber: number; name: string; episodeCount: number }
 
   // Convenience booleans (MediaItem.inProduction is stored as 0|1 integer — context builder converts to boolean)
   isTv: boolean
@@ -297,7 +297,9 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
   isInProduction: boolean
 
   // Convenience computed vars
-  year: string | null              // release year — from firstAirDate (TV) or releaseDate (movie), e.g. "2021"; null if neither field is set
+  // Note: `year` is NOT a derived var — it is included directly from MediaItem as an integer column.
+  // `{{year}}` coerces to string at interpolation time. The `firstAirDate|year` transform is also available
+  // if a date-based extraction is needed for TV.
   voteAverageRounded: number | null // voteAverage rounded to 1 decimal place (Math.round(x * 10) / 10), e.g. 7.8; null when unmatched
 
   // Aliases
@@ -322,11 +324,12 @@ When `MediaItem` is null and `PlexCollection` is null (fully unmatched), all met
 Function signature:
 ```ts
 export function buildTemplateContext(params: {
-  templateDir: string          // absolute path to <TEMPLATES_DIR>/<id> — caller resolves this
+  templateDir: string              // absolute path to <TEMPLATES_DIR>/<id> — caller resolves this
   mediaItem: MediaItem | null
-  collection: PlexCollection | null  // mutually exclusive with mediaItem — at most one is non-null
+  collection: PlexCollection | null    // mutually exclusive with mediaItem — at most one is non-null
   logoPath: string | null
-  seasonNumber?: number | null   // provided when generating a season poster
+  seasonNumber?: number | null         // provided when generating a season poster
+  collectionMemberCount?: number | null // queried by caller from collectionMembers table
 }): TemplateContext
 ```
 
@@ -422,19 +425,20 @@ export type CompositeParams = {
   image: ImageSource
   logo?: ImageSource
   outPath: string
-  templateId?: string          // NEW — optional
-  mediaItem?: MediaItem | null // NEW — optional, mutually exclusive with collection
-  collection?: PlexCollection | null // NEW — optional, mutually exclusive with mediaItem
-  seasonNumber?: number | null // NEW — optional, passed when generating a season poster
+  templateId?: string                    // NEW — optional
+  mediaItem?: MediaItem | null           // NEW — optional, mutually exclusive with collection
+  collection?: PlexCollection | null     // NEW — optional, mutually exclusive with mediaItem
+  seasonNumber?: number | null           // NEW — optional, passed when generating a season poster
   stepOverrides?: Record<string, boolean> // NEW — optional, passed through to runTemplate
+  collectionMemberCount?: number | null  // NEW — optional, queried by caller from collectionMembers table
 }
 ```
 
 Logic change:
-- If `templateId` is provided: load template, build context (`buildTemplateContext`), run engine (`runTemplate(template, context, posterPath)`) → use engine's `string[]` as IM args, then append `-quality 95 -strip outPath`
+- If `templateId` is provided: `templateDir = join(TEMPLATES_DIR, templateId)`; load template via `loadTemplate(templateId)`, build context via `buildTemplateContext({ templateDir, mediaItem, collection, logoPath, seasonNumber, collectionMemberCount })`, run engine via `runTemplate(template, context, posterPath, stepOverrides)` → use engine's `string[]` as IM args, then append `"-quality", "95", "-strip", outPath`
 - If `templateId` is null/undefined: use existing hardcoded args (no behavior change)
 
-The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` is passed directly to `runTemplate`; `logoPath`, `seasonNumber`, `mediaItem`, and `collection` are passed to `buildTemplateContext`.
+The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` is the resolved base image path inside the temp dir.
 
 ---
 
@@ -480,11 +484,14 @@ Request body gains optional `templateId`, `title`, `seasonNumber`, and `stepOver
 const bodySchema = z.object({
   image: imageSourceSchema,
   logo: imageSourceSchema.optional(),
-  title: z.string().optional(), // poster directory name (e.g. "The Bear (2022)") — required when templateId is set
+  title: z.string().optional(), // poster directory name (e.g. "The Bear (2022)")
   templateId: z.string().regex(/^[\w-]+$/).optional(),
   seasonNumber: z.number().int().positive().optional(),
   stepOverrides: z.record(z.boolean()).optional(), // step name → force on/off; unknown names silently ignored
-})
+}).refine(
+  (d) => !d.templateId || !!d.title,
+  { message: "title is required when templateId is set", path: ["title"] }
+)
 ```
 
 > `title` is already available in `poster-editor-dialog.tsx` as `dirTitle` (the poster directory name). It must be included in the POST body whenever `templateId` is set.
@@ -492,8 +499,8 @@ const bodySchema = z.object({
 When `templateId` is present:
 - Look up `posterMatch` for `(folderId, title)` — `title` is the poster directory name (e.g. `"The Bear (2022)"`) as passed by the editor client
 - If `posterMatch` found: fetch `MediaItem` from DB — `posterMatch` has `tmdbId` + `mediaType`, use these to query `mediaItems`
-- If no `posterMatch`: look up `PlexCollection` by `(folderId, title)` in `plexCollections`; if found, query `collectionMembers` count for that collection
-- Pass `mediaItem` (or `null`), `collection` (or `null`), `templateId`, and `seasonNumber` to `posterComposite()` — at most one of `mediaItem`/`collection` is non-null
+- If no `posterMatch`: look up `PlexCollection` by `(folderId, title)` in `plexCollections`; if found, query `COUNT(*)` from `collectionMembers` where `collectionId = collection.id` → `collectionMemberCount`
+- Pass `mediaItem` (or `null`), `collection` (or `null`), `collectionMemberCount` (or `null`), `templateId`, and `seasonNumber` to `posterComposite()` — at most one of `mediaItem`/`collection` is non-null
 
 ---
 
