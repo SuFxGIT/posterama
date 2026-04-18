@@ -237,7 +237,7 @@ Deletes a local template directory from disk. Only permitted for `local/` templa
 Copies a repo template directory (including `resources/`) into `local/`. Only permitted for `repos/` templates — returns 400 if ID does not start with `repos/`.
 
 - Reconstructs and validates ID
-- Derives destination name: last segment of the template ID (e.g. `dark-theme`). If `local/dark-theme` already exists, try `dark-theme-2`, `dark-theme-3`, etc.
+- Derives destination name: last segment of the template ID. For `repos/my-collection/dark-theme` → `dark-theme`; for `repos/single-template-repo` (single-template repo with no sub-name) → `single-template-repo`. If the destination already exists, try `<name>-2`, `<name>-3`, etc.
 - Copies entire `templateDir` to `join(TEMPLATES_LOCAL_DIR, destName)` using `cpSync({ recursive: true })`
 - Response: `{ localId: "local/<destName>" }` (201)
 - Returns 404 if source template not found, 400 if not a repo template
@@ -246,22 +246,24 @@ Copies a repo template directory (including `resources/`) into `local/`. Only pe
 
 ## 9. Templates Page (`app/templates/page.tsx`)
 
-Client component. Fetches `GET /api/templates` on mount (`useQuery`, staleTime: 30 s).
+Client component. Fetches `GET /api/templates` on mount (`useQuery({ queryKey: ["templates"], queryFn: ..., staleTime: 30_000 })`).
 
 ### Layout
 - Page header: title "Templates", no action buttons
 - Filter bar: `ToggleGroup` with three options: **All** · **Local** · **From Repos** — client-side only, filters already-loaded list. Default: All. A template is "Local" if its `id` starts with `local/`, "From Repos" if it starts with `repos/`.
 - Body: 2-column CSS grid of template cards (1 col on narrow screens)
-- Empty state (after filtering): icon + contextual message (e.g. "No local templates — copy one from a repo to get started" when filter is Local)
+- Empty state (after filtering): icon + contextual message
+  - All: "No templates found — add a repository or drop folders into `/config/templates/local/`"
+  - Local: "No local templates — copy one from a repo to get started"
+  - From Repos: "No repository templates — add a repository and sync it"
 
 ### Template Card
 3:2 landscape aspect ratio. Left 40% / right 60% split. `MoreHorizontal` dropdown button in the top-right corner of the card (absolutely positioned, same pattern as poster cards).
 
 **Left — thumbnail:**
 - `<img src="/api/templates/repos/my-collection/dark-theme/thumb" />` — ID segments are natural URL path segments, **not** percent-encoded. For example `repos/my-collection/dark-theme` becomes `/api/templates/repos/my-collection/dark-theme/thumb` (slashes are literal path segments, not `%2F`). The catch-all route splits them back to reconstruct the ID.
-- Falls back to a centered `<LayoutTemplate>` icon placeholder if the image 404s (handled via `onError` setting `src` to `undefined` and showing the placeholder)
+- Falls back to a centered `<LayoutTemplate>` icon placeholder if the image 404s (use an `imgError` boolean state, set to `true` in `onError`, then conditionally render placeholder instead of `<img>`)
 - Thumbnail fills the left panel, `object-fit: cover`, `object-position: center`
-- Slightly dimmed (`opacity-50`) if template is invalid
 
 **Right — metadata (top to bottom):**
 ```
@@ -270,12 +272,12 @@ Client component. Fetches `GET /api/templates` on mount (`useQuery`, staleTime: 
 [Source badge]                      ← "Local" (primary-colored) | repo dirName e.g. "my-collection" (muted)
 [id badge]                          ← monospace, subtle badge, full id e.g. repos/my-collection/dark-theme
 Version: 1.1  ·  Author: —         ← small inline pair; em dash when not set
-6 steps                             ← text-muted-foreground
+6 steps                             ← text-muted-foreground; omit line entirely if stepCount is undefined
 ```
 
 If `error` is set (invalid template):
 - Description replaced by amber badge "Invalid" + truncated error text
-- Card has reduced opacity
+- Whole card at `opacity-60`
 
 **`…` dropdown menu (top-right of card, `align="end"`):**
 - Local template: single item — **Delete** (destructive) — triggers `AlertDialog` confirm before calling `DELETE /api/templates/[...id]`
