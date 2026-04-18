@@ -603,7 +603,6 @@ export function PosterEditorDialog({
                   zoom={zoom}
                   aspect={2 / 3}
                   maxZoom={5}
-                  showGrid={true}
                   onCropChange={setCrop}
                   onZoomChange={setZoom}
                   onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
