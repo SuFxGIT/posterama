@@ -394,6 +394,8 @@ The engine registers the following transforms before evaluation. Authors use the
 
 All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing.
 
+> **Default case for word transforms:** `words`, `wordsOrdinal` return lowercase (`"one"`, `"first"`). Pipe through `|upper` or `|lower` as needed. `ordinal` returns digits with suffix (`"1st"`) — case is not applicable.
+
 ### Security
 
 - jexl evaluates expressions against a plain data object — no access to Node APIs, file system, or globals
