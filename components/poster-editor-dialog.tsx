@@ -577,19 +577,27 @@ export function PosterEditorDialog({
           <div className="flex flex-col gap-3 w-[30%] min-w-0">
             <p className="text-sm font-medium shrink-0">Preview</p>
             <div className="relative aspect-[2/3] w-full overflow-hidden rounded-none bg-muted">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={
-                  previewUrl ??
-                  (selectedImage?.source === "tmdb"
-                    ? `${TMDB_THUMB_BASE_WIDE}${selectedImage.path}`
-                    : selectedImage?.source === "upload"
-                      ? selectedImage.blobUrl
-                      : originalImageUrl)
-                }
-                className="w-full h-full object-cover"
-                alt="Poster preview"
-              />
+              {selectedImage !== null && phase !== "previewed" && phase !== "saving" ? (
+                <Cropper
+                  image={cropperSrc!}
+                  crop={crop}
+                  zoom={zoom}
+                  aspect={2 / 3}
+                  maxZoom={5}
+                  showGrid={true}
+                  onCropChange={setCrop}
+                  onZoomChange={setZoom}
+                  onCropComplete={(_: Area, pixels: Area) => setCroppedAreaPixels(pixels)}
+                  mediaProps={{ crossOrigin: "anonymous" }}
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl ?? originalImageUrl}
+                  className="w-full h-full object-cover"
+                  alt="Poster preview"
+                />
+              )}
               {phase === "generating" && (
                 <div className="absolute inset-0 flex items-center justify-center bg-background/60">
                   <Spinner />
@@ -610,7 +618,7 @@ export function PosterEditorDialog({
               Cancel
             </Button>
             <Button
-              disabled={selectedImage === null || phase === "generating" || phase === "saving"}
+              disabled={selectedImage === null || croppedAreaPixels === null || phase === "generating" || phase === "saving"}
               onClick={() => previewMutation.mutate()}
             >
               {phase === "generating" && <Spinner data-icon="inline-start" />}
