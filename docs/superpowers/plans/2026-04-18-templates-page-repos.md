@@ -66,24 +66,19 @@ Expected output: no errors, packages added to `node_modules`.
 
 - [ ] **Step 2: Add TEMPLATES_DIR, TEMPLATES_LOCAL_DIR, TEMPLATES_REPOS_DIR to lib/constants.ts**
 
-```ts
-// lib/constants.ts — append to end of file
-import { join } from "path"
+Add the import at the **top** of `lib/constants.ts` (with the existing no-import file, this is the first line), then append the three constants at the end:
 
+```ts
+// Add at the very top of lib/constants.ts:
+import { join } from "path"
+```
+
+```ts
+// Append at the end of lib/constants.ts:
 export const TEMPLATES_DIR = process.env.TEMPLATES_PATH ?? "/config/templates"
 export const TEMPLATES_LOCAL_DIR = join(TEMPLATES_DIR, "local")
 export const TEMPLATES_REPOS_DIR = join(TEMPLATES_DIR, "repos")
 ```
-
-> Note: `TEMPLATES_DIR` is also referenced in the engine spec's `lib/constants.ts` addition (§6). Since this spec is implemented first, we add it here. The engine spec implementer must skip this addition.
-
-- [ ] **Step 3: Run typecheck to verify constants compile**
-
-```bash
-npm run typecheck
-```
-
-Expected: no errors.
 
 - [ ] **Step 4: Commit**
 
@@ -329,6 +324,7 @@ Create `lib/template-loader.ts`:
 ```ts
 import { join } from "path"
 import { existsSync, readdirSync } from "fs"
+import type { Dirent } from "fs"
 import { readFile } from "fs/promises"
 import { load as loadYaml } from "js-yaml"
 import { z } from "zod"
@@ -377,9 +373,9 @@ export async function loadTemplate(id: string): Promise<Template> {
 }
 
 export async function listTemplates(): Promise<
-  { id: string; name: string; description?: string; stepCount?: number; error?: string }[]
+  { id: string; name: string; description?: string; version?: string; author?: string; stepCount?: number; error?: string }[]
 > {
-  const entries: { id: string; name: string; description?: string; stepCount?: number; error?: string }[] = []
+  const entries: { id: string; name: string; description?: string; version?: string; author?: string; stepCount?: number; error?: string }[] = []
 
   const roots: [string, string][] = [
     ["local", TEMPLATES_LOCAL_DIR],
@@ -391,7 +387,7 @@ export async function listTemplates(): Promise<
 
     let subdirs: string[]
     try {
-      subdirs = (readdirSync(dir, { withFileTypes: true }) as import("fs").Dirent[])
+      subdirs = (readdirSync(dir, { withFileTypes: true }) as Dirent[])
         .filter((e) => e.isDirectory() && !e.name.startsWith("."))
         .map((e) => e.name)
     } catch {
@@ -407,7 +403,7 @@ export async function listTemplates(): Promise<
         const id = `${prefix}/${name}`
         try {
           const t = await loadTemplate(id)
-          entries.push({ id, name: t.name, description: t.description, stepCount: t.stepCount })
+          entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
         } catch (err) {
           logger.warn({ err, id }, "Failed to load template")
           entries.push({ id, name: id, error: err instanceof Error ? err.message : String(err) })
@@ -416,7 +412,7 @@ export async function listTemplates(): Promise<
         // Multi-template repo — scan one level deeper
         let subTemplates: string[]
         try {
-          subTemplates = (readdirSync(subPath, { withFileTypes: true }) as import("fs").Dirent[])
+          subTemplates = (readdirSync(subPath, { withFileTypes: true }) as Dirent[])
             .filter((e) => e.isDirectory() && !e.name.startsWith("."))
             .map((e) => e.name)
         } catch {
@@ -428,7 +424,7 @@ export async function listTemplates(): Promise<
           const id = `repos/${name}/${tName}`
           try {
             const t = await loadTemplate(id)
-            entries.push({ id, name: t.name, description: t.description, stepCount: t.stepCount })
+            entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
           } catch (err) {
             logger.warn({ err, id }, "Failed to load template")
             entries.push({ id, name: id, error: err instanceof Error ? err.message : String(err) })
@@ -564,14 +560,11 @@ import { join } from "path"
 import { existsSync, rmSync } from "fs"
 import { eq } from "drizzle-orm"
 import simpleGit from "simple-git"
-import { nanoid } from "nanoid"
 import { db } from "@/lib/db"
 import { templateRepos } from "@/lib/schema"
 import type { TemplateRepo, NewTemplateRepo } from "@/lib/schema"
 import { TEMPLATES_REPOS_DIR } from "@/lib/constants"
 import { logger } from "@/lib/logger"
-
-export type { TemplateRepo, NewTemplateRepo }
 
 // ---------------------------------------------------------------------------
 // dirName helpers (exported for testing)
@@ -693,11 +686,8 @@ Create `app/api/template-repos/route.ts`:
 ```ts
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { eq } from "drizzle-orm"
 import { nanoid } from "nanoid"
 import { z } from "zod"
-import { db } from "@/lib/db"
-import { templateRepos } from "@/lib/schema"
 import {
   getTemplateRepos,
   insertTemplateRepo,
@@ -736,14 +726,13 @@ export async function POST(request: Request) {
       )
     }
 
-    // 409 on duplicate URL
-    const dup = db.select().from(templateRepos).where(eq(templateRepos.url, url)).get()
+    const allRepos = getTemplateRepos()
+    const dup = allRepos.find((r) => r.url === url)
     if (dup) {
       return NextResponse.json({ error: "Repository URL already exists" }, { status: 409 })
     }
 
-    const existing = getTemplateRepos().map((r) => r.dirName)
-    const dirName = deriveUniqueDirName(url, existing)
+    const dirName = deriveUniqueDirName(url, allRepos.map((r) => r.dirName))
     const repo = insertTemplateRepo({ id: nanoid(), url, label, dirName })
     return NextResponse.json({ repo }, { status: 201 })
   } catch (err) {
@@ -1916,24 +1905,9 @@ git commit -m "feat: implement Templates page with filter bar, source badges, an
 | img `onError` → `imgError` boolean state | Task 10 |
 
 **Type consistency check:**
-- `TemplateEntry` type in `app/templates/page.tsx` matches `listTemplates()` return type (id, name, description?, stepCount?, error?) — note `version` and `author` are on `Template` but not in `listTemplates()` return type. The page accesses `template.version` and `template.author` — these need to be added to `listTemplates()` return type in `lib/template-loader.ts`.
-
-**Fix:** Update `listTemplates()` return type and the entry objects to include `version` and `author`:
-
-In `lib/template-loader.ts`, update the return type and push calls to include `version: t.version, author: t.author`:
-
-```ts
-export async function listTemplates(): Promise<
-  { id: string; name: string; description?: string; version?: string; author?: string; stepCount?: number; error?: string }[]
->
-```
-
-And in both `entries.push()` calls (for successful loads):
-```ts
-entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
-```
-
-Apply this fix before committing Task 10. Rerun typecheck after the fix.
+- `TemplateEntry` type in `app/templates/page.tsx` includes `version` and `author`, and `listTemplates()` in Task 3 now returns these fields — consistent. ✓
+- All DB operations in `app/api/template-repos/route.ts` go through lib functions only — no direct `db` import in the route. ✓
+- `lib/template-repos.ts` has no dead imports (`nanoid` removed; re-export removed). ✓
 
 **URL security — regex allowlist:** The `createRepoSchema` regex `/^(https?|git):\/\/[^\s'";<>&|`]+$/` correctly blocks shell-injection characters. The `simple-git` library handles quoting internally, but the allowlist adds defense in depth. ✓
 
