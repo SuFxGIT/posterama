@@ -227,14 +227,15 @@ Builds the context object passed to the engine. Two sources:
 ### Engine-provided vars (always present)
 ```ts
 {
-  posterPath: string       // absolute path to base image temp file
-  logoPath: string | null  // absolute path to logo temp file, or null
+  logoPath: string | null  // absolute path to logo temp file, or null — only use inside a hasLogo-gated step
   posterWidth: 1000
   posterHeight: 1500
   templateResources: string    // absolute path to <TEMPLATES_DIR>/<id>/resources
   hasLogo: boolean
 }
 ```
+
+> `posterPath` is used internally by the engine for base normalization and is not exposed to templates.
 
 ### DB metadata vars (null when unmatched)
 All fields from `MediaItem` are included directly. Additionally these convenience/derived vars:
@@ -273,9 +274,8 @@ When `MediaItem` is null (unmatched), all DB metadata vars are `null` / `false` 
 Function signature:
 ```ts
 export function buildTemplateContext(params: {
-  templateId: string
+  templateDir: string          // absolute path to <TEMPLATES_DIR>/<id> — caller resolves this
   mediaItem: MediaItem | null
-  posterPath: string
   logoPath: string | null
   seasonNumber?: number | null   // provided when generating a season poster
 }): TemplateContext
@@ -293,16 +293,16 @@ Takes a loaded `Template` + `TemplateContext`, returns `string[]` of IM args (ex
    ```
    <posterPath> -resize 1000x1500^ -gravity center -extent 1000x1500 +repage
    ```
-   This is always done and cannot be overridden by templates. `posterPath` in the context still points to the original resolved image file.
+   This is always done and cannot be overridden by templates. `posterPath` is internal — not exposed to template authors.
 2. **Resolve variables** — evaluate each variable in order:
    - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → fall back to `default`
    - `expr`: evaluate `value` as jexl expression → coerce to string
-   - Add resolved variables to the context under their key name
-2. **For each step:**
+   - Add resolved variables to the context under their key name — they are then available both in subsequent conditions and in `{{...}}` arg interpolation
+3. **For each step:**
    a. If `condition` present: evaluate as jexl boolean expression. If falsy → skip step entirely.
    b. For each arg string: replace all `{{expr}}` occurrences — evaluate `expr` as jexl, coerce result to string
    c. Append resolved args to output array
-3. Return flat `string[]`
+4. Return flat `string[]`
 
 ### `{{...}}` interpolation
 
@@ -316,7 +316,7 @@ All `TemplateContext` fields are available as top-level variables. Resolved `var
 
 - jexl evaluates expressions against a plain data object — no access to Node APIs, file system, or globals
 - Template IDs validated against `/^[\w-]+$/` before file I/O (in loader)
-- Path args inside templates (`{{posterPath}}`, `{{templateResources}}`) are set server-side, never from user input
+- `{{logoPath}}` and `{{templateResources}}` are set server-side, never from user input — always use `logoPath` inside a `condition: "hasLogo"` step to avoid emitting the string `"null"`
 
 ---
 
