@@ -19,11 +19,12 @@ These two features depend on storage layout changes that also affect the existin
 - `lib/schema.ts` — new `templateRepos` table + Drizzle migration
 - `lib/template-repos.ts` — new server lib: clone/pull via `simple-git`, DB helpers
 - `app/api/template-repos/` — REST routes (list, add, delete, sync)
-- `app/api/templates/[id]/thumb/route.ts` — stream `resources/metadata/thumb.png`
+- `app/api/templates/[id]/route.ts` → renamed to `app/api/templates/[...id]/route.ts` (catch-all required for slashed IDs — also impacts engine spec route)
+- `app/api/templates/[...id]/thumb/route.ts` — stream `resources/metadata/thumb.png`
 - `app/templates/page.tsx` — landscape card grid replacing placeholder
 - `app/repositories/page.tsx` — new page: repo list, add dialog, sync buttons
 - `components/app-sidebar.tsx` — add Templates + Repositories entries
-- `lib/scheduler.ts` + DB seed — new `repos-sync` task
+- `lib/scheduler.ts` + `lib/db.ts` seed — new `repos-sync` task
 - `package.json` — add `simple-git`
 
 ### Out of scope
@@ -56,9 +57,8 @@ These two features depend on storage layout changes that also affect the existin
       resources/
 ```
 
-Two new constants added to `lib/constants.ts`:
+Two constants **added** to `lib/constants.ts` (note: `TEMPLATES_DIR` is already defined in the engine spec — only the two new subdirectory constants are new here):
 ```ts
-export const TEMPLATES_DIR = process.env.TEMPLATES_PATH ?? "/config/templates"
 export const TEMPLATES_LOCAL_DIR = join(TEMPLATES_DIR, "local")
 export const TEMPLATES_REPOS_DIR = join(TEMPLATES_DIR, "repos")
 ```
@@ -88,7 +88,7 @@ Template ID regex updated from `/^[\w-]+$/` to `/^(local\/[\w-]+|repos\/[\w-]+(\
    - Skip if directory doesn't exist
    - List subdirectories (skip `.git`, hidden dirs, files)
    - For each subdir:
-     - If `template.yml` exists at root → single-template entry (ID = `local/<name>` or `repos/<name>`)
+     - If `template.yml` exists at the subdir root → single-template entry (ID = `local/<name>` or `repos/<name>`). Root `template.yml` always takes priority — subdirectories are not scanned further even if they also contain templates.
      - Else → scan one level deeper for subdirs containing `template.yml` → multi-template entries (ID = `repos/<name>/<sub>`)
 2. For each discovered path, call `loadTemplate(id)` — on success include `{ id, name, description?, stepCount }`, on failure catch and include `{ id, name: id, error: <message> }`
 3. Return flat array of all entries
@@ -173,8 +173,8 @@ export async function syncAllTemplateRepos(): Promise<void>  // used by schedule
 
 `syncAllTemplateRepos()`: iterate all repos from DB, call `syncTemplateRepo` for each, catching errors per-repo (one failure does not abort the rest).
 
-`deleteTemplateRepo(id)`:
-1. Load repo from DB (404 if not found)
+`deleteTemplateRepo(id)` (lib function — no HTTP concerns):
+1. Load repo from DB — return `undefined` if not found (caller/route handles 404)
 2. Delete DB row
 3. Remove `join(TEMPLATES_REPOS_DIR, repo.dirName)` from disk using `rmSync({ recursive: true, force: true })`
 4. If directory removal fails, log warning but do not throw (DB row already deleted)
@@ -233,7 +233,7 @@ Client component. Fetches `GET /api/templates` on mount (`useQuery`, staleTime: 
 3:2 landscape aspect ratio. Left 40% / right 60% split:
 
 **Left — thumbnail:**
-- `<img src="/api/templates/[encodedId]/thumb" />` — URL-encoded ID
+- `<img src="/api/templates/repos/my-collection/dark-theme/thumb" />` — ID segments are natural URL path segments, **not** percent-encoded. For example `repos/my-collection/dark-theme` becomes `/api/templates/repos/my-collection/dark-theme/thumb` (slashes are literal path segments, not `%2F`). The catch-all route splits them back to reconstruct the ID.
 - Falls back to a centered `<LayoutTemplate>` icon placeholder if the image 404s (handled via `onError` setting `src` to `undefined` and showing the placeholder)
 - Thumbnail fills the left panel, `object-fit: cover`, `object-position: center`
 - Slightly dimmed (`opacity-50`) if template is invalid
@@ -258,7 +258,7 @@ If `error` is set (invalid template):
 Client component. Mirrors the Asset Folders page structure.
 
 ### Queries & Mutations
-- `useQuery(["template-repos"])` → `GET /api/template-repos`
+- `useQuery({ queryKey: ["template-repos"], queryFn: ... })` → `GET /api/template-repos`
 - `useMutation` for add → `POST /api/template-repos`
 - `useMutation` for delete → `DELETE /api/template-repos/[id]` (with confirm `AlertDialog`)
 - `useMutation` for sync → `POST /api/template-repos/[id]/sync`
@@ -312,17 +312,21 @@ New task `repos-sync` registered in `lib/scheduler.ts`:
 
 ```ts
 // TASK_HANDLERS addition:
-"repos-sync": (sig, onP) => syncAllTemplateRepos(),  // signal unused — simple-git has no abort
+"repos-sync": (_sig, _onP) => syncAllTemplateRepos(),  // signal unused — simple-git has no abort
 ```
 
 No mutex group needed — does not touch `mediaItems`, `posterMatches`, or `syncAllFolders`.
 
-DB seed row (added to the migration or startup seed):
+Seed row added to `lib/db.ts` following the existing `onConflictDoNothing()` + label-update pattern:
 ```ts
-{ id: "repos-sync", label: "Sync Template Repositories", cronExpression: "0 4 * * *", enabled: false }
+// In the db.insert(scheduledTasks).values([...]) block:
+{ id: "repos-sync", label: "Sync Template Repositories", enabled: 0, cronExpr: "0 4 * * *" },
+
+// In the label-update block (for existing installs):
+db.update(scheduledTasks).set({ label: "Sync Template Repositories" }).where(eq(scheduledTasks.id, "repos-sync")).run()
 ```
 
-Disabled by default (user opts in via Tasks page).
+Note: field names are `cronExpr` (not `cronExpression`) and `enabled: 0` (integer, not boolean) — matching the `scheduledTasks` schema. Disabled by default; user opts in via Tasks page.
 
 ---
 
