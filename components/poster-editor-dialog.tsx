@@ -1,0 +1,531 @@
+"use client"
+import * as React from "react"
+import { useQuery, useMutation } from "@tanstack/react-query"
+import { useDropzone } from "react-dropzone"
+import { Upload } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import {
+  Dialog, DialogContent, DialogDescription,
+  DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
+import { Empty } from "@/components/ui/empty"
+import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Toggle } from "@/components/ui/toggle"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { TMDB_THUMB_BASE } from "@/lib/constants"
+import { cn } from "@/lib/utils"
+
+type EditorPhase = "idle" | "ready" | "generating" | "previewed" | "saving"
+
+type SelectedImage =
+  | { source: "tmdb"; path: string }
+  | { source: "upload"; uploadKey: string; blobUrl: string }
+
+type TmdbImage = {
+  filePath: string
+  isoLang: string | null
+  aspectRatio: number
+  width: number
+  height: number
+  voteAverage: number
+  fileType?: string
+}
+
+type TmdbImagesResponse = {
+  posters: TmdbImage[]
+  backdrops: TmdbImage[]
+  logos: TmdbImage[]
+}
+
+type PosterInfoResponse = {
+  dirTitle: string
+  folderLabel: string
+  folderPath: string
+  match: {
+    tmdbId: number
+    mediaType: "movie" | "tv"
+    matchSource: string | null
+    matchedAt: number
+  } | null
+  media: {
+    title: string
+    originalTitle: string | null
+    year: number | null
+    overview: string | null
+    tagline: string | null
+    genres: { id: number; name: string }[]
+    runtime: number | null
+    voteAverage: number | null
+    imdbId: string | null
+    certification: string | null
+    status: string | null
+    originalLanguage: string | null
+    numberOfSeasons: number | null
+    numberOfEpisodes: number | null
+    firstAirDate: string | null
+    lastAirDate: string | null
+    inProduction: boolean | null
+    networks: { id: number; name: string }[]
+  } | null
+  seasons: { seasonNumber: number; name: string | null; hasPoster: boolean }[]
+  syncedAt: number | null
+}
+
+type PosterEditorDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  folderId: string
+  dirTitle: string
+  thumbUrl: string
+  onSaved: () => void
+}
+
+type UploadCardProps = {
+  tab: "images" | "logos"
+  isUploading: boolean
+  selected: SelectedImage | null
+  onUpload: (file: File) => void
+}
+
+function UploadCard({ tab: _tab, isUploading, selected, onUpload }: UploadCardProps) {
+  const hasUpload = selected?.source === "upload"
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    accept: {
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/png": [".png"],
+      "image/webp": [".webp"],
+    },
+    maxSize: 20 * 1024 * 1024,
+    multiple: false,
+    onDrop: (acceptedFiles) => {
+      const file = acceptedFiles[0]
+      if (file) onUpload(file)
+    },
+  })
+
+  if (hasUpload && selected?.source === "upload") {
+    return (
+      <button
+        {...getRootProps()}
+        className={cn(
+          "aspect-[2/3] rounded overflow-hidden ring-2 ring-primary",
+          "cursor-pointer"
+        )}
+      >
+        <input {...getInputProps()} />
+        <img
+          src={selected.blobUrl}
+          className="w-full h-full object-cover"
+          alt="Uploaded image"
+        />
+      </button>
+    )
+  }
+
+  return (
+    <Card
+      className={cn(
+        "aspect-[2/3] cursor-pointer border-dashed transition-colors",
+        isDragActive
+          ? "border-primary bg-accent"
+          : "hover:border-primary hover:bg-accent"
+      )}
+      {...getRootProps()}
+    >
+      <input {...getInputProps()} />
+      <CardContent className="h-full flex flex-col items-center justify-center gap-1.5 p-2">
+        {isUploading ? (
+          <Spinner />
+        ) : (
+          <Upload className="text-muted-foreground size-5" />
+        )}
+        <span className="text-xs text-muted-foreground text-center leading-tight">
+          {isDragActive ? "Drop here" : isUploading ? "Uploading…" : "Upload • Drag or click"}
+        </span>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function PosterEditorDialog({
+  open,
+  onOpenChange,
+  folderId,
+  dirTitle,
+  thumbUrl,
+  onSaved,
+}: PosterEditorDialogProps) {
+  const [selectedImage, setSelectedImage] = React.useState<SelectedImage | null>(null)
+  const [selectedLogo, setSelectedLogo] = React.useState<SelectedImage | null>(null)
+  const [uploadingImage, setUploadingImage] = React.useState(false)
+  const [uploadingLogo, setUploadingLogo] = React.useState(false)
+  const [activeTab, setActiveTab] = React.useState<"images" | "logos">("images")
+  const [imageTypeFilter, setImageTypeFilter] = React.useState<"posters" | "backdrops">("posters")
+  const [textlessFilter, setTextlessFilter] = React.useState(true)
+  const [phase, setPhase] = React.useState<EditorPhase>("idle")
+  const [previewKey, setPreviewKey] = React.useState<string | null>(null)
+  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null)
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    return () => {
+      if (selectedImage?.source === "upload") {
+        URL.revokeObjectURL(selectedImage.blobUrl)
+      }
+    }
+  }, [selectedImage])
+
+  React.useEffect(() => {
+    return () => {
+      if (selectedLogo?.source === "upload") {
+        URL.revokeObjectURL(selectedLogo.blobUrl)
+      }
+    }
+  }, [selectedLogo])
+
+  React.useEffect(() => {
+    if (phase === "previewed") {
+      setPhase("ready")
+      setPreviewKey(null)
+      setPreviewUrl(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedImage])
+
+  React.useEffect(() => {
+    if (selectedImage !== null && phase === "idle") {
+      setPhase("ready")
+    }
+  }, [selectedImage, phase])
+
+  const encodedTitle = encodeURIComponent(dirTitle)
+
+  const { data: info } = useQuery<PosterInfoResponse>({
+    queryKey: ["poster-info", folderId, dirTitle],
+    queryFn: async () => {
+      const res = await fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/info`)
+      if (!res.ok) throw new Error(`${res.status}`)
+      return res.json() as Promise<PosterInfoResponse>
+    },
+    enabled: open,
+    staleTime: Infinity,
+  })
+
+  const tmdbId = info?.match?.tmdbId ?? null
+  const mediaType = info?.match?.mediaType ?? null
+
+  const { data: images, isLoading: imagesLoading } = useQuery<TmdbImagesResponse>({
+    queryKey: ["tmdb-images", tmdbId, mediaType],
+    queryFn: async () => {
+      const res = await fetch(`/api/tmdb/images?tmdbId=${tmdbId}&mediaType=${mediaType}`)
+      if (!res.ok) throw new Error(`${res.status}`)
+      return res.json() as Promise<TmdbImagesResponse>
+    },
+    enabled: open && tmdbId !== null && mediaType !== null,
+    staleTime: 30 * 60 * 1000,
+  })
+
+  const previewMutation = useMutation({
+    mutationFn: () => {
+      const image = selectedImage!.source === "tmdb"
+        ? { source: "tmdb" as const, path: (selectedImage as { source: "tmdb"; path: string }).path }
+        : { source: "upload" as const, uploadKey: (selectedImage as { source: "upload"; uploadKey: string; blobUrl: string }).uploadKey }
+      const logo = selectedLogo
+        ? (selectedLogo.source === "tmdb"
+            ? { source: "tmdb" as const, path: (selectedLogo as { source: "tmdb"; path: string }).path }
+            : { source: "upload" as const, uploadKey: (selectedLogo as { source: "upload"; uploadKey: string; blobUrl: string }).uploadKey })
+        : undefined
+      return fetch(`/api/asset-folders/${folderId}/editor/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image, logo }),
+      }).then(async (r) => {
+        if (!r.ok) throw new Error(`${r.status}`)
+        return r.json() as Promise<{ previewKey: string }>
+      })
+    },
+    onMutate: () => { setPhase("generating"); setErrorMessage(null) },
+    onSuccess: ({ previewKey: key }) => {
+      setPreviewKey(key)
+      setPreviewUrl(`/api/asset-folders/${folderId}/editor/preview/${key}`)
+      setPhase("previewed")
+    },
+    onError: () => {
+      setPhase("ready")
+      setErrorMessage("Preview generation failed — check logs")
+    },
+  })
+
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      fetch(`/api/asset-folders/${folderId}/editor/save`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ previewKey, title: encodedTitle }),
+      }).then(async (r) => {
+        if (!r.ok) throw new Error(`${r.status}`)
+        return r.json() as Promise<{ ok: boolean }>
+      }),
+    onMutate: () => { setPhase("saving"); setErrorMessage(null) },
+    onSuccess: () => { onSaved(); onOpenChange(false) },
+    onError: () => {
+      setPhase("previewed")
+      setErrorMessage("Save failed — please try again")
+    },
+  })
+
+  async function handleUpload(file: File, tab: "images" | "logos") {
+    const blobUrl = URL.createObjectURL(file)
+    if (tab === "images") setUploadingImage(true)
+    else setUploadingLogo(true)
+
+    try {
+      const formData = new FormData()
+      formData.append("file", file)
+      const res = await fetch(`/api/asset-folders/${folderId}/editor/upload`, {
+        method: "POST",
+        body: formData,
+      })
+      if (!res.ok) {
+        URL.revokeObjectURL(blobUrl)
+        setErrorMessage("Upload failed")
+        return
+      }
+      const { uploadKey } = await res.json() as { uploadKey: string }
+
+      if (tab === "images") {
+        if (selectedImage?.source === "upload") URL.revokeObjectURL(selectedImage.blobUrl)
+        setSelectedImage({ source: "upload", uploadKey, blobUrl })
+      } else {
+        if (selectedLogo?.source === "upload") URL.revokeObjectURL(selectedLogo.blobUrl)
+        setSelectedLogo({ source: "upload", uploadKey, blobUrl })
+      }
+    } finally {
+      if (tab === "images") setUploadingImage(false)
+      else setUploadingLogo(false)
+    }
+  }
+
+  const filteredImages = React.useMemo(() => {
+    const base = imageTypeFilter === "posters"
+      ? (images?.posters ?? [])
+      : (images?.backdrops ?? [])
+    return textlessFilter ? base.filter((i) => i.isoLang === null) : base
+  }, [images, imageTypeFilter, textlessFilter])
+
+  const filteredLogos = React.useMemo(() => {
+    const base = (images?.logos ?? []).filter((i) => i.fileType !== ".svg")
+    return textlessFilter ? base.filter((i) => i.isoLang === null) : base
+  }, [images, textlessFilter])
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 gap-0">
+        <DialogHeader className="p-4 sm:p-5 shrink-0">
+          <div className="flex items-start gap-2">
+            <DialogTitle className="flex-1 leading-snug text-balance">
+              {info?.media?.title ?? dirTitle}
+              {info?.media?.year && (
+                <span className="text-muted-foreground font-normal ml-1.5">
+                  {info.media.year}
+                </span>
+              )}
+            </DialogTitle>
+            {info?.match?.mediaType && (
+              <Badge variant="secondary">
+                {info.match.mediaType === "tv" ? "TV" : "Movie"}
+              </Badge>
+            )}
+          </div>
+          <DialogDescription className="mt-0.5 truncate text-xs">
+            {info ? `${info.folderPath}/${info.dirTitle}` : `…/${dirTitle}`}
+          </DialogDescription>
+        </DialogHeader>
+
+        <Separator className="shrink-0" />
+
+        <div className="flex gap-4 flex-1 overflow-hidden p-4 sm:p-5">
+          {/* Left column — image browser */}
+          <div className="flex flex-col gap-3 w-[55%] min-w-0">
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "images" | "logos")}>
+              <TabsList>
+                <TabsTrigger value="images">Images</TabsTrigger>
+                <TabsTrigger value="logos">Logos</TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            {/* Filters */}
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab === "images" && (
+                <ToggleGroup
+                  type="single"
+                  value={imageTypeFilter}
+                  onValueChange={(v) => { if (v) setImageTypeFilter(v as "posters" | "backdrops") }}
+                >
+                  <ToggleGroupItem value="posters" size="sm">Posters</ToggleGroupItem>
+                  <ToggleGroupItem value="backdrops" size="sm">Backdrops</ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              <Toggle
+                pressed={textlessFilter}
+                onPressedChange={setTextlessFilter}
+                size="sm"
+              >
+                Textless
+              </Toggle>
+            </div>
+
+            {/* Scrollable grid */}
+            <div className="flex-1 overflow-y-auto">
+              {imagesLoading ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {Array.from({ length: 9 }).map((_, i) => (
+                    <Skeleton key={i} className="aspect-[2/3] rounded" />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {/* Upload card — always slot [0] */}
+                  {activeTab === "images" ? (
+                    <UploadCard
+                      tab="images"
+                      isUploading={uploadingImage}
+                      selected={selectedImage}
+                      onUpload={(file) => void handleUpload(file, "images")}
+                    />
+                  ) : (
+                    <UploadCard
+                      tab="logos"
+                      isUploading={uploadingLogo}
+                      selected={selectedLogo}
+                      onUpload={(file) => void handleUpload(file, "logos")}
+                    />
+                  )}
+
+                  {/* TMDB thumbnails */}
+                  {activeTab === "images" ? (
+                    filteredImages.length === 0 && tmdbId !== null ? (
+                      <div className="col-span-2">
+                        <Empty>
+                          {textlessFilter
+                            ? "No textless results — try disabling the Textless filter"
+                            : "No images available"}
+                        </Empty>
+                      </div>
+                    ) : (
+                      filteredImages.map((img) => (
+                        <button
+                          key={img.filePath}
+                          onClick={() => setSelectedImage({ source: "tmdb", path: img.filePath })}
+                          className={cn(
+                            "aspect-[2/3] rounded overflow-hidden ring-2 transition-all",
+                            selectedImage?.source === "tmdb" && selectedImage.path === img.filePath
+                              ? "ring-primary"
+                              : "ring-transparent hover:ring-muted-foreground"
+                          )}
+                        >
+                          <img
+                            src={`${TMDB_THUMB_BASE}${img.filePath}`}
+                            className="w-full h-full object-cover"
+                            alt=""
+                            loading="lazy"
+                          />
+                        </button>
+                      ))
+                    )
+                  ) : (
+                    filteredLogos.length === 0 && tmdbId !== null ? (
+                      <div className="col-span-2">
+                        <Empty>No matching logos found</Empty>
+                      </div>
+                    ) : (
+                      filteredLogos.map((img) => (
+                        <button
+                          key={img.filePath}
+                          onClick={() => setSelectedLogo({ source: "tmdb", path: img.filePath })}
+                          className={cn(
+                            "aspect-[2/3] rounded overflow-hidden ring-2 bg-muted/50 transition-all",
+                            selectedLogo?.source === "tmdb" && selectedLogo.path === img.filePath
+                              ? "ring-primary"
+                              : "ring-transparent hover:ring-muted-foreground"
+                          )}
+                        >
+                          <img
+                            src={`${TMDB_THUMB_BASE}${img.filePath}`}
+                            className="w-full h-full object-contain p-1"
+                            alt=""
+                            loading="lazy"
+                          />
+                        </button>
+                      ))
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right column — preview */}
+          <div className="flex flex-col gap-3 w-[45%] min-w-0">
+            <p className="text-sm font-medium shrink-0">Preview</p>
+            <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md bg-muted">
+              <img
+                src={previewUrl ?? thumbUrl}
+                className="w-full h-full object-cover"
+                alt="Poster preview"
+              />
+              {phase === "generating" && (
+                <div className="absolute inset-0 flex items-center justify-center bg-background/60">
+                  <Spinner />
+                </div>
+              )}
+            </div>
+            {selectedLogo?.source === "tmdb" && (
+              <p className="text-xs text-muted-foreground truncate">
+                Logo: {selectedLogo.path}
+              </p>
+            )}
+            {selectedLogo?.source === "upload" && (
+              <p className="text-xs text-muted-foreground">
+                Logo: uploaded file
+              </p>
+            )}
+          </div>
+        </div>
+
+        <Separator className="shrink-0" />
+
+        <DialogFooter className="p-4 sm:p-5 shrink-0 flex-col gap-2">
+          {errorMessage && (
+            <p className="text-sm text-destructive w-full text-right">{errorMessage}</p>
+          )}
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={selectedImage === null || phase === "generating" || phase === "saving"}
+              onClick={() => previewMutation.mutate()}
+            >
+              {phase === "generating" && <Spinner data-icon="inline-start" />}
+              Generate Preview
+            </Button>
+            <Button
+              disabled={phase !== "previewed"}
+              onClick={() => saveMutation.mutate()}
+            >
+              {phase === "saving" && <Spinner data-icon="inline-start" />}
+              Save
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
