@@ -1172,8 +1172,8 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Card, CardHeader, CardTitle, CardAction, CardContent } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -1191,7 +1191,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Field } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel, FieldError } from "@/components/ui/field"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import type { TemplateRepo } from "@/lib/schema"
 import { formatDistanceToNow } from "date-fns"
@@ -1251,11 +1251,23 @@ type AddRepoForm = z.infer<typeof addRepoSchema>
 
 function RepoSkeleton() {
   return (
-    <div className="rounded-lg border p-4 space-y-2">
-      <Skeleton className="h-4 w-48" />
-      <Skeleton className="h-3 w-72" />
-      <Skeleton className="h-3 w-32" />
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <Skeleton className="h-4 w-40" />
+        </CardTitle>
+        <CardAction>
+          <Skeleton className="h-8 w-16" />
+        </CardAction>
+      </CardHeader>
+      <Separator />
+      <CardContent>
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3 w-64" />
+          <Skeleton className="h-3 w-32" />
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -1280,15 +1292,22 @@ function AddRepoDialog({ open, onOpenChange, onAdd, isPending }: AddRepoDialogPr
           <DialogTitle>Add Repository</DialogTitle>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onAdd)} className="space-y-4">
-          <Field label="Label" error={form.formState.errors.label?.message}>
-            <Input placeholder="My Templates" {...form.register("label")} />
-          </Field>
-          <Field label="URL" error={form.formState.errors.url?.message}>
-            <Input
-              placeholder="https://github.com/user/my-templates"
-              {...form.register("url")}
-            />
-          </Field>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="repo-label">Label</FieldLabel>
+              <Input id="repo-label" placeholder="My Templates" {...form.register("label")} />
+              <FieldError errors={[form.formState.errors.label]} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="repo-url">URL</FieldLabel>
+              <Input
+                id="repo-url"
+                placeholder="https://github.com/user/my-templates"
+                {...form.register("url")}
+              />
+              <FieldError errors={[form.formState.errors.url]} />
+            </Field>
+          </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
@@ -1309,7 +1328,7 @@ function AddRepoDialog({ open, onOpenChange, onAdd, isPending }: AddRepoDialogPr
 // ---------------------------------------------------------------------------
 
 export default function RepositoriesPage() {
-  const queryClient = useQueryClient()
+  const qc = useQueryClient()
   const [addOpen, setAddOpen] = React.useState(false)
   const [deleteTarget, setDeleteTarget] = React.useState<TemplateRepo | null>(null)
   const [syncingId, setSyncingId] = React.useState<string | null>(null)
@@ -1323,7 +1342,7 @@ export default function RepositoriesPage() {
   const addMutation = useMutation({
     mutationFn: addRepo,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["template-repos"] })
+      void qc.invalidateQueries({ queryKey: ["template-repos"] })
       setAddOpen(false)
       toast.success("Repository added")
     },
@@ -1333,8 +1352,8 @@ export default function RepositoriesPage() {
   const deleteMutation = useMutation({
     mutationFn: deleteRepo,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["template-repos"] })
-      void queryClient.invalidateQueries({ queryKey: ["templates"] })
+      void qc.invalidateQueries({ queryKey: ["template-repos"] })
+      void qc.invalidateQueries({ queryKey: ["templates"] })
       toast.success("Repository deleted")
       setDeleteTarget(null)
     },
@@ -1345,11 +1364,11 @@ export default function RepositoriesPage() {
     setSyncingId(repo.id)
     try {
       await syncRepo(repo.id)
-      void queryClient.invalidateQueries({ queryKey: ["template-repos"] })
-      void queryClient.invalidateQueries({ queryKey: ["templates"] })
+      void qc.invalidateQueries({ queryKey: ["template-repos"] })
+      void qc.invalidateQueries({ queryKey: ["templates"] })
       toast.success(`${repo.label} synced`)
     } catch (err) {
-      void queryClient.invalidateQueries({ queryKey: ["template-repos"] })
+      void qc.invalidateQueries({ queryKey: ["template-repos"] })
       toast.error(err instanceof Error ? err.message : "Sync failed")
     } finally {
       setSyncingId(null)
@@ -1370,9 +1389,9 @@ export default function RepositoriesPage() {
         </div>
       </header>
 
-      <main id="main-content" className="flex flex-1 flex-col p-4">
+      <main id="main-content" className="flex-1 p-6">
         {isLoading ? (
-          <div className="space-y-3 max-w-2xl">
+          <div className="flex flex-col gap-4 max-w-2xl">
             <RepoSkeleton />
             <RepoSkeleton />
           </div>
@@ -1395,15 +1414,44 @@ export default function RepositoriesPage() {
             </EmptyContent>
           </Empty>
         ) : (
-          <div className="space-y-3 max-w-2xl">
+          <div className="flex flex-col gap-4 max-w-2xl">
             {repos.map((repo) => {
               const isSyncing = syncingId === repo.id
               return (
-                <div key={repo.id} className="rounded-lg border p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="font-medium leading-none">{repo.label}</p>
-                      <p className="text-sm text-muted-foreground truncate">{repo.url}</p>
+                <Card key={repo.id}>
+                  <CardHeader>
+                    <CardTitle className="font-medium">{repo.label}</CardTitle>
+                    <CardAction>
+                      {isSyncing ? (
+                        <div className="flex size-8 items-center justify-center">
+                          <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleSync(repo)}
+                          >
+                            <RefreshCw aria-hidden="true" />
+                            Sync
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setDeleteTarget(repo)}
+                            aria-label={`Delete ${repo.label}`}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </div>
+                      )}
+                    </CardAction>
+                  </CardHeader>
+                  <Separator />
+                  <CardContent>
+                    <div className="flex flex-col gap-1">
+                      <p className="text-xs text-muted-foreground truncate">{repo.url}</p>
                       <p className="text-xs text-muted-foreground">
                         {repo.lastSyncedAt
                           ? `Last synced ${formatDistanceToNow(repo.lastSyncedAt, { addSuffix: true })}`
@@ -1415,31 +1463,8 @@ export default function RepositoriesPage() {
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void handleSync(repo)}
-                        disabled={isSyncing}
-                      >
-                        {isSyncing ? (
-                          <Loader2 className="animate-spin" aria-hidden="true" />
-                        ) : (
-                          <RefreshCw aria-hidden="true" />
-                        )}
-                        Sync
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setDeleteTarget(repo)}
-                        aria-label={`Delete ${repo.label}`}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
+                  </CardContent>
+                </Card>
               )
             })}
           </div>
@@ -1669,13 +1694,13 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
             <DropdownMenuGroup>
               {isLocal ? (
                 <DropdownMenuItem
-                  data-variant="destructive"
-                  onClick={() => onDelete(template.id)}
+                  variant="destructive"
+                  onSelect={() => onDelete(template.id)}
                 >
                   Delete
                 </DropdownMenuItem>
               ) : (
-                <DropdownMenuItem onClick={() => onCopy(template.id)}>
+                <DropdownMenuItem onSelect={() => onCopy(template.id)}>
                   Copy to Local
                 </DropdownMenuItem>
               )}
@@ -1770,7 +1795,7 @@ export default function TemplatesPage() {
         <h1 className="text-sm font-medium">Templates</h1>
       </header>
 
-      <main id="main-content" className="flex flex-1 flex-col p-4 gap-4">
+      <main id="main-content" className="flex flex-1 flex-col gap-4 p-6">
         {/* Filter bar */}
         <ToggleGroup
           type="single"
