@@ -324,7 +324,7 @@ export function runTemplate(template: Template, context: TemplateContext, poster
    When `skipBaseNormalization` is true, `posterPath` is not prepended and steps begin from a blank state — the template is responsible for establishing the canvas (e.g. `-size 1000x1500 xc:black`). `posterPath` is always internal and never exposed to template authors.
 2. **Resolve variables** — evaluate each variable in YAML insertion order:
    - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → if key not found (including when `source` evaluates to `null`) → fall back to `default`
-   - `expr`: evaluate `value` as jexl expression → coerce to string
+   - `expr`: evaluate `value` as jexl expression → stored as its **native type** (number, boolean, string, array). Coercion to string only happens at `{{...}}` interpolation time, so the variable remains usable in conditions with correct type semantics (e.g. `score > 70` does numeric comparison, not string comparison)
    - If any variable's expression throws, the variable resolves to `null`, the error is logged, and evaluation continues
    - Each resolved variable is added to the context immediately — later variables may reference earlier ones by name, but not ones defined later in the block
 3. **For each step:**
@@ -366,6 +366,7 @@ The engine registers the following transforms before evaluation. Authors use the
 | `abs` | `someNumber\|abs` | Absolute value |
 | `default:'x'` | `title\|default:'Unknown'` | Returns `'x'` if value is `null`, `undefined`, or `''` |
 | `year` | `firstAirDate\|year` | Extracts first 4 chars of a date string; returns `''` on null |
+| `join:sep` | `genreList\|join:' / '` | Joins an array with separator; returns `''` on null/empty |
 
 All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing.
 
