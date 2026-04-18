@@ -10,7 +10,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 
 ### In scope
 - Template storage format: `/config/templates/<TemplateId>/template.yml` + `resources/`
-- `lib/template-loader.ts` — reads, validates (zod), caches templates
+- `lib/template-loader.ts` — reads, validates (zod), and returns templates (no caching)
 - `lib/template-context.ts` — builds flat context object from `MediaItem` + engine vars
 - `lib/template-engine.ts` — evaluates variables, conditions, and interpolates args
 - `GET /api/templates` — lists discovered templates (id, name, description)
@@ -30,11 +30,11 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 
 | File | Action |
 |------|--------|
-| `lib/template-loader.ts` | **Create** — load, validate, cache templates |
+| `lib/template-loader.ts` | **Create** — load and validate templates (no caching) |
 | `lib/template-context.ts` | **Create** — build context object from MediaItem + engine vars |
 | `lib/template-engine.ts` | **Create** — evaluate variables, conditions, interpolate args |
 | `lib/constants.ts` | Modify — add `TEMPLATES_DIR` |
-| `lib/poster-composite.ts` | Modify — accept `templateId` + `context`, delegate to engine |
+| `lib/poster-composite.ts` | Modify — accept `templateId` + `mediaItem` + `seasonNumber`, delegate to engine |
 | `app/api/templates/route.ts` | **Create** — `GET` list of discovered templates |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | Modify — fetch MediaItem, build context, pass templateId |
 | `components/poster-editor-dialog.tsx` | Modify — template dropdown, pass templateId in preview POST |
@@ -81,7 +81,7 @@ variables:
 
   ratingLabel:
     type: expr
-    value: "'★ ' + voteAverage + '/10'"
+    value: "'★ ' + voteAverageRounded + '/10'"
 
   # prefix example: resolve a file path from metadata in one variable
   overlayPath:
@@ -237,7 +237,7 @@ export const TEMPLATES_DIR = process.env.TEMPLATES_PATH ?? "/config/templates"
 
 ## 7. `lib/template-loader.ts`
 
-Reads `<TEMPLATES_DIR>/<id>/template.yml`, parses YAML (`js-yaml`, already a transitive dep — verify at implementation time), validates with zod, returns typed `Template`. Caches per template ID in a module-level `Map<string, Template>`. Cache is cleared on any load error (allows hot-fixing a broken template without restart).
+Reads `<TEMPLATES_DIR>/<id>/template.yml`, parses YAML (`js-yaml`, already a transitive dep — verify at implementation time), validates with zod, and returns a typed `Template`.
 
 Exposes:
 ```ts
@@ -280,7 +280,7 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
   genre1: string | null        // genreList[0] or null
   genre2: string | null        // genreList[1] or null
   networkName: string | null   // first network name or null
-  seasonList: SeasonSummary[]  // parsed seasons array
+  seasonList: SeasonSummary[]  // parsed seasons array — shape: { seasonNumber: number; name: string; episodeCount: number }
 
   // Convenience booleans (MediaItem.inProduction is stored as 0|1 integer — context builder converts to boolean)
   isTv: boolean
@@ -292,7 +292,7 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
 
   // Convenience computed vars
   year: string | null              // release year — from firstAirDate (TV) or releaseDate (movie), e.g. "2021"; null if neither field is set
-  voteAverageRounded: number | null // voteAverage rounded to nearest tenth, e.g. 7.8; null when unmatched
+  voteAverageRounded: number | null // voteAverage rounded to 1 decimal place (Math.round(x * 10) / 10), e.g. 7.8; null when unmatched
 
   // Aliases
   seasonCount: number | null   // alias for numberOfSeasons
@@ -357,6 +357,7 @@ ImageMagick settings (`-gravity`, `-fill`, `-stroke`, `-strokewidth`, `-font`, `
 Simple regex: `/\{\{(.+?)\}\}/g`. Each match's inner expression is evaluated with jexl. Result coerced to string with these rules:
 - `null` or `undefined` → empty string `""` (never the literal string `"null"`)
 - numbers and booleans → their string representation
+- arrays → elements joined with `','` (same as JS `Array.prototype.toString()`); prefer the `join(sep)` transform for display use
 - If jexl throws, the step is skipped and the error is logged (not fatal)
 
 ### jexl context
@@ -400,6 +401,7 @@ export type CompositeParams = {
   outPath: string
   templateId?: string          // NEW — optional
   mediaItem?: MediaItem | null // NEW — optional, passed when templateId is set
+  seasonNumber?: number | null // NEW — optional, passed when generating a season poster
 }
 ```
 
@@ -407,7 +409,7 @@ Logic change:
 - If `templateId` is provided: load template, build context (`buildTemplateContext`), run engine (`runTemplate(template, context, posterPath)`) → use engine's `string[]` as IM args, then append `-quality 95 -strip outPath`
 - If `templateId` is null/undefined: use existing hardcoded args (no behavior change)
 
-The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` is passed directly to `runTemplate`; `logoPath` is passed to `buildTemplateContext`.
+The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` is passed directly to `runTemplate`; `logoPath` and `seasonNumber` are passed to `buildTemplateContext`.
 
 ---
 
@@ -426,19 +428,20 @@ Empty array if `TEMPLATES_DIR` doesn't exist or contains no valid templates. Err
 
 ## 12. Preview route changes (`app/api/asset-folders/[id]/editor/preview/route.ts`)
 
-Request body gains optional `templateId`:
+Request body gains optional `templateId` and `seasonNumber`:
 ```ts
 const bodySchema = z.object({
   image: imageSourceSchema,
   logo: imageSourceSchema.optional(),
   templateId: z.string().regex(/^[\w-]+$/).optional(),
+  seasonNumber: z.number().int().positive().optional(), // present when generating a season poster
 })
 ```
 
 When `templateId` is present:
-- Look up `posterMatch` for `(folderId, title)` — may not exist (unmatched poster)
-- If match exists: fetch `MediaItem` from DB using `(tmdbId, mediaType)`
-- Pass `mediaItem` (or `null` if unmatched) + `templateId` to `posterComposite()`
+- Look up `posterMatch` for `(folderId, title)` — `title` is the poster directory name (e.g. `"The Bear (2022)"`) as passed by the editor client; may not exist (unmatched poster)
+- If match exists: fetch `MediaItem` from DB — `posterMatch` has `tmdbId` + `mediaType`, use these to query `mediaItems`
+- Pass `mediaItem` (or `null` if unmatched), `templateId`, and `seasonNumber` to `posterComposite()`
 
 ---
 
@@ -446,9 +449,10 @@ When `templateId` is present:
 
 - New state: `selectedTemplateId: string | null` (default `null`)
 - `GET /api/templates` fetched on dialog open (via `useQuery`, staleTime: 5 min)
-- Template selector: a `<Select>` above the Generate Preview button with options: "No template" (value `null`) + one entry per discovered template (value = template id, label = template name)
-- `selectedTemplateId` included in the preview POST body as `templateId` (omitted when `null`)
-- If template list is loading: selector shows loading state, Generate Preview remains available with `templateId: null`
+- Template selector: a `<Select>` above the Generate Preview button with options: "No template" (value `""`) + one entry per discovered template (value = template id, label = template name)
+- `selectedTemplateId` state stores `""` for no template, or the template id string
+- `templateId` in the preview POST body: omitted when `selectedTemplateId` is `""`; otherwise set to `selectedTemplateId`
+- If template list is loading: selector shows loading state, Generate Preview remains available without `templateId`
 
 ---
 
@@ -486,7 +490,7 @@ variables:
 
   ratingText:
     type: expr
-    value: "'★ ' + voteAverage"
+    value: "'★ ' + voteAverageRounded"
 
 steps:
   - name: "Gradient"
