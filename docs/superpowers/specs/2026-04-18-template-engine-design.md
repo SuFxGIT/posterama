@@ -15,7 +15,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 - `lib/template-engine.ts` — evaluates variables, conditions, and interpolates args
 - `GET /api/templates` — lists discovered templates (id, name, description)
 - `posterComposite()` extended with optional `templateId` + context params
-- Preview route extended to fetch `MediaItem`, build context, pass `templateId` to composite
+- Preview route extended to fetch `MediaItem` or `PlexCollection`, build context, pass `templateId` to composite
 - Editor dialog: template dropdown above Generate Preview button
 
 ### Out of scope
@@ -285,6 +285,7 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
   // Convenience booleans (MediaItem.inProduction is stored as 0|1 integer — context builder converts to boolean)
   isTv: boolean
   isMovie: boolean
+  isCollection: boolean        // true when generating a Plex collection poster; isTv/isMovie are false
   isEnded: boolean
   isReturning: boolean
   isCanceled: boolean
@@ -303,16 +304,22 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
   seasonName: string | null        // e.g. "Season 1", "Specials"
   seasonEpisodeCount: number | null // episode count for this specific season
   isSeason: boolean                // true when generating a season poster
+
+  // Collection context (null when not a collection poster)
+  collectionMemberCount: number | null // number of items in the Plex collection
 }
 ```
 
-When `MediaItem` is null (unmatched), all DB metadata vars are `null` / `false` / `[]`.
+When `MediaItem` is null and `PlexCollection` is null (fully unmatched), all metadata vars are `null` / `false` / `[]`.
+
+> **Universal vars:** `title` is populated from whichever source is active — `MediaItem.title` for movies/TV, `PlexCollection.title` for collections. Template authors always use `{{title}}` regardless of type.
 
 Function signature:
 ```ts
 export function buildTemplateContext(params: {
   templateDir: string          // absolute path to <TEMPLATES_DIR>/<id> — caller resolves this
   mediaItem: MediaItem | null
+  collection: PlexCollection | null  // mutually exclusive with mediaItem — at most one is non-null
   logoPath: string | null
   seasonNumber?: number | null   // provided when generating a season poster
 }): TemplateContext
@@ -400,7 +407,8 @@ export type CompositeParams = {
   logo?: ImageSource
   outPath: string
   templateId?: string          // NEW — optional
-  mediaItem?: MediaItem | null // NEW — optional, passed when templateId is set
+  mediaItem?: MediaItem | null // NEW — optional, mutually exclusive with collection
+  collection?: PlexCollection | null // NEW — optional, mutually exclusive with mediaItem
   seasonNumber?: number | null // NEW — optional, passed when generating a season poster
 }
 ```
@@ -409,7 +417,7 @@ Logic change:
 - If `templateId` is provided: load template, build context (`buildTemplateContext`), run engine (`runTemplate(template, context, posterPath)`) → use engine's `string[]` as IM args, then append `-quality 95 -strip outPath`
 - If `templateId` is null/undefined: use existing hardcoded args (no behavior change)
 
-The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` is passed directly to `runTemplate`; `logoPath` and `seasonNumber` are passed to `buildTemplateContext`.
+The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` is passed directly to `runTemplate`; `logoPath`, `seasonNumber`, `mediaItem`, and `collection` are passed to `buildTemplateContext`.
 
 ---
 
@@ -439,9 +447,10 @@ const bodySchema = z.object({
 ```
 
 When `templateId` is present:
-- Look up `posterMatch` for `(folderId, title)` — `title` is the poster directory name (e.g. `"The Bear (2022)"`) as passed by the editor client; may not exist (unmatched poster)
-- If match exists: fetch `MediaItem` from DB — `posterMatch` has `tmdbId` + `mediaType`, use these to query `mediaItems`
-- Pass `mediaItem` (or `null` if unmatched), `templateId`, and `seasonNumber` to `posterComposite()`
+- Look up `posterMatch` for `(folderId, title)` — `title` is the poster directory name (e.g. `"The Bear (2022)"`) as passed by the editor client
+- If `posterMatch` found: fetch `MediaItem` from DB — `posterMatch` has `tmdbId` + `mediaType`, use these to query `mediaItems`
+- If no `posterMatch`: look up `PlexCollection` by `(folderId, title)` in `plexCollections`; if found, query `collectionMembers` count for that collection
+- Pass `mediaItem` (or `null`), `collection` (or `null`), `templateId`, and `seasonNumber` to `posterComposite()` — at most one of `mediaItem`/`collection` is non-null
 
 ---
 
