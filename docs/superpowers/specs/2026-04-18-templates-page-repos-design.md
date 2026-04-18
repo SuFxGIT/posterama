@@ -4,10 +4,12 @@
 
 Two new features built together:
 
-1. **Templates page** — replaces the current placeholder at `/templates`. Displays all discovered templates (local + from repos) as landscape cards with thumbnail, metadata, and validity state.
+1. **Templates page** — replaces the current placeholder at `/templates`. Displays all discovered templates (local + from repos) as landscape cards with thumbnail, metadata, validity state, source badge, and per-card actions. Client-side filter bar (All / Local / From Repos).
 2. **Template Repositories** — a new `/repositories` page under the Templates sidebar group. Users add Git repository URLs; the app clones/pulls them into `/config/templates/repos/` using `simple-git`. A new scheduler task enables periodic auto-sync.
 
-These two features depend on storage layout changes that also affect the existing template engine spec — specifically `TEMPLATES_LOCAL_DIR`, `TEMPLATES_REPOS_DIR`, the `listTemplates()` multi-level scan, and the template ID regex. Those changes are captured here and must be reconciled with the engine spec at implementation time.
+Template cards support two actions via a `MoreHorizontal` dropdown (consistent with poster cards):
+- **Local templates**: Delete (removes the directory from `local/`)
+- **Repo templates**: Copy to Local (copies the template directory into `local/` with auto-derived name)
 
 ---
 
@@ -21,11 +23,15 @@ These two features depend on storage layout changes that also affect the existin
 - `app/api/template-repos/` — REST routes (list, add, delete, sync)
 - `app/api/templates/[id]/route.ts` → renamed to `app/api/templates/[...id]/route.ts` (catch-all required for slashed IDs — also impacts engine spec route)
 - `app/api/templates/[...id]/thumb/route.ts` — stream `resources/metadata/thumb.png`
-- `app/templates/page.tsx` — landscape card grid replacing placeholder
+- `app/api/templates/[...id]/copy-to-local/route.ts` — `POST` copy repo template into `local/`
+- `app/api/templates/[...id]/route.ts` — `DELETE` remove a local template directory
+- `app/templates/page.tsx` — landscape card grid with filter bar (All / Local / From Repos) and per-card `…` dropdown
 - `app/repositories/page.tsx` — new page: repo list, add dialog, sync buttons
 - `components/app-sidebar.tsx` — add Templates + Repositories entries
 - `lib/scheduler.ts` + `lib/db.ts` seed — new `repos-sync` task
 - `package.json` — add `simple-git`
+
+> **Engine spec impact note:** The storage layout changes (new ID format, `TEMPLATES_LOCAL_DIR`/`TEMPLATES_REPOS_DIR`, regex update) affect `lib/template-loader.ts`, `lib/template-engine.ts`, and all routes defined in the engine spec. Implementers must reconcile both specs.
 
 ### Out of scope
 - Private repository authentication (SSH keys, tokens)
@@ -218,6 +224,24 @@ Clones (first time) or pulls (subsequent). Synchronous — responds when done.
 Response on success: `{ repo: TemplateRepo }` (updated `lastSyncedAt`, cleared `lastSyncError`)
 Response on failure: `{ error: string }` (500) — also persists error to `lastSyncError` in DB.
 
+### `DELETE /api/templates/[...id]`
+Deletes a local template directory from disk. Only permitted for `local/` templates — returns 400 if the reconstructed ID does not start with `local/` (safety guard against deleting repo templates).
+
+- Reconstructs ID from catch-all segments, validates against regex
+- Resolves `templateDir = join(TEMPLATES_LOCAL_DIR, localName)` (where `localName` is the segment after `local/`)
+- Additional path-traversal check: `templateDir` must start with `TEMPLATES_LOCAL_DIR + sep`
+- Removes directory with `rmSync({ recursive: true, force: true })`
+- Response: 204. Returns 404 if not found, 400 if not a local template.
+
+### `POST /api/templates/[...id]/copy-to-local`
+Copies a repo template directory (including `resources/`) into `local/`. Only permitted for `repos/` templates — returns 400 if ID does not start with `repos/`.
+
+- Reconstructs and validates ID
+- Derives destination name: last segment of the template ID (e.g. `dark-theme`). If `local/dark-theme` already exists, try `dark-theme-2`, `dark-theme-3`, etc.
+- Copies entire `templateDir` to `join(TEMPLATES_LOCAL_DIR, destName)` using `cpSync({ recursive: true })`
+- Response: `{ localId: "local/<destName>" }` (201)
+- Returns 404 if source template not found, 400 if not a repo template
+
 ---
 
 ## 9. Templates Page (`app/templates/page.tsx`)
@@ -225,12 +249,13 @@ Response on failure: `{ error: string }` (500) — also persists error to `lastS
 Client component. Fetches `GET /api/templates` on mount (`useQuery`, staleTime: 30 s).
 
 ### Layout
-- Page header: title "Templates", no action buttons (templates managed on disk or via Repositories)
+- Page header: title "Templates", no action buttons
+- Filter bar: `ToggleGroup` with three options: **All** · **Local** · **From Repos** — client-side only, filters already-loaded list. Default: All. A template is "Local" if its `id` starts with `local/`, "From Repos" if it starts with `repos/`.
 - Body: 2-column CSS grid of template cards (1 col on narrow screens)
-- Empty state: shown when template list is empty — icon + "No templates found" + link to Repositories page
+- Empty state (after filtering): icon + contextual message (e.g. "No local templates — copy one from a repo to get started" when filter is Local)
 
 ### Template Card
-3:2 landscape aspect ratio. Left 40% / right 60% split:
+3:2 landscape aspect ratio. Left 40% / right 60% split. `MoreHorizontal` dropdown button in the top-right corner of the card (absolutely positioned, same pattern as poster cards).
 
 **Left — thumbnail:**
 - `<img src="/api/templates/repos/my-collection/dark-theme/thumb" />` — ID segments are natural URL path segments, **not** percent-encoded. For example `repos/my-collection/dark-theme` becomes `/api/templates/repos/my-collection/dark-theme/thumb` (slashes are literal path segments, not `%2F`). The catch-all route splits them back to reconstruct the ID.
@@ -238,10 +263,11 @@ Client component. Fetches `GET /api/templates` on mount (`useQuery`, staleTime: 
 - Thumbnail fills the left panel, `object-fit: cover`, `object-position: center`
 - Slightly dimmed (`opacity-50`) if template is invalid
 
-**Right — metadata:**
+**Right — metadata (top to bottom):**
 ```
 [Name]                              ← font-semibold, 1-line clamp
 [Description or blank line]         ← text-muted-foreground, 2-line clamp
+[Source badge]                      ← "Local" (primary-colored) | repo dirName e.g. "my-collection" (muted)
 [id badge]                          ← monospace, subtle badge, full id e.g. repos/my-collection/dark-theme
 Version: 1.1  ·  Author: —         ← small inline pair; em dash when not set
 6 steps                             ← text-muted-foreground
@@ -250,6 +276,15 @@ Version: 1.1  ·  Author: —         ← small inline pair; em dash when not se
 If `error` is set (invalid template):
 - Description replaced by amber badge "Invalid" + truncated error text
 - Card has reduced opacity
+
+**`…` dropdown menu (top-right of card, `align="end"`):**
+- Local template: single item — **Delete** (destructive) — triggers `AlertDialog` confirm before calling `DELETE /api/templates/[...id]`
+- Repo template: single item — **Copy to Local** — calls `POST /api/templates/[...id]/copy-to-local`; on success invalidates `["templates"]` and shows toast with the new local ID
+- Invalid templates: same menu items, not disabled (user may want to delete an invalid local template)
+
+**Mutations:**
+- `useMutation` for delete: on success invalidate `["templates"]`, toast "Template deleted"
+- `useMutation` for copy-to-local: on success invalidate `["templates"]`, toast "Copied to local as `local/<name>`"
 
 ---
 
@@ -342,4 +377,8 @@ Note: field names are `cronExpr` (not `cronExpression`) and `enabled: 0` (intege
 | Delete repo — disk removal fails | Log warning; DB row already deleted; no throw |
 | Duplicate repo URL | `POST /api/template-repos` returns 409 |
 | Invalid URL format | 400 from API; client-side validation also blocks submission |
-| `repos-sync` task — one repo fails | Logged, other repos continue syncing |
+| Copy to Local — destination already exists | Auto-append `-2`/`-3` suffix; never errors on collision |
+| Copy to Local — source not found | 404 |
+| Delete local — ID not `local/` prefix | 400 — safety guard |
+| Copy to Local — ID not `repos/` prefix | 400 — safety guard |
+| Delete local — directory not found | 404 |
