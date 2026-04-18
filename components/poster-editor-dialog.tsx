@@ -577,7 +577,7 @@ export function PosterEditorDialog({
           <div className="flex flex-col gap-3 w-[30%] min-w-0">
             <p className="text-sm font-medium shrink-0">Preview</p>
             <div className="relative aspect-[2/3] w-full overflow-hidden rounded-none bg-muted">
-              {selectedImage !== null && phase !== "previewed" && phase !== "saving" ? (
+              {selectedImage !== null && phase !== "previewed" && phase !== "saving" && phase !== "generating" ? (
                 <Cropper
                   image={cropperSrc!}
                   crop={crop}
@@ -587,7 +587,7 @@ export function PosterEditorDialog({
                   showGrid={true}
                   onCropChange={setCrop}
                   onZoomChange={setZoom}
-                  onCropComplete={(_: Area, pixels: Area) => setCroppedAreaPixels(pixels)}
+                  onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
                   mediaProps={{ crossOrigin: "anonymous" }}
                 />
               ) : (
