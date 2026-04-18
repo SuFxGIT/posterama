@@ -88,15 +88,12 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
     logger.debug({ msg: "poster_composite_ok", outPath })
   } catch (err) {
     logger.error({ msg: "poster_composite_failed", outPath, err: err instanceof Error ? err.message : String(err) })
-    try { rmSync(tempDir, { recursive: true, force: true }) } catch (e) {
+    throw err
+  } finally {
+    try {
+      rmSync(tempDir, { recursive: true, force: true })
+    } catch (e) {
       logger.warn({ msg: "poster_composite_tempdir_cleanup_failed", tempDir, err: String(e) })
     }
-    throw err
-  }
-
-  try {
-    rmSync(tempDir, { recursive: true, force: true })
-  } catch (e) {
-    logger.warn({ msg: "poster_composite_tempdir_cleanup_failed", tempDir, err: String(e) })
   }
 }
