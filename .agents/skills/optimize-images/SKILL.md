@@ -54,7 +54,7 @@ find public/images -type f \( -name "*.png" -o -name "*.jpg" \) -exec ls -la {} 
 Always test optimization settings on one image first:
 
 ```bash
-bun run scripts/optimize-images.ts --file=public/images/largest-image.png --dry-run
+bun run --cwd ${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_ROOT}/skills/optimize-images/scripts/optimize-images.ts --file=public/images/largest-image.png --dry-run
 ```
 
 ### 3. Run Full Optimization
@@ -62,7 +62,7 @@ bun run scripts/optimize-images.ts --file=public/images/largest-image.png --dry-
 After verifying settings work well:
 
 ```bash
-bun run scripts/optimize-images.ts
+bun run --cwd ${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_ROOT}/skills/optimize-images/scripts/optimize-images.ts
 ```
 
 ### 4. Verify Results
@@ -130,13 +130,13 @@ Copy `scripts/optimize-images.ts` to the project's scripts directory. The script
 
 ```bash
 # Dry run (see what would happen)
-bun run scripts/optimize-images.ts --dry-run
+bun run --cwd ${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_ROOT}/skills/optimize-images/scripts/optimize-images.ts --dry-run
 
 # Test single file
-bun run scripts/optimize-images.ts --file=path/to/image.png
+bun run --cwd ${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_ROOT}/skills/optimize-images/scripts/optimize-images.ts --file=path/to/image.png
 
 # Full optimization
-bun run scripts/optimize-images.ts
+bun run --cwd ${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_ROOT}/skills/optimize-images/scripts/optimize-images.ts
 ```
 
 ### Expected Savings
@@ -236,7 +236,7 @@ npm rebuild sharp
 1. Install sharp: `bun add -d sharp`
 2. Copy optimization script to project
 3. Benchmark: `du -sh public/images/`
-4. Test: `bun run scripts/optimize-images.ts --dry-run`
-5. Optimize: `bun run scripts/optimize-images.ts`
+4. Test: `bun run --cwd ${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_ROOT}/skills/optimize-images/scripts/optimize-images.ts --dry-run`
+5. Optimize: `bun run --cwd ${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_ROOT}/skills/optimize-images/scripts/optimize-images.ts`
 6. Verify: Check sizes and visual quality
 7. Commit: Include optimized images in deployment
