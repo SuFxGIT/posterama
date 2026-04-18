@@ -121,6 +121,15 @@ async function cropImageToBlob(src: string, pixels: Area): Promise<Blob> {
   )
 }
 
+async function uploadFileToKey(uploadUrl: string, blob: Blob, filename: string): Promise<string> {
+  const formData = new FormData()
+  formData.append("file", blob, filename)
+  const res = await fetch(uploadUrl, { method: "POST", body: formData })
+  if (!res.ok) throw new Error(`upload ${res.status}`)
+  const { uploadKey } = await res.json() as { uploadKey: string }
+  return uploadKey
+}
+
 function UploadCard({ isUploading, selected, onUpload }: UploadCardProps) {
   const hasUpload = selected?.source === "upload"
 
@@ -324,14 +333,11 @@ export function PosterEditorDialog({
       const blob = await cropImageToBlob(cropperSrc!, croppedAreaPixels!)
 
       // 2. Upload cropped blob → get uploadKey
-      const formData = new FormData()
-      formData.append("file", blob, "crop.jpg")
-      const uploadRes = await fetch(`/api/asset-folders/${folderId}/editor/upload`, {
-        method: "POST",
-        body: formData,
-      })
-      if (!uploadRes.ok) throw new Error(`upload ${uploadRes.status}`)
-      const { uploadKey } = await uploadRes.json() as { uploadKey: string }
+      const uploadKey = await uploadFileToKey(
+        `/api/asset-folders/${folderId}/editor/upload`,
+        blob,
+        "crop.jpg",
+      )
 
       // 3. Request preview composite using the uploaded crop as the image
       const logo = selectedLogo ? toPayloadImage(selectedLogo) : undefined
@@ -382,19 +388,11 @@ export function PosterEditorDialog({
     else setUploadingLogo(true)
 
     try {
-      const formData = new FormData()
-      formData.append("file", file)
-      const res = await fetch(`/api/asset-folders/${folderId}/editor/upload`, {
-        method: "POST",
-        body: formData,
-      })
-      if (!res.ok) {
-        URL.revokeObjectURL(blobUrl)
-        setErrorMessage("Upload failed")
-        return
-      }
-      const { uploadKey } = await res.json() as { uploadKey: string }
-
+      const uploadKey = await uploadFileToKey(
+        `/api/asset-folders/${folderId}/editor/upload`,
+        file,
+        file.name,
+      )
       if (tab === "images") {
         if (selectedImage?.source === "upload") URL.revokeObjectURL(selectedImage.blobUrl)
         setSelectedImage({ source: "upload", uploadKey, blobUrl })
@@ -402,6 +400,9 @@ export function PosterEditorDialog({
         if (selectedLogo?.source === "upload") URL.revokeObjectURL(selectedLogo.blobUrl)
         setSelectedLogo({ source: "upload", uploadKey, blobUrl })
       }
+    } catch {
+      URL.revokeObjectURL(blobUrl)
+      setErrorMessage("Upload failed")
     } finally {
       if (tab === "images") setUploadingImage(false)
       else setUploadingLogo(false)
