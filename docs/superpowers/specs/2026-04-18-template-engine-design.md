@@ -141,7 +141,7 @@ steps:
       - "-composite"
 
   - name: "Add season count label"
-    condition: "isTv and seasonCount != null"
+    condition: "isTv and seasonCount != null and !isSeason"
     args:
       - "-font"
       - "{{resourcesPath}}/fonts/MyFont.otf"
@@ -154,6 +154,21 @@ steps:
       - "-annotate"
       - "+0+50"
       - "{{seasonCount}} Seasons"
+
+  - name: "Season name label"
+    condition: "isSeason and seasonName != null"
+    args:
+      - "-font"
+      - "{{resourcesPath}}/fonts/MyFont.otf"
+      - "-pointsize"
+      - "45"
+      - "-fill"
+      - "white"
+      - "-gravity"
+      - "south"
+      - "-annotate"
+      - "+0+50"
+      - "{{seasonName}}"
 ```
 
 ### Zod schema (enforced by loader)
@@ -253,6 +268,12 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
   // Aliases
   seasonCount: number | null   // alias for numberOfSeasons
   episodeCount: number | null  // alias for numberOfEpisodes
+
+  // Season context (null when generating a show-level poster)
+  seasonNumber: number | null      // e.g. 1, 2, 3
+  seasonName: string | null        // e.g. "Season 1", "Specials"
+  seasonEpisodeCount: number | null // episode count for this specific season
+  isSeason: boolean                // true when generating a season poster
 }
 ```
 
@@ -265,6 +286,7 @@ export function buildTemplateContext(params: {
   mediaItem: MediaItem | null
   posterPath: string
   logoPath: string | null
+  seasonNumber?: number | null   // provided when generating a season poster
 }): TemplateContext
 ```
 
@@ -454,7 +476,7 @@ steps:
       - "-composite"
 
   - name: "Season count label"
-    condition: "isTv and seasonCount != null"
+    condition: "isTv and seasonCount != null and !isSeason"
     args:
       - "-gravity"
       - "south"
@@ -465,4 +487,17 @@ steps:
       - "-annotate"
       - "+0+50"
       - "{{seasonCount}} Seasons"
+
+  - name: "Season name label"
+    condition: "isSeason and seasonName != null"
+    args:
+      - "-gravity"
+      - "south"
+      - "-pointsize"
+      - "45"
+      - "-fill"
+      - "white"
+      - "-annotate"
+      - "+0+50"
+      - "{{seasonName}}"
 ```
