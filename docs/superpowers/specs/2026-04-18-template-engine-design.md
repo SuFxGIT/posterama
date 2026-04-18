@@ -84,18 +84,9 @@ variables:
     value: "'★ ' + voteAverage + '/10'"
 
 # Steps — each produces a flat list of IM args appended to the command
+# The engine automatically resizes and crops the base image to posterWidth x posterHeight
+# before any steps run. Steps start from a normalized canvas.
 steps:
-  - name: "Prepare base"
-    # No condition — always runs
-    args:
-      - "{{posterPath}}"
-      - "-resize"
-      - "{{posterWidth}}x{{posterHeight}}^"
-      - "-gravity"
-      - "center"
-      - "-extent"
-      - "{{posterWidth}}x{{posterHeight}}"
-
   - name: "Add gradient overlay"
     args:
       - "{{resourcesPath}}/overlays/gradient.png"
@@ -298,7 +289,12 @@ Takes a loaded `Template` + `TemplateContext`, returns `string[]` of IM args (ex
 
 ### Process
 
-1. **Resolve variables** — evaluate each variable in order:
+1. **Normalize base image** — before any template steps, the engine prepends these fixed IM args:
+   ```
+   <posterPath> -resize 1000x1500^ -gravity center -extent 1000x1500 +repage
+   ```
+   This is always done and cannot be overridden by templates. `posterPath` in the context still points to the original resolved image file.
+2. **Resolve variables** — evaluate each variable in order:
    - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → fall back to `default`
    - `expr`: evaluate `value` as jexl expression → coerce to string
    - Add resolved variables to the context under their key name
@@ -421,16 +417,6 @@ variables:
     value: "'★ ' + voteAverage"
 
 steps:
-  - name: "Base"
-    args:
-      - "{{posterPath}}"
-      - "-resize"
-      - "1000x1500^"
-      - "-gravity"
-      - "center"
-      - "-extent"
-      - "1000x1500"
-
   - name: "Gradient"
     args:
       - "{{resourcesPath}}/overlays/gradient.png"
