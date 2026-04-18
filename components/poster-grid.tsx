@@ -366,11 +366,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           onOpenChange={(open) => { if (!open) setEditPosterTitle(null) }}
           folderId={folderId}
           dirTitle={editPosterTitle}
-          thumbUrl={posters.find((p) => p.dirTitle === editPosterTitle)?.thumbUrl ?? ""}
-          onSaved={() => {
-            void qc.invalidateQueries({ queryKey: ["posters", folderId] })
-            setEditPosterTitle(null)
-          }}
+
         />
       )}
       </div>

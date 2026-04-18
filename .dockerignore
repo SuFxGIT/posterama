@@ -1,8 +1,45 @@
-node_modules
-.next
-.git
-.agents
-.worktrees
-.claude
-config_temp_for-testing
+# Dependencies (installed inside the container)
+node_modules/
+
+# Build output (regenerated during build)
+.next/
+
+# Version control
+.git/
+.gitignore
+
+# Editor / IDE
+.vscode/
+
+# Agent / AI tooling
+.agents/
+.worktrees/
+.claude/
+skills-lock.json
+
+# Docker files (not needed inside the image)
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# Documentation
+*.md
+docs/
+
+# Runtime data (mounted as volumes at runtime)
+config/
+config_temp_for-testing/
+
+# Test artefacts
+vitest.config.ts
+vitest.setup.ts
+tsconfig.test.json
+**/__tests__/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local environment overrides
+.env*.local
 

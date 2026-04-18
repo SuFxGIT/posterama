@@ -41,6 +41,11 @@
       "sourceType": "github",
       "computedHash": "063a0e6448123cd359ad0044cc46b0e490cc7964d45ef4bb9fd842bd2ffbca67"
     },
+    "imagemagick": {
+      "source": "aia-11-hn-mib/mib-mockinterviewaibot",
+      "sourceType": "github",
+      "computedHash": "e8cfd6991e9d1a82f87cada35c98a2e76412ae62e1ecb3cb712660df9bcf6e2b"
+    },
     "multi-stage-dockerfile": {
       "source": "github/awesome-copilot",
       "sourceType": "github",
@@ -75,6 +80,11 @@
       "source": "b-open-io/gemskills",
       "sourceType": "github",
       "computedHash": "649669d500507b3e1f4c1d586d61896dba6fd2dae3fe760e1aa76aa3beee5448"
+    },
+    "responsive-design": {
+      "source": "wshobson/agents",
+      "sourceType": "github",
+      "computedHash": "0977c17696ab66ea613ce5b83c856bc7cd01332d98ae237dac7539840fe96187"
     },
     "reviewing-typescript-code": {
       "source": "saleor/configurator",

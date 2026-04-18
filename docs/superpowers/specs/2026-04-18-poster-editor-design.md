@@ -9,7 +9,7 @@
 
 Add a Poster Editor modal accessible from the "..." dropdown on every poster card. The user browses TMDB images (posters, backdrops, logos), selects a base image and an optional logo, generates a preview composite using ImageMagick, and saves the result to disk — overwriting the existing `poster.*` file in the media folder.
 
-This is Phase 1: hardcoded center-logo compositing only. Template engine and Fanart.tv integratione phases.
+This is Phase 1: hardcoded center-logo compositing only. Template engine and Fanart.tv integration are deferred to future phases.
 
 ---
 
@@ -49,8 +49,6 @@ This is Phase 1: hardcoded center-logo compositing only. Template engine and Fan
 | `components/poster-card.tsx` | Enable "Edit Poster" item, accept `onEditPoster` prop |
 | `components/poster-grid.tsx` | Pass `onEditPoster` handler, add editor dialog state |
 | `components/ui/tabs.tsx` | **Install** via `npx shadcn@latest add tabs` — not currently in project |
-| `package.json` | Add `react-dropzone` dependency
-| `components/ui/tabs.tsx` | **Install** via `npx shadcn@latest add tabs` — not currently in project |
 | `package.json` | Add `react-dropzone` dependency |
 
 ---
@@ -71,7 +69,6 @@ This installs ImageMagick 6 (Debian repos), providing the `convert` CLI tool. Su
 
 ```ts
 export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/original"
-export const UPLOAD_FILE_PREFIX = "_upload_"
 export const TMDB_THUMB_BASE = "https://image.tmdb.org/t/p/w185"   // for thumbnails in the grid
 export const PREVIEW_FILE_PREFIX = "_preview_"
 export const UPLOAD_FILE_PREFIX = "_upload_"
@@ -85,6 +82,9 @@ export const UPLOAD_FILE_PREFIX = "_upload_"
 
 ### Purpose
 Download base image and optional logo from TMDB CDN, composite them using ImageMagick `convert`, write result to `outPath`. Shared by both the preview route and (in future) bulk generation.
+
+### Types
+```ts
 // Discriminated union — either a TMDB CDN path or a pre-uploaded local file
 export type ImageSource =
   | { kind: "tmdb"; path: string }    // TMDB path e.g. "/abc.jpg" — downloaded from CDN
@@ -93,34 +93,13 @@ export type ImageSource =
 export type CompositeParams = {
   image: ImageSource
   logo?: ImageSource
-// Discriminated union — either a TMDB CDN path or a pre-uploaded local file
-export type ImageSource =
-  | { kind: "tmdb"; path: string }    // TMDB path e.g. "/abc.jpg" — downloaded from CDN
-  | { kind: "local"; key: string }    // _upload_ key already saved in THUMBS_DIR
-
-export type CompositeParams = {
-  iResolve base image path:
+  outPath: string      // absolute path to write result (caller provides)
+}
+```
    - If `image.kind === "tmdb"`: download `TMDB_IMAGE_BASE + image.path` to `<tempDir>/base.jpg` using `fetch` (TMDB posters/backdrops are JPEG; explicit extension ensures IM format detection is reliable)
-   - If `image.kind === "local"`: validate key starts with `UPLOAD_FILE_PREFIX` and contains no separators; `basePath = join(THUMBS_DIR, image.key)` — no download needed
-3. If `logo`:
-   - If `logo.kind === "tmdb"`: download `TMDB_IMAGE_BASE + logo.path` to `<tempDir>/logo.png`
-   - If `logo.kind === "local"`: validate key starts with `UPLOAD_FILE_PREFIX`; `logoPath = join(THUMBS_DIR, logo.key)`
-4. Build the `convert` argument array as `string[]` — each token is a **separate element**, no shell escaping:
-   ```ts
-   const args: string[] = [
-     basePath,
-     "-resize", "1000x1500^",
-     "-gravity", "Center",
-     "-extent", "1000x1500",
-     "+repage",                         // reset virtual canvas after extent
-     ...(logoPath ? [
-       "(",                             // IM sub-expression — not shell-escaped in execFile array
-       logoPathd === "tmdb"`: download `TMDB_IMAGE_BASE + logo.path` to `<tempDir>/logo.png`
-   - If `logo.kind === "local"`: validate key starts with `UPLOAD_FILE_PREFIX`; `logoPath = join(THUMBS_DIR, logo.key)`
-4. Build the `convert` argument array as `string[]` — each token is a **separate element**, no shell escaping:
-   ```ts
-   const args: string[] = [
-     basePath,
+### Logic
+1. Create a temp working directory under `THUMBS_DIR` using `fs.mkdtempSync`
+2. Resolve base image path:
      "-resize", "1000x1500^",
      "-gravity", "Center",
      "-extent", "1000x1500",

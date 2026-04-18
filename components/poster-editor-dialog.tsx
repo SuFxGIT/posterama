@@ -19,7 +19,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
-import { TMDB_THUMB_BASE } from "@/lib/constants"
+import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE } from "@/lib/constants"
 import { usePosterLoading } from "@/components/poster-loading-context"
 
 type EditorPhase = "idle" | "ready" | "generating" | "previewed" | "saving"
@@ -113,7 +113,7 @@ function UploadCard({ isUploading, selected, onUpload }: UploadCardProps) {
       <button
         {...getRootProps()}
         className={cn(
-          "aspect-[2/3] rounded overflow-hidden ring-2 ring-primary",
+          "aspect-[2/3] rounded-none overflow-hidden ring-2 ring-primary",
           "cursor-pointer"
         )}
       >
@@ -131,7 +131,7 @@ function UploadCard({ isUploading, selected, onUpload }: UploadCardProps) {
   return (
     <Card
       className={cn(
-        "aspect-[2/3] cursor-pointer border-dashed transition-colors",
+        "aspect-[2/3] cursor-pointer border-4 border-dashed transition-colors",
         isDragActive
           ? "border-primary bg-accent"
           : "hover:border-primary hover:bg-accent"
@@ -164,13 +164,13 @@ function NoneCard({ isSelected, onSelect }: NoneCardProps) {
       aria-label="No logo"
       onClick={onSelect}
       className={cn(
-        "aspect-[2/3] rounded overflow-hidden ring-2 transition-all",
+        "aspect-[2/3] rounded-none overflow-hidden ring-2 transition-all",
         isSelected
           ? "ring-primary"
           : "ring-transparent hover:ring-muted-foreground"
       )}
     >
-      <Card className="h-full border-dashed rounded-none">
+      <Card className="h-full border-none rounded-none">
         <CardContent className="h-full flex flex-col items-center justify-center gap-1.5 p-2">
           <Ban className="text-muted-foreground size-5" />
           <span className="text-xs text-muted-foreground text-center leading-tight">No logo</span>
@@ -433,7 +433,7 @@ export function PosterEditorDialog({
               {imagesLoading ? (
                 <div className="grid grid-cols-2 @[280px]:grid-cols-3 @[370px]:grid-cols-4 @[460px]:grid-cols-5 gap-2">
                   {Array.from({ length: 9 }).map((_, i) => (
-                    <Skeleton key={i} className="aspect-[2/3] rounded" />
+                    <Skeleton key={i} className="aspect-[2/3] rounded-none" />
                   ))}
                 </div>
               ) : (
@@ -480,7 +480,7 @@ export function PosterEditorDialog({
                           key={img.filePath}
                           onClick={() => setSelectedImage({ source: "tmdb", path: img.filePath })}
                           className={cn(
-                            "aspect-[2/3] rounded overflow-hidden ring-2 transition-all",
+                            "aspect-[2/3] rounded-none overflow-hidden ring-2 transition-all",
                             selectedImage?.source === "tmdb" && selectedImage.path === img.filePath
                               ? "ring-primary"
                               : "ring-transparent hover:ring-muted-foreground"
@@ -488,7 +488,7 @@ export function PosterEditorDialog({
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={`${TMDB_THUMB_BASE}${img.filePath}`}
+                            src={`${imageTypeFilter === "backdrops" ? TMDB_THUMB_BASE_WIDE : TMDB_THUMB_BASE}${img.filePath}`}
                             className="w-full h-full object-cover"
                             alt=""
                             loading="lazy"
@@ -507,7 +507,7 @@ export function PosterEditorDialog({
                           key={img.filePath}
                           onClick={() => setSelectedLogo({ source: "tmdb", path: img.filePath })}
                           className={cn(
-                            "aspect-[2/3] rounded overflow-hidden ring-2 bg-muted/50 transition-all",
+                            "aspect-[2/3] rounded-none overflow-hidden ring-2 bg-muted/50 transition-all",
                             selectedLogo?.source === "tmdb" && selectedLogo.path === img.filePath
                               ? "ring-primary"
                               : "ring-transparent hover:ring-muted-foreground"
@@ -533,10 +533,17 @@ export function PosterEditorDialog({
           {/* Right column — preview */}
           <div className="flex flex-col gap-3 w-[30%] min-w-0">
             <p className="text-sm font-medium shrink-0">Preview</p>
-            <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md bg-muted">
+            <div className="relative aspect-[2/3] w-full overflow-hidden rounded-none bg-muted">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={previewUrl ?? originalImageUrl}
+                src={
+                  previewUrl ??
+                  (selectedImage?.source === "tmdb"
+                    ? `${TMDB_THUMB_BASE_WIDE}${selectedImage.path}`
+                    : selectedImage?.source === "upload"
+                      ? selectedImage.blobUrl
+                      : originalImageUrl)
+                }
                 className="w-full h-full object-cover"
                 alt="Poster preview"
               />
