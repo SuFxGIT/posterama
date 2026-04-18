@@ -53,12 +53,13 @@ Configured in `.vscode/mcp.json`. Available to GitHub Copilot in VS Code.
 
 | Server | Transport | Purpose |
 |--------|-----------|---------|
-| `airis-mcp-gateway` | SSE `http://192.168.1.8:9400/sse` | 60+ tools gateway (context7, serena, tavily, fetch, etc.) |
-| `context7` | stdio | Live library docs (Next.js, Drizzle, TanStack Query, shadcn, etc.) |
-| `sequential-thinking` | stdio | Multi-step reasoning and systematic analysis |
-| `serena` | stdio | Semantic code analysis and intelligent editing |
+| `context7` | stdio `npx @upstash/context7-mcp` | Live library docs (Next.js, Drizzle, TanStack Query, shadcn, etc.) |
+| `sequential-thinking` | stdio `npx @modelcontextprotocol/server-sequential-thinking` | Multi-step reasoning and systematic analysis |
 
-> The same servers are also registered with the Claude Code CLI (`claude mcp list`).
+**Rules:**
+- **Always use `sequential-thinking`** for any non-trivial task: feature design, debugging, architecture decisions, or anything requiring more than one step of reasoning. Invoke it **before** brainstorming and planning.
+- **Always use `context7`** when working with any library in the stack (Next.js, Drizzle, TanStack Query, shadcn, sharp, zod, etc.). Never rely on training data for API specifics — always fetch live docs first. Invoke it **before writing any implementation code**.
+- **Correct flow for any feature task:** `sequential-thinking` → skills (brainstorming → writing-plans) → `context7` (fetch docs) → implement.
 
 ## Scheduler — Task Mutex Groups
 
