@@ -23,6 +23,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 - Per-folder default template
 - Bulk template application
 - Template validation UI / error reporting in the browser beyond toast errors
+- Editor UI for per-step overrides (deferred — infrastructure is wired, see §9 and §12)
 
 ---
 
@@ -36,6 +37,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 | `lib/constants.ts` | Modify — add `TEMPLATES_DIR` |
 | `lib/poster-composite.ts` | Modify — accept `templateId` + `mediaItem` + `seasonNumber`, delegate to engine |
 | `app/api/templates/route.ts` | **Create** — `GET` list of discovered templates |
+| `app/api/templates/[id]/route.ts` | **Create** — `GET` single template (id, name, description, steps with name + condition) |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | Modify — fetch MediaItem, build context, pass templateId |
 | `components/poster-editor-dialog.tsx` | Modify — template dropdown, pass templateId in preview POST |
 | `package.json` | Modify — add `jexl` (ships its own types, no `@types/jexl` needed), `number-to-words` + `@types/number-to-words` |
@@ -332,7 +334,12 @@ export function buildTemplateContext(params: {
 Takes a loaded `Template`, `TemplateContext`, and `posterPath` (absolute path to the resolved base image), returns `string[]` of IM args (excluding `-quality 95 -strip <outPath>`, which the caller appends).
 
 ```ts
-export function runTemplate(template: Template, context: TemplateContext, posterPath: string): string[]
+export function runTemplate(
+  template: Template,
+  context: TemplateContext,
+  posterPath: string,
+  stepOverrides?: Record<string, boolean>  // step name → force on (true) or force off (false)
+): string[]
 ```
 
 ### Process
@@ -348,9 +355,10 @@ export function runTemplate(template: Template, context: TemplateContext, poster
    - If any variable's expression throws, the variable resolves to `null`, the error is logged, and evaluation continues
    - Each resolved variable is added to the context immediately — later variables may reference earlier ones by name, but not ones defined later in the block
 3. **For each step:**
-   a. If `condition` present: evaluate as jexl boolean expression. If falsy → skip step entirely.
-   b. For each arg string: replace all `{{expr}}` occurrences — evaluate `expr` as jexl, coerce result to string
-   c. Append resolved args to output array
+   a. If `stepOverrides[step.name]` is defined: use that boolean directly (skip condition evaluation entirely)
+   b. Else if `condition` present: evaluate as jexl boolean expression. If falsy → skip step entirely.
+   c. For each arg string: replace all `{{expr}}` occurrences — evaluate `expr` as jexl, coerce result to string
+   d. Append resolved args to output array
 4. Return flat `string[]`
 
 ### ImageMagick settings state
@@ -415,6 +423,7 @@ export type CompositeParams = {
   mediaItem?: MediaItem | null // NEW — optional, mutually exclusive with collection
   collection?: PlexCollection | null // NEW — optional, mutually exclusive with mediaItem
   seasonNumber?: number | null // NEW — optional, passed when generating a season poster
+  stepOverrides?: Record<string, boolean> // NEW — optional, passed through to runTemplate
 }
 ```
 
@@ -441,13 +450,14 @@ Empty array if `TEMPLATES_DIR` doesn't exist or contains no valid templates. Err
 
 ## 12. Preview route changes (`app/api/asset-folders/[id]/editor/preview/route.ts`)
 
-Request body gains optional `templateId` and `seasonNumber`:
+Request body gains optional `templateId`, `seasonNumber`, and `stepOverrides`:
 ```ts
 const bodySchema = z.object({
   image: imageSourceSchema,
   logo: imageSourceSchema.optional(),
   templateId: z.string().regex(/^[\w-]+$/).optional(),
-  seasonNumber: z.number().int().positive().optional(), // present when generating a season poster
+  seasonNumber: z.number().int().positive().optional(),
+  stepOverrides: z.record(z.boolean()).optional(), // step name → force on/off; unknown names silently ignored
 })
 ```
 
