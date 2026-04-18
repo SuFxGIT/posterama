@@ -42,12 +42,19 @@ await Promise.all(entries.map(async dir => {
 }))
 ```
 
-### B — Fewer syscalls per entry
+### B — Fewer syscalls per entry via stat-first
 
-Instead of calling `existsSync` once per poster filename candidate (up to 4 calls), call `readdir` on the subdirectory once and scan the in-memory result array. This cuts per-entry filesystem calls from up to 4 down to 1.
+`stat()` returns both **existence** and **mtime** in a single syscall. Instead of probing with `existsSync` (existence only) and then calling `statSync` separately for mtime, try `stat(subdir/poster.jpg)` — if it succeeds we have both `posterFile` and `mtime` in one call. Only fall through to the next candidate on ENOENT.
 
-Before: up to 4 × `existsSync` per directory
-After: 1 × `readdir` per directory + in-memory `.find()`
+| | Common case (poster.jpg) | Worst case (no poster) |
+|---|---|---|
+| Original (sync) | 2 blocking calls | 5 blocking calls |
+| readdir-per-subdir | 2 async calls | 2 async calls |
+| **stat-first (chosen)** | **1 async call** | 5 async calls |
+
+For the overwhelming majority of Plex/Jellyfin libraries where `poster.jpg` is the standard filename, this is strictly optimal. The worst case (no poster at all) is rare and still async.
+
+> **Note on season files** (`Season01.jpg`, `Season02.png`, etc.): these are served by a separate route (`/thumb/[title]/season/[n]`) and are irrelevant here. `hasPoster` refers only to the main `poster.*` file.
 
 ---
 
@@ -55,7 +62,7 @@ After: 1 × `readdir` per directory + in-memory `.find()`
 
 | File | Change |
 |------|--------|
-| `app/api/asset-folders/[id]/posters/route.ts` | Rewrite body using `fs/promises`, `Promise.all`, single `readdir` per subdir |
+| `app/api/asset-folders/[id]/posters/route.ts` | Rewrite body using `fs/promises`, `Promise.all`, stat-first poster detection |
 
 No schema changes. No client changes. No new dependencies.
 
@@ -65,41 +72,62 @@ No schema changes. No client changes. No new dependencies.
 
 ### Route changes
 
-1. Import `readdir`, `stat` from `"fs/promises"` in place of `readdirSync`, `existsSync`, `statSync` from `"fs"`.
+1. Import `{ readdir, stat }` from `"fs/promises"` in place of `readdirSync`, `existsSync`, `statSync` from `"fs"`.
 2. Change the outer `readdirSync(folder.path, ...)` to `await readdir(folder.path, { withFileTypes: true })`.
 3. Build match/collection maps from DB (synchronous Drizzle — this is fine, SQLite calls are fast).
-4. Replace the `.map(...)` on entries with:
-   ```ts
-   const posters = await Promise.all(
-     entries
-       .filter((e) => e.isDirectory())
-       .map(async (e) => {
-         // single readdir instead of 4× existsSync
-         let files: string[] = []
-         try { files = await readdir(join(folder.path, e.name)) } catch { /* ignore */ }
-         const posterFile = POSTER_FILENAMES.find((n) => files.includes(n))
-         const mtime = posterFile
-           ? (await stat(join(folder.path, e.name, posterFile))).mtimeMs
-           : (await stat(join(folder.path, e.name))).mtimeMs
-         // ... rest of field mapping (unchanged logic)
-       })
-   )
-   ```
-5. Make the outer `GET` handler `async` (it already is).
-6. Keep all existing business logic (match map, collection set, display title derivation, sorting).
+4. Replace the `.map(...)` on entries with a `Promise.all` of async mappers:
+
+```ts
+const posters = (
+  await Promise.all(
+    entries
+      .filter((e) => e.isDirectory())
+      .map(async (e): Promise<PosterItem | null> => {
+        const dirPath = join(folder.path, e.name)
+        let posterFile: string | undefined
+        let mtime: number
+
+        // stat-first: one call gives both existence + mtime
+        for (const name of POSTER_FILENAMES) {
+          try {
+            mtime = (await stat(join(dirPath, name))).mtimeMs
+            posterFile = name
+            break
+          } catch {
+            // ENOENT — try next candidate
+          }
+        }
+        // fallback: directory mtime when no poster file found
+        if (posterFile === undefined) {
+          try {
+            mtime = (await stat(dirPath)).mtimeMs
+          } catch {
+            return null  // directory disappeared between outer readdir and now
+          }
+        }
+
+        // ... rest of field mapping (unchanged business logic)
+      })
+  )
+).filter((p): p is PosterItem => p !== null)
+```
+
+5. The outer `GET` handler is already `async` — no change needed.
+6. All existing business logic (match map, collection set, display title derivation, sorting) is unchanged.
 
 ### Error handling
 
-- Wrap the `readdir` of each subdirectory in try/catch — if a subdirectory becomes inaccessible between the outer `readdir` and the inner one, skip it silently (return `null` from the mapper, filter nulls after `Promise.all`).
+- Each `stat` call inside the mapper is wrapped in try/catch. ENOENT on all poster candidates → fall through to directory stat.
+- If the directory itself disappears (race condition), return `null` from the mapper and filter it out after `Promise.all`.
 - Top-level `catch` already present — keep it.
 
 ---
 
 ## Testing
 
-- Existing unit tests for the route: check that none import `fs` sync functions after the change.
-- Manual verification: reload a large folder page — initial load should drop from 17s → 1–3s. collections/matches queries should respond in <1s.
-- No new test file needed — this is a pure performance refactor with unchanged external behaviour.
+- Manual verification: reload a large folder — initial load should drop from 17s → <2s. Collections/matches queries should respond in <500ms concurrently.
+- Existing route tests: check no sync `fs` imports remain.
+- No new test file needed — pure performance refactor with unchanged external behaviour and return shape.
 
 ---
 
