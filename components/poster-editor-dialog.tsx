@@ -316,17 +316,35 @@ export function PosterEditorDialog({
   })
 
   const previewMutation = useMutation({
-    mutationFn: () => {
-      const image = toPayloadImage(selectedImage!)
+    mutationFn: async () => {
+      // 1. Canvas-crop the selected image into a JPEG blob.
+      //    Note: for user-uploaded images, handleUpload already uploaded the full file to
+      //    /editor/upload to get a blobUrl for display. That uploadKey is intentionally
+      //    unused here — we re-upload only the cropped region. Trade-off accepted per spec.
+      const blob = await cropImageToBlob(cropperSrc!, croppedAreaPixels!)
+
+      // 2. Upload cropped blob → get uploadKey
+      const formData = new FormData()
+      formData.append("file", blob, "crop.jpg")
+      const uploadRes = await fetch(`/api/asset-folders/${folderId}/editor/upload`, {
+        method: "POST",
+        body: formData,
+      })
+      if (!uploadRes.ok) throw new Error(`upload ${uploadRes.status}`)
+      const { uploadKey } = await uploadRes.json() as { uploadKey: string }
+
+      // 3. Request preview composite using the uploaded crop as the image
       const logo = selectedLogo ? toPayloadImage(selectedLogo) : undefined
-      return fetch(`/api/asset-folders/${folderId}/editor/preview`, {
+      const previewRes = await fetch(`/api/asset-folders/${folderId}/editor/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image, logo }),
-      }).then(async (r) => {
-        if (!r.ok) throw new Error(`${r.status}`)
-        return r.json() as Promise<{ previewKey: string }>
+        body: JSON.stringify({
+          image: { source: "upload", uploadKey },
+          logo,
+        }),
       })
+      if (!previewRes.ok) throw new Error(`preview ${previewRes.status}`)
+      return previewRes.json() as Promise<{ previewKey: string }>
     },
     onMutate: () => { setPhase("generating"); setErrorMessage(null) },
     onSuccess: ({ previewKey: key }) => {
