@@ -42,19 +42,19 @@ await Promise.all(entries.map(async dir => {
 }))
 ```
 
-### B — Fewer syscalls per entry via stat-first
+### B — Fewer syscalls per entry via readdir-per-subdir
 
-`stat()` returns both **existence** and **mtime** in a single syscall. Instead of probing with `existsSync` (existence only) and then calling `statSync` separately for mtime, try `stat(subdir/poster.jpg)` — if it succeeds we have both `posterFile` and `mtime` in one call. Only fall through to the next candidate on ENOENT.
+Instead of probing each poster filename candidate with `existsSync` (up to 4 calls), call `readdir` on the subdirectory once and scan the in-memory result. Then call `stat` once for mtime on the poster file (or the directory as fallback). This gives a **consistent 2 async calls per directory** regardless of whether a poster exists.
 
-| | Common case (poster.jpg) | Worst case (no poster) |
+| | Poster exists (`poster.jpg`) | No poster (empty / new folder) |
 |---|---|---|
 | Original (sync) | 2 blocking calls | 5 blocking calls |
-| readdir-per-subdir | 2 async calls | 2 async calls |
-| **stat-first (chosen)** | **1 async call** | 5 async calls |
+| **readdir-per-subdir (chosen)** | **2 async calls** | **2 async calls** |
+| stat-first (rejected) | 1 async call | 5 async calls |
 
-For the overwhelming majority of Plex/Jellyfin libraries where `poster.jpg` is the standard filename, this is strictly optimal. The worst case (no poster at all) is rare and still async.
+**Why not stat-first?** `stat-first` is optimal when nearly every directory has a poster, but "no poster" is a common and legitimate case — users often create an asset folder full of empty movie directories to start authoring new posters. In that case stat-first degrades to 5 calls per directory (4 ENOENT + 1 dir stat). `readdir` stays at 2 calls in all cases.
 
-> **Note on season files** (`Season01.jpg`, `Season02.png`, etc.): these are served by a separate route (`/thumb/[title]/season/[n]`) and are irrelevant here. `hasPoster` refers only to the main `poster.*` file.
+> **Note on season files** (`Season01.jpg`, `Season02.png`, etc.): these are served by a separate route (`/thumb/[title]/season/[n]`) and are irrelevant here. `hasPoster` refers only to the main `poster.*` file, but the in-memory `.find()` on the readdir result means season files are simply ignored at zero extra cost.
 
 ---
 
@@ -62,7 +62,7 @@ For the overwhelming majority of Plex/Jellyfin libraries where `poster.jpg` is t
 
 | File | Change |
 |------|--------|
-| `app/api/asset-folders/[id]/posters/route.ts` | Rewrite body using `fs/promises`, `Promise.all`, stat-first poster detection |
+| `app/api/asset-folders/[id]/posters/route.ts` | Rewrite body using `fs/promises`, `Promise.all`, readdir-per-subdir poster detection |
 
 No schema changes. No client changes. No new dependencies.
 
@@ -84,27 +84,15 @@ const posters = (
       .filter((e) => e.isDirectory())
       .map(async (e): Promise<PosterItem | null> => {
         const dirPath = join(folder.path, e.name)
-        let posterFile: string | undefined
-        let mtime: number
 
-        // stat-first: one call gives both existence + mtime
-        for (const name of POSTER_FILENAMES) {
-          try {
-            mtime = (await stat(join(dirPath, name))).mtimeMs
-            posterFile = name
-            break
-          } catch {
-            // ENOENT — try next candidate
-          }
-        }
-        // fallback: directory mtime when no poster file found
-        if (posterFile === undefined) {
-          try {
-            mtime = (await stat(dirPath)).mtimeMs
-          } catch {
-            return null  // directory disappeared between outer readdir and now
-          }
-        }
+        // 1 readdir to get file list; find poster in-memory
+        let files: string[] = []
+        try { files = await readdir(dirPath) } catch { return null }
+        const posterFile = POSTER_FILENAMES.find((n) => files.includes(n))
+
+        // 1 stat for mtime — on poster file if present, directory otherwise
+        const statTarget = posterFile ? join(dirPath, posterFile) : dirPath
+        const mtime = (await stat(statTarget)).mtimeMs
 
         // ... rest of field mapping (unchanged business logic)
       })
@@ -117,8 +105,8 @@ const posters = (
 
 ### Error handling
 
-- Each `stat` call inside the mapper is wrapped in try/catch. ENOENT on all poster candidates → fall through to directory stat.
-- If the directory itself disappears (race condition), return `null` from the mapper and filter it out after `Promise.all`.
+- `readdir` on each subdirectory is wrapped in try/catch — if the directory disappears between the outer `readdir` and the inner one, return `null` and filter it out after `Promise.all`.
+- `stat` on the poster file or directory is not caught separately — if it throws after `readdir` succeeded, the outer `catch` in `GET` handles it.
 - Top-level `catch` already present — keep it.
 
 ---
