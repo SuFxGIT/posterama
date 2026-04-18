@@ -38,7 +38,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 | `app/api/templates/route.ts` | **Create** — `GET` list of discovered templates |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | Modify — fetch MediaItem, build context, pass templateId |
 | `components/poster-editor-dialog.tsx` | Modify — template dropdown, pass templateId in preview POST |
-| `package.json` | Modify — add `jexl` (ships its own types, no `@types/jexl` needed) |
+| `package.json` | Modify — add `jexl` (ships its own types, no `@types/jexl` needed), `number-to-words` + `@types/number-to-words` |
 
 ---
 
@@ -312,7 +312,7 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
 
 When `MediaItem` is null and `PlexCollection` is null (fully unmatched), all metadata vars are `null` / `false` / `[]`.
 
-> **Universal vars:** `title` is populated from whichever source is active — `MediaItem.title` for movies/TV, `PlexCollection.title` for collections. Template authors always use `{{title}}` regardless of type.
+> **Universal vars:** `title` is populated from whichever source is active — `MediaItem.title` for movies/TV, `PlexCollection.title` for collections. Template authors always use `{{title}}` regardless of type. For season posters, `title` is the show name; `seasonName` is the TMDB-supplied season label (may be a specific name like "Stranger Things 4" or "The Final Chapter" rather than a generic "Season N"). Use `seasonNumber|words` or `seasonNumber|ordinal` when a consistent numeric format is needed.
 
 Function signature:
 ```ts
@@ -388,6 +388,8 @@ The engine registers the following transforms before evaluation. Authors use the
 | `default(x)` | `title\|default('Unknown')` | Returns `x` if value is `null`, `undefined`, or `''` |
 | `year` | `firstAirDate\|year` | Extracts first 4 chars of a date string; returns `''` on null |
 | `join(sep)` | `genreList\|join(' / ')` | Joins an array with separator; returns `''` on null/empty |
+| `words` | `seasonNumber\|words` | Converts integer to English words: `1` → `"one"`, `2` → `"two"` (via `number-to-words`) |
+| `ordinal` | `seasonNumber\|ordinal` | Converts integer to ordinal: `1` → `"1st"`, `2` → `"2nd"` (via `number-to-words`) |
 
 All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing.
 
