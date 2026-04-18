@@ -1,0 +1,468 @@
+# Template Engine — Design Spec
+
+## 1. Overview
+
+A file-based template engine that lets users create custom ImageMagick poster generation pipelines. Templates are YAML files stored in `/config/templates/`, have full access to DB metadata via a rich expression language (`jexl`), and are selectable per-generation in the Poster Editor dialog.
+
+---
+
+## 2. Scope
+
+### In scope
+- Template storage format: `/config/templates/<TemplateId>/template.yml` + `resources/`
+- `lib/template-loader.ts` — reads, validates (zod), caches templates
+- `lib/template-context.ts` — builds flat context object from `MediaItem` + engine vars
+- `lib/template-engine.ts` — evaluates variables, conditions, and interpolates args
+- `GET /api/templates` — lists discovered templates (id, name, description)
+- `posterComposite()` extended with optional `templateId` + context params
+- Preview route extended to fetch `MediaItem`, build context, pass `templateId` to composite
+- Editor dialog: template dropdown above Generate Preview button
+
+### Out of scope
+- Templates page UI (placeholder stays)
+- Per-folder default template
+- Bulk template application
+- Template validation UI / error reporting in the browser beyond toast errors
+
+---
+
+## 3. File Map
+
+| File | Action |
+|------|--------|
+| `lib/template-loader.ts` | **Create** — load, validate, cache templates |
+| `lib/template-context.ts` | **Create** — build context object from MediaItem + engine vars |
+| `lib/template-engine.ts` | **Create** — evaluate variables, conditions, interpolate args |
+| `lib/constants.ts` | Modify — add `TEMPLATES_DIR` |
+| `lib/poster-composite.ts` | Modify — accept `templateId` + `context`, delegate to engine |
+| `app/api/templates/route.ts` | **Create** — `GET` list of discovered templates |
+| `app/api/asset-folders/[id]/editor/preview/route.ts` | Modify — fetch MediaItem, build context, pass templateId |
+| `components/poster-editor-dialog.tsx` | Modify — template dropdown, pass templateId in preview POST |
+| `package.json` | Modify — add `jexl` + `@types/jexl` |
+
+---
+
+## 4. Template Storage Format
+
+```
+/config/templates/
+  MyTemplate/
+    template.yml
+    resources/
+      fonts/
+        MyFont.otf
+      overlays/
+        gradient.png
+```
+
+Template ID = directory name. Arbitrary nesting inside `resources/` is allowed. The app scans `/config/templates/` at request time — no restart required when templates are added or removed.
+
+---
+
+## 5. `template.yml` Format
+
+```yaml
+name: "My Template"
+description: "Short description shown in the editor dropdown"
+version: "1.0"
+author: "optional"
+
+# Optional derived variables — evaluated before steps
+variables:
+  statusColor:
+    type: map
+    source: "status"              # jexl expression — result used as map key
+    mappings:
+      "Returning Series": "#00FF00"
+      "Ended": "#FF0000"
+      "Canceled": "#FF0000"
+      "In Production": "#FFA500"
+    default: "#FFFF00"
+
+  ratingLabel:
+    type: expr
+    value: "'★ ' + voteAverage + '/10'"
+
+# Steps — each produces a flat list of IM args appended to the command
+steps:
+  - name: "Prepare base"
+    # No condition — always runs
+    args:
+      - "{{posterPath}}"
+      - "-resize"
+      - "{{posterWidth}}x{{posterHeight}}^"
+      - "-gravity"
+      - "center"
+      - "-extent"
+      - "{{posterWidth}}x{{posterHeight}}"
+
+  - name: "Add gradient overlay"
+    args:
+      - "{{resourcesPath}}/overlays/gradient.png"
+      - "-composite"
+
+  - name: "Add status border"
+    condition: "status != null"
+    args:
+      - "-stroke"
+      - "{{statusColor}}"
+      - "-strokewidth"
+      - "9"
+      - "-fill"
+      - "none"
+      - "-draw"
+      - "rectangle 40,40 960,1460"
+
+  - name: "Add rating badge"
+    condition: "voteAverage != null and voteAverage >= 7"
+    args:
+      - "-gravity"
+      - "northeast"
+      - "-pointsize"
+      - "40"
+      - "-fill"
+      - "white"
+      - "-annotate"
+      - "+60+60"
+      - "{{ratingLabel}}"
+
+  - name: "Add logo"
+    condition: "hasLogo"
+    args:
+      - "("
+      - "{{logoPath}}"
+      - "-resize"
+      - "700x300"
+      - ")"
+      - "-gravity"
+      - "south"
+      - "-geometry"
+      - "+0+100"
+      - "-composite"
+
+  - name: "Add season count label"
+    condition: "isTv and seasonCount != null"
+    args:
+      - "-font"
+      - "{{resourcesPath}}/fonts/MyFont.otf"
+      - "-pointsize"
+      - "45"
+      - "-fill"
+      - "white"
+      - "-gravity"
+      - "south"
+      - "-annotate"
+      - "+0+50"
+      - "{{seasonCount}} Seasons"
+```
+
+### Zod schema (enforced by loader)
+
+```ts
+const variableSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("map"),
+    source: z.string(),
+    mappings: z.record(z.string()),
+    default: z.string(),
+  }),
+  z.object({
+    type: z.literal("expr"),
+    value: z.string(),
+  }),
+])
+
+const stepSchema = z.object({
+  name: z.string(),
+  condition: z.string().optional(),
+  args: z.array(z.string()),
+})
+
+const templateSchema = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  version: z.string().optional(),
+  author: z.string().optional(),
+  variables: z.record(variableSchema).optional(),
+  steps: z.array(stepSchema),
+})
+```
+
+---
+
+## 6. `lib/constants.ts` addition
+
+```ts
+export const TEMPLATES_DIR = process.env.TEMPLATES_PATH ?? "/config/templates"
+```
+
+---
+
+## 7. `lib/template-loader.ts`
+
+Reads `<TEMPLATES_DIR>/<id>/template.yml`, parses YAML (`js-yaml`, already a transitive dep — verify at implementation time), validates with zod, returns typed `Template`. Caches per template ID in a module-level `Map<string, Template>`. Cache is cleared on any load error (allows hot-fixing a broken template without restart).
+
+Exposes:
+```ts
+export async function loadTemplate(id: string): Promise<Template>
+export async function listTemplates(): Promise<{ id: string; name: string; description: string }[]>
+```
+
+`listTemplates()` scans `TEMPLATES_DIR` for subdirectories containing `template.yml`, loads each, returns summary. Errors in individual templates are logged and skipped (other templates still load).
+
+Security: template IDs must match `/^[\w-]+$/` — reject any ID with path separators or dots before any file I/O.
+
+---
+
+## 8. `lib/template-context.ts`
+
+Builds the context object passed to the engine. Two sources:
+
+### Engine-provided vars (always present)
+```ts
+{
+  posterPath: string       // absolute path to base image temp file
+  logoPath: string | null  // absolute path to logo temp file, or null
+  posterWidth: 1000
+  posterHeight: 1500
+  resourcesPath: string    // absolute path to <TEMPLATES_DIR>/<id>/resources
+  hasLogo: boolean
+}
+```
+
+### DB metadata vars (null when unmatched)
+All fields from `MediaItem` are included directly. Additionally these convenience/derived vars:
+
+```ts
+{
+  // Parsed from JSON strings
+  genreList: string[]          // e.g. ["Action", "Drama"]
+  genre1: string | null        // genreList[0] or null
+  genre2: string | null        // genreList[1] or null
+  networkName: string | null   // first network name or null
+  seasonList: SeasonSummary[]  // parsed seasons array
+
+  // Convenience booleans
+  isTv: boolean
+  isMovie: boolean
+  isEnded: boolean
+  isReturning: boolean
+  isCanceled: boolean
+  isInProduction: boolean
+
+  // Aliases
+  seasonCount: number | null   // alias for numberOfSeasons
+  episodeCount: number | null  // alias for numberOfEpisodes
+}
+```
+
+When `MediaItem` is null (unmatched), all DB metadata vars are `null` / `false` / `[]`.
+
+Function signature:
+```ts
+export function buildTemplateContext(params: {
+  templateId: string
+  mediaItem: MediaItem | null
+  posterPath: string
+  logoPath: string | null
+}): TemplateContext
+```
+
+---
+
+## 9. `lib/template-engine.ts`
+
+Takes a loaded `Template` + `TemplateContext`, returns `string[]` of IM args (excluding the final `outPath`, which the caller appends).
+
+### Process
+
+1. **Resolve variables** — evaluate each variable in order:
+   - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → fall back to `default`
+   - `expr`: evaluate `value` as jexl expression → coerce to string
+   - Add resolved variables to the context under their key name
+2. **For each step:**
+   a. If `condition` present: evaluate as jexl boolean expression. If falsy → skip step entirely.
+   b. For each arg string: replace all `{{expr}}` occurrences — evaluate `expr` as jexl, coerce result to string
+   c. Append resolved args to output array
+3. Return flat `string[]`
+
+### `{{...}}` interpolation
+
+Simple regex: `/\{\{(.+?)\}\}/g`. Each match's inner expression is evaluated with jexl. Result coerced to string. If jexl throws, the step is skipped and the error is logged (not fatal).
+
+### jexl context
+
+All `TemplateContext` fields are available as top-level variables. Resolved `variables` block results are merged in before step evaluation.
+
+### Security
+
+- jexl evaluates expressions against a plain data object — no access to Node APIs, file system, or globals
+- Template IDs validated against `/^[\w-]+$/` before file I/O (in loader)
+- Path args inside templates (`{{posterPath}}`, `{{resourcesPath}}`) are set server-side, never from user input
+
+---
+
+## 10. `lib/poster-composite.ts` changes
+
+```ts
+export type CompositeParams = {
+  image: ImageSource
+  logo?: ImageSource
+  outPath: string
+  templateId?: string          // NEW — optional
+  mediaItem?: MediaItem | null // NEW — optional, passed when templateId is set
+}
+```
+
+Logic change:
+- If `templateId` is provided: load template, build context, run engine → use engine's `string[]` as IM args
+- If `templateId` is null/undefined: use existing hardcoded args (no behavior change)
+
+The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` and `logoPath` (resolved absolute paths) are passed into `buildTemplateContext`.
+
+---
+
+## 11. `GET /api/templates`
+
+Returns list of available templates. No auth required (same as other GET routes in the app).
+
+Response:
+```ts
+{ templates: { id: string; name: string; description: string }[] }
+```
+
+Empty array if `TEMPLATES_DIR` doesn't exist or contains no valid templates. Errors in individual templates are skipped.
+
+---
+
+## 12. Preview route changes (`app/api/asset-folders/[id]/editor/preview/route.ts`)
+
+Request body gains optional `templateId`:
+```ts
+const bodySchema = z.object({
+  image: imageSourceSchema,
+  logo: imageSourceSchema.optional(),
+  templateId: z.string().regex(/^[\w-]+$/).optional(),
+})
+```
+
+When `templateId` is present:
+- Look up `posterMatch` for `(folderId, title)` — may not exist (unmatched poster)
+- If match exists: fetch `MediaItem` from DB using `(tmdbId, mediaType)`
+- Pass `mediaItem` (or `null` if unmatched) + `templateId` to `posterComposite()`
+
+---
+
+## 13. Editor dialog changes (`components/poster-editor-dialog.tsx`)
+
+- New state: `selectedTemplateId: string | null` (default `null`)
+- `GET /api/templates` fetched on dialog open (via `useQuery`, staleTime: 5 min)
+- Template selector: a `<Select>` above the Generate Preview button with options: "No template" (value `null`) + one entry per discovered template (value = template id, label = template name)
+- `selectedTemplateId` included in the preview POST body as `templateId` (omitted when `null`)
+- If template list is loading: selector shows loading state, Generate Preview remains available with `templateId: null`
+
+---
+
+## 14. Error handling
+
+| Scenario | Behaviour |
+|----------|-----------|
+| Template file not found | `posterComposite` throws → preview route returns 500 |
+| Template YAML invalid | Loader throws (logged) → 500 |
+| jexl expression error in condition | Step skipped, error logged, generation continues |
+| jexl expression error in arg interpolation | Step skipped, error logged, generation continues |
+| `TEMPLATES_DIR` missing | `listTemplates()` returns `[]`, `GET /api/templates` returns `{ templates: [] }` |
+| Template ID fails regex | Loader throws immediately, no file I/O attempted |
+
+---
+
+## 15. Example template using full metadata
+
+```yaml
+name: "Status Radiant"
+description: "Status-colored border with rating badge and season label"
+version: "1.0"
+
+variables:
+  borderColor:
+    type: map
+    source: "status"
+    mappings:
+      "Returning Series": "#00FF00"
+      "Ended": "#FF0000"
+      "Canceled": "#FF0000"
+      "In Production": "#FFA500"
+    default: "#FFFF00"
+
+  ratingText:
+    type: expr
+    value: "'★ ' + voteAverage"
+
+steps:
+  - name: "Base"
+    args:
+      - "{{posterPath}}"
+      - "-resize"
+      - "1000x1500^"
+      - "-gravity"
+      - "center"
+      - "-extent"
+      - "1000x1500"
+
+  - name: "Gradient"
+    args:
+      - "{{resourcesPath}}/overlays/gradient.png"
+      - "-composite"
+
+  - name: "Status border"
+    condition: "status != null"
+    args:
+      - "-stroke"
+      - "{{borderColor}}"
+      - "-strokewidth"
+      - "9"
+      - "-fill"
+      - "none"
+      - "-draw"
+      - "rectangle 40,40 960,1460"
+
+  - name: "Rating badge"
+    condition: "voteAverage != null and voteAverage >= 7"
+    args:
+      - "-gravity"
+      - "northeast"
+      - "-pointsize"
+      - "38"
+      - "-fill"
+      - "white"
+      - "-annotate"
+      - "+60+60"
+      - "{{ratingText}}"
+
+  - name: "Logo"
+    condition: "hasLogo"
+    args:
+      - "("
+      - "{{logoPath}}"
+      - "-resize"
+      - "700x300"
+      - ")"
+      - "-gravity"
+      - "south"
+      - "-geometry"
+      - "+0+100"
+      - "-composite"
+
+  - name: "Season count label"
+    condition: "isTv and seasonCount != null"
+    args:
+      - "-gravity"
+      - "south"
+      - "-pointsize"
+      - "45"
+      - "-fill"
+      - "white"
+      - "-annotate"
+      - "+0+50"
+      - "{{seasonCount}} Seasons"
+```
