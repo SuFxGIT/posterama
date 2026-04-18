@@ -11,6 +11,7 @@ import { PosterCard } from "@/components/poster-card"
 import { MatchDialog } from "@/components/match-dialog"
 import { CollectionMatchDialog } from "@/components/collection-match-dialog"
 import { PosterInfoDialog } from "@/components/poster-info-dialog"
+import { PosterEditorDialog } from "@/components/poster-editor-dialog"
 import type { CollectionMatchEntry } from "@/components/collection-match-dialog"
 import { parseDirectoryTitle } from "@/lib/utils"
 import {
@@ -100,6 +101,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
 
   const [pendingDelete, setPendingDelete] = React.useState<string | null>(null)
   const [infoDialogTitle, setInfoDialogTitle] = React.useState<string | null>(null)
+  const [editPosterTitle, setEditPosterTitle] = React.useState<string | null>(null)
   const [matchDialogTitle, setMatchDialogTitle] = React.useState<string | null>(null)
   const [collectionMatchTitle, setCollectionMatchTitle] = React.useState<string | null>(null)
 
@@ -294,6 +296,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     onMatchClick={() => setMatchDialogTitle(poster.dirTitle)}
                     onCollectionMatchClick={() => setCollectionMatchTitle(poster.dirTitle)}
                     onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}
+                    onEditPoster={() => setEditPosterTitle(poster.dirTitle)}
                   />
                 </div>
               )
@@ -354,6 +357,19 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           onMatchClick={() => {
             setMatchDialogTitle(infoDialogTitle)
             setInfoDialogTitle(null)
+          }}
+        />
+      )}
+      {editPosterTitle !== null && (
+        <PosterEditorDialog
+          open={!!editPosterTitle}
+          onOpenChange={(open) => { if (!open) setEditPosterTitle(null) }}
+          folderId={folderId}
+          dirTitle={editPosterTitle}
+          thumbUrl={posters.find((p) => p.dirTitle === editPosterTitle)?.thumbUrl ?? ""}
+          onSaved={() => {
+            void qc.invalidateQueries({ queryKey: ["posters", folderId] })
+            setEditPosterTitle(null)
           }}
         />
       )}

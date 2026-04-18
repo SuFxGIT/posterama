@@ -199,10 +199,12 @@ export function PosterCard({
                     Info
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem disabled onSelect={onEditPoster}>
-                  <Pencil />
-                  Edit Poster
-                </DropdownMenuItem>
+                {onEditPoster && (
+                  <DropdownMenuItem onSelect={onEditPoster}>
+                    <Pencil />
+                    Edit Poster
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={onRefreshData}>
                   <RefreshCw />
                   Refresh Data
