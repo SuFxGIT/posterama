@@ -19,7 +19,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
-import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE } from "@/lib/constants"
+import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE, TMDB_IMAGE_BASE } from "@/lib/constants"
+import Cropper from "react-easy-crop"
+import type { Point, Area } from "react-easy-crop"
 import { usePosterLoading } from "@/components/poster-loading-context"
 
 type EditorPhase = "idle" | "ready" | "generating" | "previewed" | "saving"
@@ -89,6 +91,34 @@ type UploadCardProps = {
   isUploading: boolean
   selected: SelectedImage | null
   onUpload: (file: File) => void
+}
+
+async function cropImageToBlob(src: string, pixels: Area): Promise<Blob> {
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = "anonymous"
+    img.onload = () => resolve(img)
+    img.onerror = reject
+    img.src = src
+  })
+
+  const canvas = document.createElement("canvas")
+  canvas.width = pixels.width
+  canvas.height = pixels.height
+  const ctx = canvas.getContext("2d")!
+  ctx.drawImage(
+    image,
+    pixels.x, pixels.y, pixels.width, pixels.height,
+    0, 0, pixels.width, pixels.height
+  )
+
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("canvas.toBlob failed"))),
+      "image/jpeg",
+      0.92
+    )
+  )
 }
 
 function UploadCard({ isUploading, selected, onUpload }: UploadCardProps) {
@@ -203,6 +233,9 @@ export function PosterEditorDialog({
   const [previewKey, setPreviewKey] = React.useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null)
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
+  const [crop, setCrop] = React.useState<Point>({ x: 0, y: 0 })
+  const [zoom, setZoom] = React.useState(1)
+  const [croppedAreaPixels, setCroppedAreaPixels] = React.useState<Area | null>(null)
 
   React.useEffect(() => {
     return () => {
@@ -226,6 +259,9 @@ export function PosterEditorDialog({
       setPreviewKey(null)
       setPreviewUrl(null)
     }
+    setCrop({ x: 0, y: 0 })
+    setZoom(1)
+    setCroppedAreaPixels(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedImage])
 
@@ -246,6 +282,13 @@ export function PosterEditorDialog({
 
   const encodedTitle = encodeURIComponent(dirTitle)
   const originalImageUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/image`
+
+  const cropperSrc: string | null =
+    selectedImage === null
+      ? null
+      : selectedImage.source === "tmdb"
+        ? `${TMDB_IMAGE_BASE}${selectedImage.path}`
+        : selectedImage.blobUrl
 
   const { data: info } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
