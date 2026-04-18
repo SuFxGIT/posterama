@@ -8,6 +8,7 @@ import { clearThumbnails } from "@/lib/thumbnails"
 import { normalizeFolders } from "@/lib/normalize"
 import { plexRecentlyAddedSync } from "@/lib/plex-watcher"
 import { plexCollectionSync } from "@/lib/plex-collection-sync"
+import { syncAllTemplateRepos } from "@/lib/template-repos"
 import { setProgress, clearProgress } from "@/lib/progress"
 import { logger } from "@/lib/logger"
 
@@ -31,6 +32,7 @@ const TASK_HANDLERS: Record<
   "plex-recently-added":   (sig, onP) => plexRecentlyAddedSync(sig, onP),
   "plex-collection-sync":  (sig, onP) => plexCollectionSync(sig, onP),
   "normalize-folders":     (sig, onP) => normalizeFolders(sig, onP).then(() => undefined),
+  "repos-sync":            (_sig, _onP) => syncAllTemplateRepos(),
 }
 
 // Store both guard flag and jobs Map on global so they survive HMR module reloads.
