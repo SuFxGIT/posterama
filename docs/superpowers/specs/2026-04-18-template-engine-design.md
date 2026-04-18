@@ -365,21 +365,21 @@ All `TemplateContext` fields are available as top-level variables. Resolved `var
 
 ### Registered jexl transforms
 
-The engine registers the following transforms before evaluation. Authors use them with pipe syntax: `value|transform` or `value|transform:arg`.
+The engine registers the following transforms before evaluation. Authors use them with jexl pipe syntax: `value|transform` or `value|transform(arg)`.
 
 | Transform | Usage | Notes |
 |-----------|-------|-------|
 | `upper` | `title\|upper` | Uppercases a string |
 | `lower` | `title\|lower` | Lowercases a string |
 | `trim` | `title\|trim` | Strips leading/trailing whitespace |
-| `truncate:N` | `overview\|truncate:120` | Caps string at N chars, appends `…` if truncated |
+| `truncate(N)` | `overview\|truncate(120)` | Caps string at N chars, appends `…` if truncated |
 | `round` | `voteAverage\|round` | Rounds to nearest integer |
 | `floor` | `voteAverage\|floor` | Floors to integer |
 | `ceil` | `voteAverage\|ceil` | Ceils to integer |
 | `abs` | `someNumber\|abs` | Absolute value |
-| `default:'x'` | `title\|default:'Unknown'` | Returns `'x'` if value is `null`, `undefined`, or `''` |
+| `default(x)` | `title\|default('Unknown')` | Returns `x` if value is `null`, `undefined`, or `''` |
 | `year` | `firstAirDate\|year` | Extracts first 4 chars of a date string; returns `''` on null |
-| `join:sep` | `genreList\|join:' / '` | Joins an array with separator; returns `''` on null/empty |
+| `join(sep)` | `genreList\|join(' / ')` | Joins an array with separator; returns `''` on null/empty |
 
 All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing.
 
