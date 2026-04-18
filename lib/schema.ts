@@ -163,3 +163,16 @@ export const seasonPosterStates = sqliteTable(
 )
 
 export type SeasonPosterState = typeof seasonPosterStates.$inferSelect
+
+export const templateRepos = sqliteTable("template_repos", {
+  id: text("id").primaryKey(),
+  url: text("url").notNull().unique(),
+  label: text("label").notNull(),
+  dirName: text("dir_name").notNull().unique(),
+  lastSyncedAt: integer("last_synced_at"),
+  lastSyncError: text("last_sync_error"),
+  createdAt: integer("created_at").notNull().default(sql`(unixepoch() * 1000)`),
+})
+
+export type TemplateRepo = typeof templateRepos.$inferSelect
+export type NewTemplateRepo = typeof templateRepos.$inferInsert

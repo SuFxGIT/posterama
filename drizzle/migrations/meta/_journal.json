@@ -22,6 +22,13 @@
       "when": 1776110400000,
       "tag": "0002_season_poster_states",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1776539179465,
+      "tag": "0003_elite_turbo",
+      "breakpoints": true
     }
   ]
 }
