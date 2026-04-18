@@ -83,6 +83,18 @@ variables:
     type: expr
     value: "'★ ' + voteAverage + '/10'"
 
+  # prefix example: resolve a file path from metadata in one variable
+  overlayPath:
+    type: map
+    source: "status"
+    prefix: "{{templateResources}}/overlays/"
+    mappings:
+      "Returning Series": "border-green.png"
+      "Ended": "border-red.png"
+      "Canceled": "border-red.png"
+    default: "border-yellow.png"
+  # resolves to e.g. "/config/templates/MyTemplate/resources/overlays/border-green.png"
+
 # Advanced: skip auto base normalization (resize+crop to 1000x1500).
 # Use when building from a blank canvas (e.g. starting with -size 1000x1500 xc:black).
 # Omit or set to false to use the default base normalization.
@@ -188,6 +200,7 @@ const variableSchema = z.discriminatedUnion("type", [
     source: z.string(),
     mappings: z.record(z.string()),
     default: z.string(),
+    prefix: z.string().optional(),  // prepended to resolved value (including default); supports {{expr}} interpolation
   }),
   z.object({
     type: z.literal("expr"),
@@ -323,7 +336,7 @@ export function runTemplate(template: Template, context: TemplateContext, poster
    ```
    When `skipBaseNormalization` is true, `posterPath` is not prepended and steps begin from a blank state — the template is responsible for establishing the canvas (e.g. `-size 1000x1500 xc:black`). `posterPath` is always internal and never exposed to template authors.
 2. **Resolve variables** — evaluate each variable in YAML insertion order:
-   - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → if key not found (including when `source` evaluates to `null`) → fall back to `default`
+   - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → if key not found (including when `source` evaluates to `null`) → fall back to `default`. If `prefix` is set, interpolate it (same `{{expr}}` rules as step args) then prepend to the resolved value
    - `expr`: evaluate `value` as jexl expression → stored as its **native type** (number, boolean, string, array). Coercion to string only happens at `{{...}}` interpolation time, so the variable remains usable in conditions with correct type semantics (e.g. `score > 70` does numeric comparison, not string comparison)
    - If any variable's expression throws, the variable resolves to `null`, the error is logged, and evaluation continues
    - Each resolved variable is added to the context immediately — later variables may reference earlier ones by name, but not ones defined later in the block
