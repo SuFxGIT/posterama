@@ -85,14 +85,15 @@ const posters = (
       .map(async (e): Promise<PosterItem | null> => {
         const dirPath = join(folder.path, e.name)
 
-        // 1 readdir to get file list; find poster in-memory
+        // 1 readdir (names only, no withFileTypes) to get file list; find poster in-memory
         let files: string[] = []
-        try { files = await readdir(dirPath) } catch { return null }
+        try { files = await readdir(dirPath) } catch { return null }  // dir vanished
         const posterFile = POSTER_FILENAMES.find((n) => files.includes(n))
 
         // 1 stat for mtime — on poster file if present, directory otherwise
         const statTarget = posterFile ? join(dirPath, posterFile) : dirPath
-        const mtime = (await stat(statTarget)).mtimeMs
+        let mtime: number
+        try { mtime = (await stat(statTarget)).mtimeMs } catch { return null }  // race: file/dir vanished
 
         // ... rest of field mapping (unchanged business logic)
       })
@@ -106,16 +107,23 @@ const posters = (
 ### Error handling
 
 - `readdir` on each subdirectory is wrapped in try/catch — if the directory disappears between the outer `readdir` and the inner one, return `null` and filter it out after `Promise.all`.
-- `stat` on the poster file or directory is not caught separately — if it throws after `readdir` succeeded, the outer `catch` in `GET` handles it.
-- Top-level `catch` already present — keep it.
+- `stat` is also wrapped in try/catch for the same reason: the poster file or directory can vanish between `readdir` and `stat` (race condition). Return `null` to skip the entry rather than failing the whole request.
+- Filtering nulls after `Promise.all` via `.filter((p): p is PosterItem => p !== null)` handles both cases.
+- Top-level `catch` already present — keep it for unexpected errors (e.g., the outer `readdir` on `folder.path` failing).
 
 ---
 
 ## Testing
 
-- Manual verification: reload a large folder — initial load should drop from 17s → <2s. Collections/matches queries should respond in <500ms concurrently.
-- Existing route tests: check no sync `fs` imports remain.
-- No new test file needed — pure performance refactor with unchanged external behaviour and return shape.
+**Automated (run `npm test` — all existing tests must remain green):**
+- No new test file needed — this is a pure performance refactor. The external behaviour (route shape, response JSON, sort order) is unchanged.
+- After the change: `grep -r 'existsSync\|statSync\|readdirSync' app/api/asset-folders/\[id\]/posters/` must return empty.
+
+**Manual (in the running app):**
+1. Open a large asset folder (thousands of items). Page load should complete in <3s (was 17s+).
+2. Check network panel: `/matches` and `/collections` should respond in <500ms concurrently, no longer queuing behind `/posters`.
+3. Open a folder with no posters yet (empty dirs). Should load just as fast — confirm no degradation vs. step 1.
+4. Confirm thumbnail URLs still include the `?v=<mtime>` cache-bust param and thumbnails render correctly.
 
 ---
 
