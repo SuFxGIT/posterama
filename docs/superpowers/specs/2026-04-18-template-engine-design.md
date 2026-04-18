@@ -223,7 +223,10 @@ const templateSchema = z.object({
   author: z.string().optional(),
   skipBaseNormalization: z.boolean().optional(),  // see section 9
   variables: z.record(variableSchema).optional(),
-  steps: z.array(stepSchema),
+  steps: z.array(stepSchema).refine(
+    (steps) => new Set(steps.map((s) => s.name)).size === steps.length,
+    { message: "Step names must be unique (required for stepOverrides to work correctly)" }
+  ),
 })
 ```
 
@@ -348,7 +351,7 @@ export function runTemplate(
    ```
    <posterPath> -resize 1000x1500^ -gravity center -extent 1000x1500 +repage
    ```
-   When `skipBaseNormalization` is true, `posterPath` is not prepended and steps begin from a blank state — the template is responsible for establishing the canvas (e.g. `-size 1000x1500 xc:black`). `posterPath` is always internal and never exposed to template authors.
+   When `skipBaseNormalization` is true, `posterPath` is not prepended and steps begin from a blank state — the template is responsible for establishing the canvas (e.g. `-size 1000x1500 xc:black`). `posterPath` is always internal and never exposed to template authors. Note: `posterComposite` still downloads the user-selected image to a temp file regardless — it is simply unused when `skipBaseNormalization` is true.
 2. **Resolve variables** — evaluate each variable in YAML insertion order:
    - `map`: evaluate `source` as jexl expression → use result as key into `mappings` → if key not found (including when `source` evaluates to `null`) → fall back to `default`. If `prefix` is set, interpolate it (same `{{expr}}` rules as step args) then prepend to the resolved value
    - `expr`: evaluate `value` as jexl expression → stored as its **native type** (number, boolean, string, array). Coercion to string only happens at `{{...}}` interpolation time, so the variable remains usable in conditions with correct type semantics (e.g. `score > 70` does numeric comparison, not string comparison)
@@ -400,7 +403,7 @@ The engine registers the following transforms before evaluation. Authors use the
 | `ordinal` | `seasonNumber\|ordinal` | Converts integer to ordinal: `1` → `"1st"`, `2` → `"2nd"` (via `number-to-words`) |
 | `wordsOrdinal` | `seasonNumber\|wordsOrdinal` | Converts integer to ordinal words: `1` → `"first"`, `2` → `"second"` (via `number-to-words`) |
 
-All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing.
+All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing. For `words`, `ordinal`, and `wordsOrdinal` specifically, the implementation must guard against null input explicitly before calling `number-to-words` (the library itself will throw on null).
 
 > **Default case for word transforms:** `words`, `wordsOrdinal` return lowercase (`"one"`, `"first"`). Pipe through `|upper` or `|lower` as needed. `ordinal` returns digits with suffix (`"1st"`) — case is not applicable.
 
@@ -448,18 +451,39 @@ Empty array if `TEMPLATES_DIR` doesn't exist or contains no valid templates. Err
 
 ---
 
+## 11b. `GET /api/templates/:id`
+
+Returns a single template's metadata including its steps (needed by future editor UI for `stepOverrides` toggle panel). Calls `loadTemplate(id)` directly — does **not** call `listTemplates()`.
+
+Response:
+```ts
+{
+  id: string
+  name: string
+  description: string | undefined
+  steps: { name: string; condition: string | undefined }[]
+}
+```
+
+Returns 404 if template ID fails regex or file not found. Returns 500 if YAML invalid.
+
+---
+
 ## 12. Preview route changes (`app/api/asset-folders/[id]/editor/preview/route.ts`)
 
-Request body gains optional `templateId`, `seasonNumber`, and `stepOverrides`:
+Request body gains optional `templateId`, `title`, `seasonNumber`, and `stepOverrides`:
 ```ts
 const bodySchema = z.object({
   image: imageSourceSchema,
   logo: imageSourceSchema.optional(),
+  title: z.string().optional(), // poster directory name (e.g. "The Bear (2022)") — required when templateId is set
   templateId: z.string().regex(/^[\w-]+$/).optional(),
   seasonNumber: z.number().int().positive().optional(),
   stepOverrides: z.record(z.boolean()).optional(), // step name → force on/off; unknown names silently ignored
 })
 ```
+
+> `title` is already available in `poster-editor-dialog.tsx` as `dirTitle` (the poster directory name). It must be included in the POST body whenever `templateId` is set.
 
 When `templateId` is present:
 - Look up `posterMatch` for `(folderId, title)` — `title` is the poster directory name (e.g. `"The Bear (2022)"`) as passed by the editor client
@@ -471,11 +495,10 @@ When `templateId` is present:
 
 ## 13. Editor dialog changes (`components/poster-editor-dialog.tsx`)
 
-- New state: `selectedTemplateId: string | null` (default `null`)
+- New state: `selectedTemplateId: string` (default `""`)
 - `GET /api/templates` fetched on dialog open (via `useQuery`, staleTime: 5 min)
 - Template selector: a `<Select>` above the Generate Preview button with options: "No template" (value `""`) + one entry per discovered template (value = template id, label = template name)
-- `selectedTemplateId` state stores `""` for no template, or the template id string
-- `templateId` in the preview POST body: omitted when `selectedTemplateId` is `""`; otherwise set to `selectedTemplateId`
+- `templateId` in the preview POST body: omitted when `selectedTemplateId` is `""`; otherwise set to `selectedTemplateId`; `title` (= `dirTitle`) always included when `templateId` is set
 - If template list is loading: selector shows loading state, Generate Preview remains available without `templateId`
 
 ---
