@@ -92,7 +92,7 @@ type UploadCardProps = {
   onUpload: (file: File) => void
 }
 
-function UploadCard({ tab: _tab, isUploading, selected, onUpload }: UploadCardProps) {
+function UploadCard({ isUploading, selected, onUpload }: UploadCardProps) {
   const hasUpload = selected?.source === "upload"
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -119,6 +119,7 @@ function UploadCard({ tab: _tab, isUploading, selected, onUpload }: UploadCardPr
         )}
       >
         <input {...getInputProps()} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={selected.blobUrl}
           className="w-full h-full object-cover"
@@ -430,6 +431,7 @@ export function PosterEditorDialog({
                               : "ring-transparent hover:ring-muted-foreground"
                           )}
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={`${TMDB_THUMB_BASE}${img.filePath}`}
                             className="w-full h-full object-cover"
@@ -456,6 +458,7 @@ export function PosterEditorDialog({
                               : "ring-transparent hover:ring-muted-foreground"
                           )}
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={`${TMDB_THUMB_BASE}${img.filePath}`}
                             className="w-full h-full object-contain p-1"
@@ -475,6 +478,7 @@ export function PosterEditorDialog({
           <div className="flex flex-col gap-3 w-[45%] min-w-0">
             <p className="text-sm font-medium shrink-0">Preview</p>
             <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md bg-muted">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl ?? thumbUrl}
                 className="w-full h-full object-cover"
