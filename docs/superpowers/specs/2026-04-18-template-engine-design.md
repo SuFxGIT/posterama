@@ -390,6 +390,7 @@ The engine registers the following transforms before evaluation. Authors use the
 | `join(sep)` | `genreList\|join(' / ')` | Joins an array with separator; returns `''` on null/empty |
 | `words` | `seasonNumber\|words` | Converts integer to English words: `1` → `"one"`, `2` → `"two"` (via `number-to-words`) |
 | `ordinal` | `seasonNumber\|ordinal` | Converts integer to ordinal: `1` → `"1st"`, `2` → `"2nd"` (via `number-to-words`) |
+| `wordsOrdinal` | `seasonNumber\|wordsOrdinal` | Converts integer to ordinal words: `1` → `"first"`, `2` → `"second"` (via `number-to-words`) |
 
 All transforms treat `null`/`undefined` input gracefully (return `null` or `''`) rather than throwing.
 
