@@ -2,7 +2,7 @@
 import * as React from "react"
 import { useQuery, useMutation } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
-import { Upload } from "lucide-react"
+import { Ban, Check, Upload } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -12,13 +12,15 @@ import {
 } from "@/components/ui/dialog"
 import { Empty } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { TMDB_THUMB_BASE } from "@/lib/constants"
 import { cn } from "@/lib/utils"
+import { TMDB_THUMB_BASE } from "@/lib/constants"
+import { usePosterLoading } from "@/components/poster-loading-context"
 
 type EditorPhase = "idle" | "ready" | "generating" | "previewed" | "saving"
 
@@ -81,12 +83,9 @@ type PosterEditorDialogProps = {
   onOpenChange: (open: boolean) => void
   folderId: string
   dirTitle: string
-  thumbUrl: string
-  onSaved: () => void
 }
 
 type UploadCardProps = {
-  tab: "images" | "logos"
   isUploading: boolean
   selected: SelectedImage | null
   onUpload: (file: File) => void
@@ -109,7 +108,7 @@ function UploadCard({ isUploading, selected, onUpload }: UploadCardProps) {
     },
   })
 
-  if (hasUpload && selected?.source === "upload") {
+  if (hasUpload) {
     return (
       <button
         {...getRootProps()}
@@ -154,14 +153,45 @@ function UploadCard({ isUploading, selected, onUpload }: UploadCardProps) {
   )
 }
 
+type NoneCardProps = {
+  isSelected: boolean
+  onSelect: () => void
+}
+
+function NoneCard({ isSelected, onSelect }: NoneCardProps) {
+  return (
+    <button
+      aria-label="No logo"
+      onClick={onSelect}
+      className={cn(
+        "aspect-[2/3] rounded overflow-hidden ring-2 transition-all",
+        isSelected
+          ? "ring-primary"
+          : "ring-transparent hover:ring-muted-foreground"
+      )}
+    >
+      <Card className="h-full border-dashed rounded-none">
+        <CardContent className="h-full flex flex-col items-center justify-center gap-1.5 p-2">
+          <Ban className="text-muted-foreground size-5" />
+          <span className="text-xs text-muted-foreground text-center leading-tight">No logo</span>
+        </CardContent>
+      </Card>
+    </button>
+  )
+}
+
+function toPayloadImage(sel: SelectedImage): { source: "tmdb"; path: string } | { source: "upload"; uploadKey: string } {
+  if (sel.source === "tmdb") return { source: "tmdb", path: sel.path }
+  return { source: "upload", uploadKey: sel.uploadKey }
+}
+
 export function PosterEditorDialog({
   open,
   onOpenChange,
   folderId,
   dirTitle,
-  thumbUrl,
-  onSaved,
 }: PosterEditorDialogProps) {
+  const { refreshCard } = usePosterLoading()
   const [selectedImage, setSelectedImage] = React.useState<SelectedImage | null>(null)
   const [selectedLogo, setSelectedLogo] = React.useState<SelectedImage | null>(null)
   const [uploadingImage, setUploadingImage] = React.useState(false)
@@ -200,12 +230,22 @@ export function PosterEditorDialog({
   }, [selectedImage])
 
   React.useEffect(() => {
+    if (phase === "previewed") {
+      setPhase("ready")
+      setPreviewKey(null)
+      setPreviewUrl(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedLogo])
+
+  React.useEffect(() => {
     if (selectedImage !== null && phase === "idle") {
       setPhase("ready")
     }
   }, [selectedImage, phase])
 
   const encodedTitle = encodeURIComponent(dirTitle)
+  const originalImageUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/image`
 
   const { data: info } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
@@ -234,14 +274,8 @@ export function PosterEditorDialog({
 
   const previewMutation = useMutation({
     mutationFn: () => {
-      const image = selectedImage!.source === "tmdb"
-        ? { source: "tmdb" as const, path: (selectedImage as { source: "tmdb"; path: string }).path }
-        : { source: "upload" as const, uploadKey: (selectedImage as { source: "upload"; uploadKey: string; blobUrl: string }).uploadKey }
-      const logo = selectedLogo
-        ? (selectedLogo.source === "tmdb"
-            ? { source: "tmdb" as const, path: (selectedLogo as { source: "tmdb"; path: string }).path }
-            : { source: "upload" as const, uploadKey: (selectedLogo as { source: "upload"; uploadKey: string; blobUrl: string }).uploadKey })
-        : undefined
+      const image = toPayloadImage(selectedImage!)
+      const logo = selectedLogo ? toPayloadImage(selectedLogo) : undefined
       return fetch(`/api/asset-folders/${folderId}/editor/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -274,7 +308,7 @@ export function PosterEditorDialog({
         return r.json() as Promise<{ ok: boolean }>
       }),
     onMutate: () => { setPhase("saving"); setErrorMessage(null) },
-    onSuccess: () => { onSaved(); onOpenChange(false) },
+    onSuccess: () => { void refreshCard(dirTitle); onOpenChange(false) },
     onError: () => {
       setPhase("previewed")
       setErrorMessage("Save failed — please try again")
@@ -321,13 +355,12 @@ export function PosterEditorDialog({
   }, [images, imageTypeFilter, textlessFilter])
 
   const filteredLogos = React.useMemo(() => {
-    const base = (images?.logos ?? []).filter((i) => i.fileType !== ".svg")
-    return textlessFilter ? base.filter((i) => i.isoLang === null) : base
-  }, [images, textlessFilter])
+    return (images?.logos ?? []).filter((i) => i.fileType !== ".svg")
+  }, [images])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 gap-0">
+      <DialogContent className="sm:max-w-6xl h-[85vh] flex flex-col p-0 gap-0">
         <DialogHeader className="p-4 sm:p-5 shrink-0">
           <div className="flex items-start gap-2">
             <DialogTitle className="flex-1 leading-snug text-balance">
@@ -353,16 +386,26 @@ export function PosterEditorDialog({
 
         <div className="flex gap-4 flex-1 overflow-hidden p-4 sm:p-5">
           {/* Left column — image browser */}
-          <div className="flex flex-col gap-3 w-[55%] min-w-0">
+          <div className="flex flex-col gap-3 w-[70%] min-w-0">
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "images" | "logos")}>
-              <TabsList>
-                <TabsTrigger value="images">Images</TabsTrigger>
-                <TabsTrigger value="logos">Logos</TabsTrigger>
+              <TabsList className="w-full">
+                <TabsTrigger value="images" className="flex-1">
+                  Images
+                  {selectedImage !== null && (
+                    <Check className="ml-1.5 size-3 text-green-500" />
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="logos" className="flex-1">
+                  Logos
+                  {selectedLogo !== null && (
+                    <Check className="ml-1.5 size-3 text-green-500" />
+                  )}
+                </TabsTrigger>
               </TabsList>
             </Tabs>
 
             {/* Filters */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 min-h-8">
               {activeTab === "images" && (
                 <ToggleGroup
                   type="single"
@@ -373,46 +416,58 @@ export function PosterEditorDialog({
                   <ToggleGroupItem value="backdrops" size="sm">Backdrops</ToggleGroupItem>
                 </ToggleGroup>
               )}
-              <Toggle
-                pressed={textlessFilter}
-                onPressedChange={setTextlessFilter}
-                size="sm"
-              >
-                Textless
-              </Toggle>
+              {activeTab === "images" && (
+                <Toggle
+                  pressed={textlessFilter}
+                  onPressedChange={setTextlessFilter}
+                  size="sm"
+                >
+                  Textless
+                </Toggle>
+              )}
             </div>
 
             {/* Scrollable grid */}
-            <div className="flex-1 overflow-y-auto">
+            <ScrollArea className="flex-1 min-h-0">
+              <div className="@container p-1 pr-3">
               {imagesLoading ? (
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 @[280px]:grid-cols-3 @[370px]:grid-cols-4 @[460px]:grid-cols-5 gap-2">
                   {Array.from({ length: 9 }).map((_, i) => (
                     <Skeleton key={i} className="aspect-[2/3] rounded" />
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 @[280px]:grid-cols-3 @[370px]:grid-cols-4 @[460px]:grid-cols-5 gap-2">
                   {/* Upload card — always slot [0] */}
                   {activeTab === "images" ? (
                     <UploadCard
-                      tab="images"
                       isUploading={uploadingImage}
                       selected={selectedImage}
                       onUpload={(file) => void handleUpload(file, "images")}
                     />
                   ) : (
-                    <UploadCard
-                      tab="logos"
-                      isUploading={uploadingLogo}
-                      selected={selectedLogo}
-                      onUpload={(file) => void handleUpload(file, "logos")}
-                    />
+                    <>
+                      <UploadCard
+                        isUploading={uploadingLogo}
+                        selected={selectedLogo}
+                        onUpload={(file) => void handleUpload(file, "logos")}
+                      />
+                      <NoneCard
+                        isSelected={selectedLogo === null}
+                        onSelect={() => {
+                          if (selectedLogo?.source === "upload") {
+                            URL.revokeObjectURL(selectedLogo.blobUrl)
+                          }
+                          setSelectedLogo(null)
+                        }}
+                      />
+                    </>
                   )}
 
                   {/* TMDB thumbnails */}
                   {activeTab === "images" ? (
                     filteredImages.length === 0 && tmdbId !== null ? (
-                      <div className="col-span-2">
+                      <div className="col-span-full">
                         <Empty>
                           {textlessFilter
                             ? "No textless results — try disabling the Textless filter"
@@ -443,7 +498,7 @@ export function PosterEditorDialog({
                     )
                   ) : (
                     filteredLogos.length === 0 && tmdbId !== null ? (
-                      <div className="col-span-2">
+                      <div className="col-span-full">
                         <Empty>No matching logos found</Empty>
                       </div>
                     ) : (
@@ -471,16 +526,17 @@ export function PosterEditorDialog({
                   )}
                 </div>
               )}
-            </div>
+              </div>
+            </ScrollArea>
           </div>
 
           {/* Right column — preview */}
-          <div className="flex flex-col gap-3 w-[45%] min-w-0">
+          <div className="flex flex-col gap-3 w-[30%] min-w-0">
             <p className="text-sm font-medium shrink-0">Preview</p>
             <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md bg-muted">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={previewUrl ?? thumbUrl}
+                src={previewUrl ?? originalImageUrl}
                 className="w-full h-full object-cover"
                 alt="Poster preview"
               />
@@ -490,16 +546,6 @@ export function PosterEditorDialog({
                 </div>
               )}
             </div>
-            {selectedLogo?.source === "tmdb" && (
-              <p className="text-xs text-muted-foreground truncate">
-                Logo: {selectedLogo.path}
-              </p>
-            )}
-            {selectedLogo?.source === "upload" && (
-              <p className="text-xs text-muted-foreground">
-                Logo: uploaded file
-              </p>
-            )}
           </div>
         </div>
 
