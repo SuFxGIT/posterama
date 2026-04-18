@@ -38,7 +38,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 | `app/api/templates/route.ts` | **Create** — `GET` list of discovered templates |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | Modify — fetch MediaItem, build context, pass templateId |
 | `components/poster-editor-dialog.tsx` | Modify — template dropdown, pass templateId in preview POST |
-| `package.json` | Modify — add `jexl` + `@types/jexl` |
+| `package.json` | Modify — add `jexl` (ships its own types, no `@types/jexl` needed) |
 
 ---
 
@@ -230,6 +230,8 @@ export async function listTemplates(): Promise<{ id: string; name: string; descr
 
 Security: template IDs must match `/^[\w-]+$/` — reject any ID with path separators or dots before any file I/O.
 
+Caching: templates are **not cached**. Each call to `loadTemplate` reads and parses the file fresh. Templates are only loaded at generation time (not a hot path), so the cost is negligible and authors get immediate feedback when they edit a template.
+
 ---
 
 ## 8. `lib/template-context.ts`
@@ -261,7 +263,7 @@ All fields from `MediaItem` are included directly. Additionally these convenienc
   networkName: string | null   // first network name or null
   seasonList: SeasonSummary[]  // parsed seasons array
 
-  // Convenience booleans
+  // Convenience booleans (MediaItem.inProduction is stored as 0|1 integer — context builder converts to boolean)
   isTv: boolean
   isMovie: boolean
   isEnded: boolean
@@ -297,7 +299,11 @@ export function buildTemplateContext(params: {
 
 ## 9. `lib/template-engine.ts`
 
-Takes a loaded `Template` + `TemplateContext`, returns `string[]` of IM args (excluding the final `outPath`, which the caller appends).
+Takes a loaded `Template`, `TemplateContext`, and `posterPath` (absolute path to the resolved base image), returns `string[]` of IM args (excluding `-quality 95 -strip <outPath>`, which the caller appends).
+
+```ts
+export function runTemplate(template: Template, context: TemplateContext, posterPath: string): string[]
+```
 
 ### Process
 
@@ -324,7 +330,10 @@ ImageMagick settings (`-gravity`, `-fill`, `-stroke`, `-strokewidth`, `-font`, `
 
 ### `{{...}}` interpolation
 
-Simple regex: `/\{\{(.+?)\}\}/g`. Each match's inner expression is evaluated with jexl. Result coerced to string. If jexl throws, the step is skipped and the error is logged (not fatal).
+Simple regex: `/\{\{(.+?)\}\}/g`. Each match's inner expression is evaluated with jexl. Result coerced to string with these rules:
+- `null` or `undefined` → empty string `""` (never the literal string `"null"`)
+- numbers and booleans → their string representation
+- If jexl throws, the step is skipped and the error is logged (not fatal)
 
 ### jexl context
 
@@ -351,10 +360,10 @@ export type CompositeParams = {
 ```
 
 Logic change:
-- If `templateId` is provided: load template, build context, run engine → use engine's `string[]` as IM args
+- If `templateId` is provided: load template, build context (`buildTemplateContext`), run engine (`runTemplate(template, context, posterPath)`) → use engine's `string[]` as IM args, then append `-quality 95 -strip outPath`
 - If `templateId` is null/undefined: use existing hardcoded args (no behavior change)
 
-The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` and `logoPath` (resolved absolute paths) are passed into `buildTemplateContext`.
+The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged. `posterPath` is passed directly to `runTemplate`; `logoPath` is passed to `buildTemplateContext`.
 
 ---
 
