@@ -44,7 +44,7 @@ type PosterCardProps = {
   hasPoster: boolean
   isRefreshing?: boolean
   onDeleteFolder?: () => void
-  onEditPoster?: () => void  // RETAINED — existing prop; the grid does NOT pass this (already the case today); the dropdown item is rendered disabled
+  onEditPoster?: () => void
   isMatchEligible?: boolean
   onInfoClick?: () => void
   onMatchClick?: () => void
