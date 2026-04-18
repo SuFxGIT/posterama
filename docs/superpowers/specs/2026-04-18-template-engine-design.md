@@ -440,14 +440,18 @@ The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged
 
 ## 11. `GET /api/templates`
 
-Returns list of available templates. No auth required (same as other GET routes in the app).
+Returns all templates including invalid ones. No auth required (same as other GET routes in the app).
 
 Response:
 ```ts
-{ templates: { id: string; name: string; description: string }[] }
+{ templates: { id: string; name: string; description?: string; error?: string }[] }
 ```
 
-Empty array if `TEMPLATES_DIR` doesn't exist or contains no valid templates. Errors in individual templates are skipped.
+- Valid templates: `{ id, name, description? }` — no `error` field
+- Invalid templates: `{ id, name, error }` — `name` falls back to `id` if the YAML is so broken the name can't be read; `error` is the parse/validation error message
+- Empty array only if `TEMPLATES_DIR` doesn't exist; all discovered template directories are included regardless of validity
+
+`listTemplates()` implementation: scan `TEMPLATES_DIR` subdirectories; for each, attempt to call `loadTemplate(id)` — on success include the result, on failure catch the error and include the fallback entry.
 
 ---
 
@@ -497,9 +501,12 @@ When `templateId` is present:
 
 - New state: `selectedTemplateId: string` (default `""`)
 - `GET /api/templates` fetched on dialog open (via `useQuery`, staleTime: 5 min)
-- Template selector: a `<Select>` above the Generate Preview button with options: "No template" (value `""`) + one entry per discovered template (value = template id, label = template name)
+- Template selector: a `<Select>` above the Generate Preview button with options:
+  - "No template" (value `""`)
+  - One `<SelectItem>` per template — valid ones are selectable; invalid ones are `disabled` and grayed out with a tooltip showing the `error` message
 - `templateId` in the preview POST body: omitted when `selectedTemplateId` is `""`; otherwise set to `selectedTemplateId`; `title` (= `dirTitle`) always included when `templateId` is set
 - If template list is loading: selector shows loading state, Generate Preview remains available without `templateId`
+- Invalid templates cannot be selected, so `selectedTemplateId` is always either `""` or a valid template id when the user triggers preview
 
 ---
 
@@ -508,11 +515,13 @@ When `templateId` is present:
 | Scenario | Behaviour |
 |----------|-----------|
 | Template file not found | `posterComposite` throws → preview route returns 500 |
-| Template YAML invalid | Loader throws (logged) → 500 |
+| Template YAML invalid | `loadTemplate` throws → `listTemplates` catches and returns error entry; direct composite call returns 500 |
+| Template Zod validation fails | Same as YAML invalid |
 | jexl expression error in condition | Step skipped, error logged, generation continues |
 | jexl expression error in arg interpolation | Step skipped, error logged, generation continues |
 | `TEMPLATES_DIR` missing | `listTemplates()` returns `[]`, `GET /api/templates` returns `{ templates: [] }` |
 | Template ID fails regex | Loader throws immediately, no file I/O attempted |
+| Invalid template selected in UI | Impossible — `SelectItem` is `disabled`, cannot be selected |
 | IM process exits non-zero (missing font, bad resource path, etc.) | `execFile` throws → `posterComposite` throws → preview route returns 500; IM stderr logged |
 
 ---
