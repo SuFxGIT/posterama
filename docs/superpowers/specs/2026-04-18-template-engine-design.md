@@ -89,7 +89,7 @@ variables:
 steps:
   - name: "Add gradient overlay"
     args:
-      - "{{resourcesPath}}/overlays/gradient.png"
+      - "{{templateResources}}/overlays/gradient.png"
       - "-composite"
 
   - name: "Add status border"
@@ -135,7 +135,7 @@ steps:
     condition: "isTv and seasonCount != null and !isSeason"
     args:
       - "-font"
-      - "{{resourcesPath}}/fonts/MyFont.otf"
+      - "{{templateResources}}/fonts/MyFont.otf"
       - "-pointsize"
       - "45"
       - "-fill"
@@ -150,7 +150,7 @@ steps:
     condition: "isSeason and seasonName != null"
     args:
       - "-font"
-      - "{{resourcesPath}}/fonts/MyFont.otf"
+      - "{{templateResources}}/fonts/MyFont.otf"
       - "-pointsize"
       - "45"
       - "-fill"
@@ -231,7 +231,7 @@ Builds the context object passed to the engine. Two sources:
   logoPath: string | null  // absolute path to logo temp file, or null
   posterWidth: 1000
   posterHeight: 1500
-  resourcesPath: string    // absolute path to <TEMPLATES_DIR>/<id>/resources
+  templateResources: string    // absolute path to <TEMPLATES_DIR>/<id>/resources
   hasLogo: boolean
 }
 ```
@@ -316,7 +316,7 @@ All `TemplateContext` fields are available as top-level variables. Resolved `var
 
 - jexl evaluates expressions against a plain data object — no access to Node APIs, file system, or globals
 - Template IDs validated against `/^[\w-]+$/` before file I/O (in loader)
-- Path args inside templates (`{{posterPath}}`, `{{resourcesPath}}`) are set server-side, never from user input
+- Path args inside templates (`{{posterPath}}`, `{{templateResources}}`) are set server-side, never from user input
 
 ---
 
@@ -419,7 +419,7 @@ variables:
 steps:
   - name: "Gradient"
     args:
-      - "{{resourcesPath}}/overlays/gradient.png"
+      - "{{templateResources}}/overlays/gradient.png"
       - "-composite"
 
   - name: "Status border"
