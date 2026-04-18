@@ -23,7 +23,7 @@ const templateSchema = z.object({
   version: z.string().optional(),
   author: z.string().optional(),
   skipBaseNormalization: z.boolean().optional(),
-  variables: z.record(z.unknown()).optional(),
+  variables: z.record(z.string(), z.unknown()).optional(),
   steps: z
     .array(stepSchema)
     .refine(
