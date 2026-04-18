@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard, Clock, Loader2 } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -158,7 +158,30 @@ export function AppSidebar() {
           <SidebarGroupLabel>Templates</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {/* Populated once templates are added */}
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/templates"}
+                  tooltip="Templates"
+                >
+                  <Link href="/templates">
+                    <LayoutTemplate aria-hidden="true" />
+                    <span>Templates</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/repositories"}
+                  tooltip="Repositories"
+                >
+                  <Link href="/repositories">
+                    <GitBranch aria-hidden="true" />
+                    <span>Repositories</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
