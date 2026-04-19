@@ -118,7 +118,9 @@ export async function runTemplate(
           } catch {
             // source eval failed — fall through to default
           }
-          let resolved = keyStr && varDef.mappings[keyStr] ? varDef.mappings[keyStr] : varDef.default
+          let resolved = (keyStr !== null && keyStr !== "" && keyStr in varDef.mappings)
+            ? varDef.mappings[keyStr]
+            : varDef.default
           if (varDef.prefix) {
             const prefix = await interpolateArg(varDef.prefix, ctx)
             resolved = prefix + resolved

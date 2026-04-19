@@ -238,6 +238,25 @@ describe("variable resolution", () => {
     expect(args).toContain("/res/overlays/border-green.png")
   })
 
+  it("uses empty-string mapping value rather than falling back to default", async () => {
+    const template = makeTemplate({
+      variables: {
+        overlay: {
+          type: "map",
+          source: "status",
+          mappings: { "Returning Series": "" },
+          default: "fallback.png",
+        },
+      },
+      steps: [{ name: "s", args: ["{{overlay}}"] }],
+      stepCount: 1,
+    })
+    const args = await runTemplate(template, BASE_CTX, "/tmp/p.jpg")
+    // empty string is a valid explicit mapping; must not fall back to "fallback.png"
+    expect(args).toContain("")
+    expect(args).not.toContain("fallback.png")
+  })
+
   it("resolves expr variable and makes it available in steps", async () => {
     const template = makeTemplate({
       variables: {
