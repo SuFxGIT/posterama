@@ -550,12 +550,49 @@ When `templateId` is present:
 
 - New state: `selectedTemplateId: string` (default `""`)
 - `GET /api/templates` fetched on dialog open (via `useQuery`, staleTime: 5 min)
-- Template selector: a `<Select>` above the Generate Preview button with options:
-  - "No template" (value `""`)
-  - One `<SelectItem>` per template — valid ones are selectable; invalid ones are `disabled` and grayed out with a tooltip showing the `error` message
-- `templateId` in the preview POST body: omitted when `selectedTemplateId` is `""`; otherwise set to `selectedTemplateId`; `title` (= `dirTitle`) always included when `templateId` is set
-- If template list is loading: selector shows loading state, Generate Preview remains available without `templateId`
-- Invalid templates cannot be selected, so `selectedTemplateId` is always either `""` or a valid template id when the user triggers preview
+
+### Template selector UI
+
+Styled to match the TMDB search result list pattern from `dialog-search.tsx` (`SearchResultList` / `SearchSection`): a labelled section with a scrollable list of ghost-button rows, not a `<Select>` dropdown.
+
+Structure:
+```
+<p className="text-sm font-medium">Template</p>
+
+{/* Selected state — shown when selectedTemplateId !== "" */}
+<SelectedBadge label={selectedTemplate.name} onRemove={() => setSelectedTemplateId("")} />
+
+{/* Unselected state — shown when selectedTemplateId === "" */}
+<p className="text-sm text-muted-foreground">No template</p>
+
+{/* Always-visible scrollable list */}
+<div className="flex flex-col gap-0.5 max-h-40 overflow-y-auto">
+  {templates.map(t => (
+    <Button
+      key={t.id}
+      variant="ghost"
+      disabled={!!t.error}
+      className="h-auto justify-start py-1.5"
+      onClick={() => setSelectedTemplateId(t.id)}
+    >
+      <div className="flex flex-col items-start min-w-0">
+        <span className="text-sm truncate">{t.name}</span>
+        {t.description && <span className="text-xs text-muted-foreground truncate max-w-xs">{t.description}</span>}
+        {t.error && <span className="text-xs text-destructive truncate max-w-xs">{t.error}</span>}
+      </div>
+    </Button>
+  ))}
+</div>
+```
+
+- While `isLoading`: render a `<Skeleton>` in place of the list; Generate Preview remains available without a template
+- Invalid templates (`!!t.error`): row is rendered but `disabled` — error message shown in place of description
+- The entire template section is placed above the Generate Preview button, consistent with the layout of the TMDB image/logo sections
+
+### Preview POST body
+- `templateId`: omitted when `selectedTemplateId === ""`; otherwise set to `selectedTemplateId`
+- `title` (= `dirTitle`): always included when `templateId` is set
+- `selectedTemplateId` is always either `""` or a valid (non-error) id at submit time — invalid rows are `disabled`
 
 ---
 
@@ -570,7 +607,7 @@ When `templateId` is present:
 | jexl expression error in arg interpolation | Step skipped, error logged, generation continues |
 | `TEMPLATES_DIR` missing | `listTemplates()` returns `[]`, `GET /api/templates` returns `{ templates: [] }` |
 | Template ID fails regex | Loader throws immediately, no file I/O attempted |
-| Invalid template selected in UI | Impossible — `SelectItem` is `disabled`, cannot be selected |
+| Invalid template selected in UI | Impossible — ghost button row is `disabled`, cannot be clicked |
 | IM process exits non-zero (missing font, bad resource path, etc.) | `execFile` throws → `posterComposite` throws → preview route returns 500; IM stderr logged |
 
 ---
