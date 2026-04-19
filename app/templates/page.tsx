@@ -98,7 +98,7 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
 
   return (
     <div
-      className={cn("relative rounded-lg border overflow-hidden flex", template.error && "opacity-60")}
+      className={cn("relative border overflow-hidden flex", template.error && "opacity-60")}
       style={{ aspectRatio: "3/2" }}
     >
       {/* Thumbnail — left 40% */}
@@ -188,7 +188,7 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
 
 function TemplateCardSkeleton() {
   return (
-    <div className="rounded-lg border flex overflow-hidden" style={{ aspectRatio: "3/2" }}>
+    <div className="border flex overflow-hidden" style={{ aspectRatio: "3/2" }}>
       <Skeleton className="w-[40%] rounded-none" />
       <div className="flex flex-col gap-2 p-3 flex-1">
         <Skeleton className="h-3 w-3/4" />
