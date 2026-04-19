@@ -67,6 +67,7 @@ export function deleteTemplateRepo(id: string): void {
   const repo = getTemplateRepoById(id)
   if (!repo) return
   db.delete(templateRepos).where(eq(templateRepos.id, id)).run()
+  logger.info({ msg: "template_repo_deleted", repoId: id, url: repo.url, dirName: repo.dirName })
   const repoDir = join(TEMPLATES_REPOS_DIR, repo.dirName)
   try {
     rmSync(repoDir, { recursive: true, force: true })
@@ -81,8 +82,11 @@ export function deleteTemplateRepo(id: string): void {
 
 export async function syncTemplateRepo(repo: TemplateRepo): Promise<void> {
   const repoDir = join(TEMPLATES_REPOS_DIR, repo.dirName)
+  const isClone = !existsSync(repoDir)
+  logger.info({ msg: "template_repo_sync_start", repoId: repo.id, url: repo.url, op: isClone ? "clone" : "pull" })
+  const t0 = Date.now()
   try {
-    if (!existsSync(repoDir)) {
+    if (isClone) {
       mkdirSync(dirname(repoDir), { recursive: true })
       const git = simpleGit()
       await git.clone(repo.url, repoDir, ["--depth", "1"])
@@ -98,8 +102,10 @@ export async function syncTemplateRepo(repo: TemplateRepo): Promise<void> {
       .set({ lastSyncedAt: Date.now(), lastSyncError: null })
       .where(eq(templateRepos.id, repo.id))
       .run()
+    logger.info({ msg: "template_repo_sync_ok", repoId: repo.id, url: repo.url, op: isClone ? "clone" : "pull", ms: Date.now() - t0 })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
+    logger.error({ msg: "template_repo_sync_failed", repoId: repo.id, url: repo.url, op: isClone ? "clone" : "pull", ms: Date.now() - t0, err: message })
     db.update(templateRepos)
       .set({ lastSyncError: message })
       .where(eq(templateRepos.id, repo.id))
