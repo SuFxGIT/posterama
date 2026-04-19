@@ -2,19 +2,23 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { LayoutTemplate, MoreHorizontal } from "lucide-react"
+import { LayoutTemplate, MoreHorizontal, Search, ArrowUpAZ, ArrowDownAZ, X, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -44,6 +48,12 @@ interface TemplateEntry {
 }
 
 type FilterValue = "all" | "local" | "repos"
+type SortValue = "asc" | "desc"
+
+const SORT_OPTIONS: { value: SortValue; icon: React.ElementType; label: string }[] = [
+  { value: "asc", icon: ArrowUpAZ, label: "A → Z" },
+  { value: "desc", icon: ArrowDownAZ, label: "Z → A" },
+]
 
 // ---------------------------------------------------------------------------
 // Fetch helpers
@@ -88,12 +98,7 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
 
   return (
     <div
-      className={[
-        "relative border overflow-hidden flex",
-        template.error ? "opacity-60" : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      className={cn("relative rounded-lg border overflow-hidden flex", template.error && "opacity-60")}
       style={{ aspectRatio: "3/2" }}
     >
       {/* Thumbnail — left 40% */}
@@ -128,7 +133,7 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
           </p>
         )}
 
-        <div className="mt-auto space-y-1">
+          <div className="mt-auto flex flex-col gap-1">
           {/* Source badge */}
           {isLocal ? (
             <Badge variant="default" className="text-xs">Local</Badge>
@@ -221,6 +226,8 @@ const EMPTY_MESSAGES: Record<FilterValue, { title: string; description: string }
 export default function TemplatesPage() {
   const queryClient = useQueryClient()
   const [filter, setFilter] = React.useState<FilterValue>("all")
+  const [search, setSearch] = React.useState("")
+  const [sort, setSort] = React.useState<SortValue>("asc")
   const [deleteTarget, setDeleteTarget] = React.useState<string | null>(null)
 
   const { data: templates = [], isLoading } = useQuery({
@@ -248,13 +255,21 @@ export default function TemplatesPage() {
     onError: (err: Error) => toast.error(err.message),
   })
 
-  const filtered = templates.filter((t) => {
-    if (filter === "local") return t.id.startsWith("local/")
-    if (filter === "repos") return t.id.startsWith("repos/")
-    return true
-  })
+  const filtered = templates
+    .filter((t) => {
+      if (filter === "local") return t.id.startsWith("local/")
+      if (filter === "repos") return t.id.startsWith("repos/")
+      return true
+    })
+    .filter((t) => search === "" || t.name.toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => sort === "asc" ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name))
 
-  const emptyMsg = EMPTY_MESSAGES[filter]
+  const isFiltered = filter !== "all" || search !== ""
+  const activeSort = SORT_OPTIONS.find((o) => o.value === sort)!
+  const ActiveSortIcon = activeSort.icon
+  const emptyMsg = search
+    ? { title: "No templates match", description: "Try a different search term or clear the filters." }
+    : EMPTY_MESSAGES[filter]
 
   return (
     <div className="flex flex-1 flex-col">
@@ -264,19 +279,79 @@ export default function TemplatesPage() {
         <h1 className="text-sm font-medium">Templates</h1>
       </header>
 
-      <main id="main-content" className="flex flex-1 flex-col gap-4 p-6">
-        {/* Filter bar */}
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b shrink-0">
+        <div className="relative flex-1 min-w-40">
+          <Search
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search…"
+            className="pl-8"
+            aria-label="Search templates"
+          />
+        </div>
+
+        <Separator orientation="vertical" className="h-6" />
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm">
+              <ActiveSortIcon data-icon="inline-start" />
+              {activeSort.label}
+              <ChevronDown data-icon="inline-end" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuRadioGroup
+              value={sort}
+              onValueChange={(v) => setSort(v as SortValue)}
+            >
+              {SORT_OPTIONS.map(({ value, icon: Icon, label }) => (
+                <DropdownMenuRadioItem key={value} value={value}>
+                  <Icon />
+                  {label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Separator orientation="vertical" className="h-6" />
+
         <ToggleGroup
           type="single"
+          variant="outline"
           value={filter}
           onValueChange={(v) => v && setFilter(v as FilterValue)}
-          className="self-start"
+          aria-label="Filter by source"
         >
           <ToggleGroupItem value="all">All</ToggleGroupItem>
           <ToggleGroupItem value="local">Local</ToggleGroupItem>
           <ToggleGroupItem value="repos">From Repos</ToggleGroupItem>
         </ToggleGroup>
 
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => { setFilter("all"); setSearch("") }}
+          disabled={!isFiltered}
+          aria-label="Clear all filters"
+          className={cn(!isFiltered && "invisible pointer-events-none")}
+        >
+          <X data-icon="inline-start" />
+          Clear
+        </Button>
+
+        <span className="text-xs text-muted-foreground min-w-[7rem] text-right tabular-nums">
+          {templates.length > 0 ? `${filtered.length} of ${templates.length}` : ""}
+        </span>
+      </div>
+
+      <main id="main-content" className="flex flex-1 flex-col p-6">
         {/* Grid */}
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
