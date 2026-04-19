@@ -29,18 +29,22 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 
 ## 3. File Map
 
-| File | Action |
-|------|--------|
-| `lib/template-loader.ts` | **Create** — load and validate templates (no caching) |
-| `lib/template-context.ts` | **Create** — build context object from MediaItem + engine vars |
-| `lib/template-engine.ts` | **Create** — evaluate variables, conditions, interpolate args |
-| `lib/constants.ts` | Modify — add `TEMPLATES_DIR` |
-| `lib/poster-composite.ts` | Modify — accept `templateId` + `mediaItem` + `collection` + `seasonNumber` + `stepOverrides` + `collectionMemberCount`, delegate to engine |
-| `app/api/templates/route.ts` | **Create** — `GET` list of discovered templates |
-| `app/api/templates/[id]/route.ts` | **Create** — `GET` single template (id, name, description, steps with name + condition) |
-| `app/api/asset-folders/[id]/editor/preview/route.ts` | Modify — fetch MediaItem, build context, pass templateId |
-| `components/poster-editor-dialog.tsx` | Modify — template dropdown, pass templateId in preview POST |
-| `package.json` | Modify — add `jexl` (ships its own types, no `@types/jexl` needed), `number-to-words` + `@types/number-to-words` |
+| File | Status | Notes |
+|------|--------|-------|
+| `lib/template-loader.ts` | **Modify** — add full `variableSchema` | Currently uses `z.unknown()` placeholder for variables |
+| `lib/template-context.ts` | **Create** | New file |
+| `lib/template-engine.ts` | **Create** | New file |
+| `lib/constants.ts` | ✅ Done | `TEMPLATES_DIR`, `TEMPLATES_LOCAL_DIR`, `TEMPLATES_REPOS_DIR` all present |
+| `lib/poster-composite.ts` | **Modify** | Extend `CompositeParams`, delegate to engine when `templateId` set |
+| `app/api/templates/route.ts` | ✅ Done | `GET` list of discovered templates |
+| `app/api/templates/[id]/route.ts` | ✅ Done | `DELETE` local template; uses `[id]` + `decodeURIComponent` (not catch-all) |
+| `app/api/templates/[id]/thumb/route.ts` | ✅ Done | `GET` thumbnail; uses `[id]` + `decodeURIComponent` |
+| `app/api/templates/[id]/copy-to-local/route.ts` | ✅ Done | `POST` copy repo → local; uses `[id]` + `decodeURIComponent` |
+| `app/api/asset-folders/[id]/editor/preview/route.ts` | **Modify** | Extend body schema; fetch MediaItem/PlexCollection; pass templateId to composite |
+| `components/poster-editor-dialog.tsx` | **Modify** | Template dropdown, pass templateId in preview POST |
+| `package.json` | **Modify** | Add `jexl` (ships its own types), `number-to-words` + `@types/number-to-words` |
+
+> **Route naming note:** The templates-page-repos implementation used `[id]` segments with `decodeURIComponent` instead of Next.js catch-all `[...id]` segments. All engine spec routes referencing `[...id]` should be understood as the existing `[id]` + `decodeURIComponent` pattern.
 
 ---
 
@@ -48,16 +52,28 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 
 ```
 /config/templates/
-  MyTemplate/
-    template.yml
-    resources/
-      fonts/
-        MyFont.otf
-      overlays/
-        gradient.png
+  local/                          ← user-managed
+    MyTemplate/
+      template.yml
+      resources/
+        fonts/
+          MyFont.otf
+        overlays/
+          gradient.png
+  repos/                          ← managed by app (clone/pull)
+    owner/
+      single-template-repo/
+        .git/
+        template.yml              ← ID: repos/owner/single-template-repo
+        resources/
+      multi-template-repo/
+        .git/
+        DarkMatte/
+          template.yml            ← ID: repos/owner/multi-template-repo/DarkMatte
+          resources/
 ```
 
-Template ID = directory name. Arbitrary nesting inside `resources/` is allowed. The app scans `/config/templates/` at request time — no restart required when templates are added or removed.
+Template ID format: `local/<name>` or `repos/<owner>/<repo>` (single-template repo) or `repos/<owner>/<repo>/<template>` (multi-template repo). Validated against `TEMPLATE_ID_REGEX` before any file I/O. Arbitrary nesting inside `resources/` is allowed. The app scans at request time — no restart required.
 
 ---
 
@@ -195,7 +211,10 @@ steps:
 
 ### Zod schema (enforced by loader)
 
+The full schema lives in `lib/template-loader.ts`. The `variables` field currently uses `z.unknown()` as a placeholder — the engine spec implementation must replace it with the `variableSchema` discriminated union below. Do **not** duplicate this schema in `template-engine.ts`.
+
 ```ts
+// Replace the z.unknown() placeholder in lib/template-loader.ts:
 const variableSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("map"),
@@ -222,7 +241,7 @@ const templateSchema = z.object({
   version: z.string().optional(),
   author: z.string().optional(),
   skipBaseNormalization: z.boolean().optional(),  // see section 9
-  variables: z.record(variableSchema).optional(),
+  variables: z.record(variableSchema).optional(),  // replaces z.record(z.unknown())
   steps: z.array(stepSchema).refine(
     (steps) => new Set(steps.map((s) => s.name)).size === steps.length,
     { message: "Step names must be unique (required for stepOverrides to work correctly)" }
@@ -232,29 +251,36 @@ const templateSchema = z.object({
 
 ---
 
-## 6. `lib/constants.ts` addition
+## 6. `lib/constants.ts` — ✅ Done
+
+All three constants are already present:
 
 ```ts
 export const TEMPLATES_DIR = process.env.TEMPLATES_PATH ?? "/config/templates"
+export const TEMPLATES_LOCAL_DIR = join(TEMPLATES_DIR, "local")
+export const TEMPLATES_REPOS_DIR = join(TEMPLATES_DIR, "repos")
 ```
 
 ---
 
-## 7. `lib/template-loader.ts`
+## 7. `lib/template-loader.ts` — Modify (add variableSchema)
 
-Reads `<TEMPLATES_DIR>/<id>/template.yml`, parses YAML (`js-yaml`, already a transitive dep — verify at implementation time), validates with zod, and returns a typed `Template`.
+File exists. Reads `<TEMPLATES_DIR>/<id>/template.yml`, parses YAML (`js-yaml`), validates with zod, returns a typed `Template`.
 
-Exposes:
+Exported API (already implemented):
 ```ts
+export const TEMPLATE_ID_REGEX = /^(local\/[\w-]+|repos\/[\w-]+\/[\w-]+(\/[\w-]+)?)$/
 export async function loadTemplate(id: string): Promise<Template>
-export async function listTemplates(): Promise<{ id: string; name: string; description?: string; error?: string }[]>
+export async function listTemplates(): Promise<TemplateEntry[]>
 ```
 
-`listTemplates()` scans `TEMPLATES_DIR` for subdirectories containing `template.yml`, loads each. On success the summary `{ id, name, description? }` is included; on failure the error is caught, logged, and included as `{ id, name: id, error: <message> }` (consistent with §11). Other templates continue loading regardless.
+`listTemplates()` scans `TEMPLATES_LOCAL_DIR` and `TEMPLATES_REPOS_DIR`. Local templates: `local/<name>`. Repo templates: 3-level scan — `repos/<owner>/<repo>` (single-template) or `repos/<owner>/<repo>/<template>` (multi-template). On load failure: caught, logged, included as `{ id, name: id, error: <message> }`.
 
-Security: template IDs must match `/^[\w-]+$/` — reject any ID with path separators or dots before any file I/O.
+**Pending modification:** Replace `variables: z.record(z.unknown()).optional()` with the full `variableSchema` discriminated union (see §5). The `Template` type will automatically reflect the narrowed variable types via zod inference.
 
-Caching: templates are **not cached**. Each call to `loadTemplate` reads and parses the file fresh. Templates are only loaded at generation time (not a hot path), so the cost is negligible and authors get immediate feedback when they edit a template.
+Security: `TEMPLATE_ID_REGEX` enforced before any file I/O — rejects path separators outside the expected `local/` or `repos/` structure.
+
+Caching: templates are **not cached** — each `loadTemplate` call reads fresh from disk.
 
 ---
 
@@ -413,7 +439,7 @@ All transforms treat `null`/`undefined` input gracefully (return `null` or `''`)
 ### Security
 
 - jexl evaluates expressions against a plain data object — no access to Node APIs, file system, or globals
-- Template IDs validated against `/^[\w-]+$/` before file I/O (in loader)
+- Template IDs validated against `TEMPLATE_ID_REGEX` (`/^(local\/[\w-]+|repos\/[\w-]+\/[\w-]+(\/[\w-]+)?)$/`) before file I/O (in loader)
 - `{{logoPath}}` and `{{templateResources}}` are set server-side, never from user input — always use `logoPath` inside a `condition: "hasLogo"` step to avoid emitting the string `"null"`
 
 ---
@@ -459,9 +485,13 @@ Response:
 
 ---
 
-## 11b. `GET /api/templates/:id`
+## 11b. `GET /api/templates/[id]` — single template
+
+> Route file: `app/api/templates/[id]/route.ts` (already exists, currently only has `DELETE`). Add a `GET` handler to the same file.
 
 Returns a single template's metadata including its steps (needed by future editor UI for `stepOverrides` toggle panel). Calls `loadTemplate(id)` directly — does **not** call `listTemplates()`.
+
+The `id` param is `decodeURIComponent`-decoded before use (consistent with the existing `DELETE` handler).
 
 Response:
 ```ts
@@ -473,7 +503,7 @@ Response:
 }
 ```
 
-Returns 404 if template ID fails regex or file not found. Returns 500 if YAML invalid.
+Returns 404 if template ID fails `TEMPLATE_ID_REGEX` or file not found. Returns 500 if YAML invalid.
 
 ---
 
@@ -481,11 +511,13 @@ Returns 404 if template ID fails regex or file not found. Returns 500 if YAML in
 
 Request body gains optional `templateId`, `title`, `seasonNumber`, and `stepOverrides`:
 ```ts
+import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
+
 const bodySchema = z.object({
   image: imageSourceSchema,
   logo: imageSourceSchema.optional(),
   title: z.string().optional(), // poster directory name (e.g. "The Bear (2022)")
-  templateId: z.string().regex(/^[\w-]+$/).optional(),
+  templateId: z.string().regex(TEMPLATE_ID_REGEX).optional(),  // e.g. "local/DarkMatte" or "repos/owner/repo/DarkMatte"
   seasonNumber: z.number().int().positive().optional(),
   stepOverrides: z.record(z.boolean()).optional(), // step name → force on/off; unknown names silently ignored
 }).refine(
@@ -493,6 +525,8 @@ const bodySchema = z.object({
   { message: "title is required when templateId is set", path: ["title"] }
 )
 ```
+
+> **⚠ Bug fix:** The original spec used `.regex(/^[\w-]+$/)` which rejects all real template IDs (they contain `/`). Must use `TEMPLATE_ID_REGEX` from `lib/template-loader`.
 
 > `title` is already available in `poster-editor-dialog.tsx` as `dirTitle` (the poster directory name). It must be included in the POST body whenever `templateId` is set.
 
