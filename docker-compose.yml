@@ -15,7 +15,7 @@ services:
       ## Required: persistent data (database, thumbnails, templates, trash)
       - /path/to/config:/config
       ## Required: your media asset folders (poster files live here)
-      - /path/to/assets:/assets:ro
+      - /path/to/assets:/assets:rw
     environment:
       ## All variables below are optional — defaults shown
       # DB_PATH: /config/posterama.db
