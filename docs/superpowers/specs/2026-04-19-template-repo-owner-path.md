@@ -89,14 +89,20 @@ directory. The parent owner directory (`alsharad/`) is intentionally left in pla
 ```
 (4 segments max: `repos/<owner>/<reponame>/<template>`)
 
-`listTemplates()` repos branch — scan two levels deep:
+`listTemplates()` repos branch — add one extra level of traversal. The current code iterates
+a `[[prefix, dir], ...]` array covering both `local` and `repos` in one loop body — **only the
+`repos` branch gains a level; the `local` branch is unchanged.**
+
+New repos scan structure:
 ```
-repos/<owner>/           ← level 1: scan owner dirs
+repos/<owner>/           ← level 1: scan owner dirs  (new level)
   <reponame>/            ← level 2: scan repo dirs (git repo root)
     template.yml         → single-template repo: id = repos/<owner>/<reponame>
-    <template>/          ← level 3: scan template dirs
+    <template>/          ← level 3: scan template dirs (was level 2)
       template.yml       → multi-template repo: id = repos/<owner>/<reponame>/<template>
 ```
+
+The local branch continues to work as before (`local/<name>`).
 
 ### `lib/__tests__/template-repos.test.ts`
 
@@ -107,6 +113,20 @@ Add tests for the new segment extraction behaviour.
 
 Update fixture IDs from `repos/<reponame>/<template>` → `repos/<owner>/<reponame>/<template>`,
 and update the regex tests for the new 4-segment format.
+
+### `app/templates/page.tsx`
+
+`TemplateCard` derives the repo badge label as:
+```ts
+const repoDir = isLocal ? null : template.id.split("/")[1] ?? null
+```
+After the change, segment 1 is the **owner** — the badge would show only `"alsharad"` instead of
+`"alsharad/poster-templates"`. Fix:
+```ts
+const repoDir = isLocal ? null : (template.id.split("/").slice(1, 3).join("/") || null)
+```
+This correctly shows `"alsharad/poster-templates"` for a multi-template repo and
+`"alsharad/single-template"` for a single-template repo.
 
 ---
 
@@ -132,8 +152,13 @@ re-add the repo through the UI. This is acceptable since the feature is pre-prod
 
 - All existing unit tests for `deriveDirName` and `deriveUniqueDirName` pass after
   expectations are updated.
-- New `deriveDirName` tests cover: standard GitHub URL, `.git` suffix, trailing slash,
-  URL with only one path segment (returns `""`), SSH-style URL (`git@github.com:owner/repo.git`).
+- New `deriveDirName` tests cover:
+  - Standard HTTPS: `https://github.com/Alice/dark-theme` → `"alice/dark-theme"`
+  - `.git` suffix: `https://github.com/Alice/dark-theme.git` → `"alice/dark-theme"`
+  - Trailing slash: `https://github.com/Alice/dark-theme/` → `"alice/dark-theme"`
+  - SSH colon-style: `git@github.com:Alsharad/poster-templates.git` → `"alsharad/poster-templates"`
+  - Too few segments (only host + one part): `https://github.com/only-repo` → `""`
+  - Bare host: `https://github.com/` → `""`
 - `TEMPLATE_ID_REGEX` tests updated for new format.
 - `listTemplates()` mock tests updated with new ID fixtures.
 - No new integration tests needed — pure refactor of existing logic.
