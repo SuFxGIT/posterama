@@ -378,7 +378,9 @@ The `entries.push(...)` + error handler pattern currently appears twice in `list
 In `lib/template-loader.ts`, add the following function **immediately before** the `export async function listTemplates` line:
 
 ```typescript
-async function tryLoadEntry(id: string) {
+type TemplateEntry = { id: string; name: string; description?: string; version?: string; author?: string; stepCount?: number; error?: string }
+
+async function tryLoadEntry(id: string): Promise<TemplateEntry> {
   try {
     const t = await loadTemplate(id)
     return { id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount }
@@ -389,7 +391,16 @@ async function tryLoadEntry(id: string) {
 }
 ```
 
-Then replace the entire `for (const [prefix, dir] of roots)` loop body (lines 70–112, inside the loop) with the version below, which uses `tryLoadEntry` everywhere (eliminating all 3× duplication):
+Also update the `listTemplates` return type and `entries` declaration to use the new type alias:
+
+```typescript
+export async function listTemplates(): Promise<TemplateEntry[]> {
+  const entries: TemplateEntry[] = []
+```
+
+(This removes the repeated inline type and is the only change to the function signature.)
+
+Then replace the entire `for (const [prefix, dir] of roots)` loop — the complete `for` block from its declaration line through its closing `}` — with the version below, which uses `tryLoadEntry` everywhere (eliminating all 3× duplication):
 
 ```typescript
   for (const [prefix, dir] of roots) {
