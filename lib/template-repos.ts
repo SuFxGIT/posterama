@@ -1,5 +1,5 @@
-import { join } from "path"
-import { existsSync, rmSync } from "fs"
+import { dirname, join } from "path"
+import { existsSync, mkdirSync, rmSync } from "fs"
 import { eq } from "drizzle-orm"
 import simpleGit from "simple-git"
 import { db } from "@/lib/db"
@@ -83,6 +83,7 @@ export async function syncTemplateRepo(repo: TemplateRepo): Promise<void> {
   const repoDir = join(TEMPLATES_REPOS_DIR, repo.dirName)
   try {
     if (!existsSync(repoDir)) {
+      mkdirSync(dirname(repoDir), { recursive: true })
       const git = simpleGit()
       await git.clone(repo.url, repoDir, ["--depth", "1"])
     } else {
