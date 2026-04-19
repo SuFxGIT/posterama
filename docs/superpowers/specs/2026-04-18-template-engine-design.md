@@ -41,8 +41,9 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 | `app/api/templates/[id]/thumb/route.ts` | ✅ Done | `GET` thumbnail; uses `[id]` + `decodeURIComponent` |
 | `app/api/templates/[id]/copy-to-local/route.ts` | ✅ Done | `POST` copy repo → local; uses `[id]` + `decodeURIComponent` |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | **Modify** | Extend body schema; fetch MediaItem/PlexCollection; pass templateId to composite |
+| `components/ui/poster-result-row.tsx` | **Create** | Extract `PosterThumb` + `PosterResultRow` from `dialog-search.tsx` into a shared component; add `onError` state to `PosterThumb` for 404 fallback |
+| `components/dialog-search.tsx` | **Modify** | Replace internal `PosterThumb` + `PosterResultRow` with imports from `components/ui/poster-result-row.tsx` |
 | `components/poster-editor-dialog.tsx` | **Modify** | Template selector section, pass templateId in preview POST |
-| `components/dialog-search.tsx` | **Modify** | Add `onError` state to `PosterThumb` so 404 thumb URLs degrade to `ImageOff` placeholder |
 | `package.json` | **Modify** | Add `jexl` (ships its own types), `number-to-words` + `@types/number-to-words` |
 
 > **Route naming note:** The templates-page-repos implementation used `[id]` segments with `decodeURIComponent` instead of Next.js catch-all `[...id]` segments. All engine spec routes referencing `[...id]` should be understood as the existing `[id]` + `decodeURIComponent` pattern.
@@ -554,7 +555,7 @@ When `templateId` is present:
 
 ### Template selector UI
 
-Styled to match the TMDB search result list pattern from `dialog-search.tsx` (`SearchResultList` / `SearchSection`): a labelled section with a scrollable list of ghost-button rows, not a `<Select>` dropdown.
+A labelled section with a scrollable list of `PosterResultRow` rows (imported from `components/ui/poster-result-row.tsx`), not a `<Select>` dropdown. Shows all templates — no search input.
 
 Structure:
 ```
@@ -566,7 +567,7 @@ Structure:
 {/* Unselected state — shown when selectedTemplateId === "" */}
 <p className="text-sm text-muted-foreground">No template</p>
 
-{/* Always-visible scrollable list — uses PosterResultRow from dialog-search.tsx */}
+{/* Always-visible scrollable list */}
 <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto">
   {templates.map(t => (
     <PosterResultRow
@@ -581,7 +582,8 @@ Structure:
 </div>
 ```
 
-- `posterUrl`: pass `/api/templates/${encodeURIComponent(t.id)}/thumb` as `posterUrl`. `PosterThumb` (private in `dialog-search.tsx`) currently shows the placeholder only when `url` is `null`, not on HTTP 404. Add internal `errored` state to `PosterThumb` — set it via `<img onError>` — and render the `ImageOff` placeholder when either `url` is null or `errored` is true. No prop changes needed in `PosterResultRow` or any caller.
+- `PosterResultRow` imported from `components/ui/poster-result-row.tsx` (shared with `dialog-search.tsx`)
+- `PosterThumb` (internal to `poster-result-row.tsx`) has `errored` state set via `<img onError>` — renders `ImageOff` placeholder when `url` is null or image load fails (404)
 - Invalid templates: `disabled={true}`, error message shown as description text in destructive color
 
 - While `isLoading`: render a `<Skeleton>` in place of the list; Generate Preview remains available without a template
