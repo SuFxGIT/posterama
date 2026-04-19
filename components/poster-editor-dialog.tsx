@@ -16,8 +16,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import { Field } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
+
 import { PosterThumb } from "@/components/ui/poster-thumb"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -269,8 +268,16 @@ export function PosterEditorDialog({
   const [zoom, setZoom] = React.useState(1)
   const [croppedAreaPixels, setCroppedAreaPixels] = React.useState<Area | null>(null)
   const [previewLoaded, setPreviewLoaded] = React.useState(false)
-  const [selectedTemplateId, setSelectedTemplateId] = React.useState("")
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState(
+    () => localStorage.getItem("posterama:selectedTemplateId") ?? "",
+  )
   const [templateOpen, setTemplateOpen] = React.useState(false)
+
+  function selectTemplate(id: string) {
+    setSelectedTemplateId(id)
+    if (id) localStorage.setItem("posterama:selectedTemplateId", id)
+    else localStorage.removeItem("posterama:selectedTemplateId")
+  }
 
   React.useEffect(() => {
     return () => {
@@ -487,6 +494,77 @@ export function PosterEditorDialog({
         <div className="flex gap-4 flex-1 overflow-hidden p-4 sm:p-5">
           {/* Left column — image browser */}
           <div className="flex flex-col gap-3 w-[70%] min-w-0">
+            {/* Template selector */}
+            {templatesLoading ? (
+              <Skeleton className="h-9 w-full" />
+            ) : (
+              <Popover open={templateOpen} onOpenChange={setTemplateOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={templateOpen}
+                    className="w-full justify-between"
+                  >
+                    <span className="truncate">
+                      {selectedTemplate?.name ?? "No template"}
+                    </span>
+                    <ChevronsUpDown data-icon="inline-end" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search templates..." />
+                    <CommandList>
+                      <CommandEmpty>No templates found.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          value="No template"
+                          data-checked={selectedTemplateId === ""}
+                          onSelect={() => {
+                            selectTemplate("")
+                            setTemplateOpen(false)
+                          }}
+                        >
+                          No template
+                        </CommandItem>
+                        {templates.map((t) => (
+                          <CommandItem
+                            key={t.id}
+                            value={t.name}
+                            disabled={!!t.error}
+                            data-checked={selectedTemplateId === t.id}
+                            onSelect={() => {
+                              selectTemplate(t.id)
+                              setTemplateOpen(false)
+                            }}
+                          >
+                            <PosterThumb
+                              url={`/api/templates/${encodeURIComponent(t.id)}/thumb`}
+                              title={t.name}
+                            />
+                            <div className="flex flex-col min-w-0">
+                              <span className="truncate">{t.name}</span>
+                              {(t.description || t.error) && (
+                                <span
+                                  className={cn(
+                                    "text-xs truncate",
+                                    t.error ? "text-destructive" : "text-muted-foreground",
+                                  )}
+                                >
+                                  {t.error ?? t.description}
+                                </span>
+                              )}
+                            </div>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            )}
+
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "images" | "logos")}>
               <TabsList className="w-full">
                 <TabsTrigger value="images" className="flex-1">
@@ -675,80 +753,6 @@ export function PosterEditorDialog({
         <Separator className="shrink-0" />
 
         <DialogFooter className="p-4 sm:p-5 shrink-0 flex-col gap-3">
-          {/* Template selector */}
-          <Field className="w-full">
-            <Label>Template</Label>
-            {templatesLoading ? (
-              <Skeleton className="h-9 w-full" />
-            ) : (
-              <Popover open={templateOpen} onOpenChange={setTemplateOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    role="combobox"
-                    aria-expanded={templateOpen}
-                    className="w-full justify-between"
-                  >
-                    <span className="truncate">
-                      {selectedTemplate?.name ?? "No template"}
-                    </span>
-                    <ChevronsUpDown data-icon="inline-end" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search templates..." />
-                    <CommandList>
-                      <CommandEmpty>No templates found.</CommandEmpty>
-                      <CommandGroup>
-                        <CommandItem
-                          value="No template"
-                          data-checked={selectedTemplateId === ""}
-                          onSelect={() => {
-                            setSelectedTemplateId("")
-                            setTemplateOpen(false)
-                          }}
-                        >
-                          No template
-                        </CommandItem>
-                        {templates.map((t) => (
-                          <CommandItem
-                            key={t.id}
-                            value={t.name}
-                            disabled={!!t.error}
-                            data-checked={selectedTemplateId === t.id}
-                            onSelect={() => {
-                              setSelectedTemplateId(t.id)
-                              setTemplateOpen(false)
-                            }}
-                          >
-                            <PosterThumb
-                              url={`/api/templates/${encodeURIComponent(t.id)}/thumb`}
-                              title={t.name}
-                            />
-                            <div className="flex flex-col min-w-0">
-                              <span className="truncate">{t.name}</span>
-                              {(t.description || t.error) && (
-                                <span
-                                  className={cn(
-                                    "text-xs truncate",
-                                    t.error ? "text-destructive" : "text-muted-foreground",
-                                  )}
-                                >
-                                  {t.error ?? t.description}
-                                </span>
-                              )}
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            )}
-          </Field>
-
           {errorMessage && (
             <p className="text-sm text-destructive w-full text-right">{errorMessage}</p>
           )}
