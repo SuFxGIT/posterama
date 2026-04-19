@@ -84,7 +84,7 @@ interface TemplateCardProps {
 function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
   const [imgError, setImgError] = React.useState(false)
   const isLocal = template.id.startsWith("local/")
-  const repoDir = isLocal ? null : template.id.split("/")[1] ?? null
+  const repoDir = isLocal ? null : (template.id.split("/").slice(1, 3).join("/") || null)
 
   return (
     <div
