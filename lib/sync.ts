@@ -139,6 +139,9 @@ export async function syncFolder(
     ? allTitles.filter((t) => !manualSet.has(t))
     : allTitles.filter((t) => !matchedSet.has(t))
 
+  logger.info({ msg: "sync_folder_started", folderId, folderLabel: folder.label, force, targets: targets.length, total: allTitles.length })
+  const syncT0 = Date.now()
+
   // Build Plex TMDB map — best-effort; failure is non-fatal
   const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
   let plexMap: Record<string, number> = {}
@@ -257,6 +260,7 @@ export async function syncFolder(
   }
 
   refreshFolderStats(folderId)
+  logger.info({ msg: "sync_folder_completed", folderId, folderLabel: folder.label, targets: targets.length, matched, skipped, errors: errors.length, ms: Date.now() - syncT0 })
   return { matched, skipped, errors }
 }
 

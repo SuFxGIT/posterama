@@ -40,20 +40,22 @@ export async function GET(
   const sourcePath = join(titleDir, seasonFilename)
   const cachePath = seasonThumbCachePath(id, decodedTitle, seasonNumber)
 
+  const sourceStat = statSync(sourcePath)
   const cacheExists = existsSync(cachePath)
   const sourceNewer = cacheExists
-    ? statSync(sourcePath).mtimeMs > statSync(cachePath).mtimeMs
+    ? sourceStat.mtimeMs > statSync(cachePath).mtimeMs
     : false
 
   if (!cacheExists || sourceNewer) {
     try {
       mkdirSync(THUMBS_DIR, { recursive: true })
       const sharp = (await import("sharp")).default
+      const thumbT0 = Date.now()
       await sharp(sourcePath)
         .resize(THUMB_W, THUMB_H, { fit: "cover", position: "top" })
         .webp({ quality: THUMB_QUALITY })
         .toFile(cachePath)
-      logger.debug({ msg: "season_thumb_generated", folderId: id, title: decodedTitle, seasonNumber })
+      logger.debug({ msg: "season_thumb_generated", folderId: id, title: decodedTitle, seasonNumber, ms: Date.now() - thumbT0, sourceSizeKb: Math.round(sourceStat.size / 1024) })
     } catch (err) {
       logger.error({ msg: "season_thumb_generate_failed", folderId: id, title: decodedTitle, seasonNumber, err: err instanceof Error ? err.message : String(err) })
       return new NextResponse(null, { status: 500 })

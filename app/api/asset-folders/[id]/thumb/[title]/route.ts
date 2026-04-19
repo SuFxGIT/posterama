@@ -36,19 +36,21 @@ export async function GET(
   const cachePath = thumbCachePath(id, decodedTitle)
 
   // 5. Generate thumbnail if not cached or source is newer than cached thumb
+  const sourceStat = statSync(sourcePath)
   const cacheExists = existsSync(cachePath)
   const sourceNewer = cacheExists
-    ? statSync(sourcePath).mtimeMs > statSync(cachePath).mtimeMs
+    ? sourceStat.mtimeMs > statSync(cachePath).mtimeMs
     : false
   if (!cacheExists || sourceNewer) {
     try {
       mkdirSync(THUMBS_DIR, { recursive: true })
       const sharp = (await import("sharp")).default
+      const thumbT0 = Date.now()
       await sharp(sourcePath)
         .resize(THUMB_W, THUMB_H, { fit: "cover", position: "top" })
         .webp({ quality: THUMB_QUALITY })
         .toFile(cachePath)
-      logger.debug({ msg: "thumb_generated", folderId: id, title: decodedTitle })
+      logger.debug({ msg: "thumb_generated", folderId: id, title: decodedTitle, ms: Date.now() - thumbT0, sourceSizeKb: Math.round(sourceStat.size / 1024) })
     } catch (err) {
       logger.error({ msg: "thumb_generate_failed", folderId: id, title: decodedTitle, err: err instanceof Error ? err.message : String(err) })
       return new NextResponse(null, { status: 500 })

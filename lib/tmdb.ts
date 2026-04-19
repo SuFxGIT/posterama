@@ -100,15 +100,27 @@ async function tmdbFetch(
       .join("&")
 
   const cached = cacheGet(CACHE_NAME, cacheKey)
-  if (cached !== null) return cached
+  if (cached !== null) {
+    logger.debug({ msg: "tmdb_cache_hit", path })
+    return cached
+  }
 
   const url = new URL(`${TMDB_BASE}${path}`)
   url.searchParams.set("api_key", apiKey)
   for (const [k, v] of Object.entries(params)) {
     url.searchParams.set(k, v)
   }
+
+  const t0 = Date.now()
   const res = await fetch(url.toString())
-  if (!res.ok) throw new TmdbUpstreamError(res.status)
+  const ms = Date.now() - t0
+
+  if (!res.ok) {
+    logger.warn({ msg: "tmdb_fetch_error", path, status: res.status, ms })
+    throw new TmdbUpstreamError(res.status)
+  }
+
+  logger.debug({ msg: "tmdb_fetch_ok", path, status: res.status, ms })
   const data = (await res.json()) as unknown
   cacheSet(CACHE_NAME, cacheKey, data, ttlMs)
   return data
