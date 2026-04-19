@@ -43,7 +43,7 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 7. **Follow the shadcn radix-lyra preset.** All UI must be consistent with the preset's conventions. When in doubt, read the `shadcn` skill.
 
-   When building **new UI**, always apply the project theme faithfully — use the correct border-radius, spacing, shadows, and other visual properties as defined by the preset.
+   When building **new UI**, use shadcn components as-is. The radix-lyra preset sets border-radius, spacing, shadows, and all visual properties globally via CSS variables — do not add manual Tailwind classes for things the theme already controls.
 
    When doing **refactors, cleanups, or bug fixes**, only change what was explicitly requested. Do not add, remove, or adjust cosmetic classes (`rounded-lg`, `shadow`, spacing, etc.) as a side effect. Unsolicited styling changes break the design and are never safe.
 
