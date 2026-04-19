@@ -140,4 +140,31 @@ describe("GET /api/asset-folders/[id]/posters — race-condition paths", () => {
     expect(data[0].thumbUrl).toContain("?v=2000")
     expect(data[1].thumbUrl).toContain("?v=1000")
   })
+
+  it("returns hasPoster false and stats the directory when no poster file exists", async () => {
+    setupEmptyDb()
+    vi.mocked(readdir)
+      .mockResolvedValueOnce([makeDirent("With Poster (2000)"), makeDirent("No Poster (2001)")] as any) // outer
+      .mockResolvedValueOnce(["poster.jpg"] as any) // With Poster — has poster
+      .mockResolvedValueOnce(["fanart.jpg", "backdrop.jpg"] as any) // No Poster — no poster filenames
+    vi.mocked(stat)
+      .mockResolvedValueOnce({ mtimeMs: 1000 } as any) // With Poster — stat on poster file
+      .mockResolvedValueOnce({ mtimeMs: 2000 } as any) // No Poster — stat on directory
+
+    const res = await callGet()
+    const data = (res as any)._data
+
+    expect((res as any)._status).toBe(200)
+    expect(data).toHaveLength(2)
+
+    const withPoster = data.find((d: { dirTitle: string }) => d.dirTitle === "With Poster (2000)")
+    const noPoster = data.find((d: { dirTitle: string }) => d.dirTitle === "No Poster (2001)")
+
+    expect(withPoster.hasPoster).toBe(true)
+    expect(noPoster.hasPoster).toBe(false)
+    // stat is called twice — once per directory (on file or dir respectively)
+    expect(vi.mocked(stat)).toHaveBeenCalledTimes(2)
+    // for the no-poster directory, stat is called on the directory path itself
+    expect(vi.mocked(stat)).toHaveBeenCalledWith("/media/movies/No Poster (2001)")
+  })
 })
