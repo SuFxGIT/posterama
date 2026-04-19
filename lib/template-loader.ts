@@ -7,7 +7,7 @@ import { z } from "zod"
 import { TEMPLATES_DIR, TEMPLATES_LOCAL_DIR, TEMPLATES_REPOS_DIR } from "@/lib/constants"
 import { logger } from "@/lib/logger"
 
-export const TEMPLATE_ID_REGEX = /^(local\/[\w-]+|repos\/[\w-]+(\/[\w-]+)?)$/
+export const TEMPLATE_ID_REGEX = /^(local\/[\w-]+|repos\/[\w-]+\/[\w-]+(\/[\w-]+)?)$/
 
 // Zod schema — mirrors engine spec §5. Engine spec implementer extends this file with
 // context/rendering logic; do NOT duplicate this schema in template-engine.ts.
@@ -48,10 +48,20 @@ export async function loadTemplate(id: string): Promise<Template> {
   return { ...result, id, stepCount: result.steps.length }
 }
 
-export async function listTemplates(): Promise<
-  { id: string; name: string; description?: string; version?: string; author?: string; stepCount?: number; error?: string }[]
-> {
-  const entries: { id: string; name: string; description?: string; version?: string; author?: string; stepCount?: number; error?: string }[] = []
+type TemplateEntry = { id: string; name: string; description?: string; version?: string; author?: string; stepCount?: number; error?: string }
+
+async function tryLoadEntry(id: string): Promise<TemplateEntry> {
+  try {
+    const t = await loadTemplate(id)
+    return { id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount }
+  } catch (err) {
+    logger.warn({ err, id }, "Failed to load template")
+    return { id, name: id, error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export async function listTemplates(): Promise<TemplateEntry[]> {
+  const entries: TemplateEntry[] = []
 
   const roots: [string, string][] = [
     ["local", TEMPLATES_LOCAL_DIR],
@@ -61,49 +71,54 @@ export async function listTemplates(): Promise<
   for (const [prefix, dir] of roots) {
     if (!existsSync(dir)) continue
 
-    let subdirs: string[]
+    let level1Dirs: string[]
     try {
-      subdirs = (readdirSync(dir, { withFileTypes: true }) as Dirent[])
+      level1Dirs = (readdirSync(dir, { withFileTypes: true }) as Dirent[])
         .filter((e) => e.isDirectory() && !e.name.startsWith("."))
         .map((e) => e.name)
     } catch {
       continue
     }
 
-    for (const name of subdirs) {
-      const subPath = join(dir, name)
-      const topYml = join(subPath, "template.yml")
-
-      if (existsSync(topYml)) {
-        // Root template.yml — single template; subdirs not scanned further
-        const id = `${prefix}/${name}`
+    if (prefix === "local") {
+      // local/<name>/template.yml
+      for (const name of level1Dirs) {
+        if (!existsSync(join(dir, name, "template.yml"))) continue
+        entries.push(await tryLoadEntry(`local/${name}`))
+      }
+    } else {
+      // repos/<owner>/<reponame>/[<template>/]template.yml
+      for (const ownerName of level1Dirs) {
+        const ownerPath = join(dir, ownerName)
+        let repoDirs: string[]
         try {
-          const t = await loadTemplate(id)
-          entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
-        } catch (err) {
-          logger.warn({ err, id }, "Failed to load template")
-          entries.push({ id, name: id, error: err instanceof Error ? err.message : String(err) })
-        }
-      } else if (prefix === "repos") {
-        // Multi-template repo — scan one level deeper
-        let subTemplates: string[]
-        try {
-          subTemplates = (readdirSync(subPath, { withFileTypes: true }) as Dirent[])
+          repoDirs = (readdirSync(ownerPath, { withFileTypes: true }) as Dirent[])
             .filter((e) => e.isDirectory() && !e.name.startsWith("."))
             .map((e) => e.name)
         } catch {
           continue
         }
-        for (const tName of subTemplates) {
-          const tYml = join(subPath, tName, "template.yml")
-          if (!existsSync(tYml)) continue
-          const id = `repos/${name}/${tName}`
-          try {
-            const t = await loadTemplate(id)
-            entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
-          } catch (err) {
-            logger.warn({ err, id }, "Failed to load template")
-            entries.push({ id, name: id, error: err instanceof Error ? err.message : String(err) })
+
+        for (const repoName of repoDirs) {
+          const repoPath = join(ownerPath, repoName)
+
+          if (existsSync(join(repoPath, "template.yml"))) {
+            // Single-template repo: id = repos/<owner>/<reponame>
+            entries.push(await tryLoadEntry(`repos/${ownerName}/${repoName}`))
+          } else {
+            // Multi-template repo — scan one level deeper
+            let templateDirs: string[]
+            try {
+              templateDirs = (readdirSync(repoPath, { withFileTypes: true }) as Dirent[])
+                .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+                .map((e) => e.name)
+            } catch {
+              continue
+            }
+            for (const tName of templateDirs) {
+              if (!existsSync(join(repoPath, tName, "template.yml"))) continue
+              entries.push(await tryLoadEntry(`repos/${ownerName}/${repoName}/${tName}`))
+            }
           }
         }
       }
