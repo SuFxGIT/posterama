@@ -19,6 +19,3 @@ services:
       - DB_PATH=/config/posterama.db
       - LOG_LEVEL=debug
     restart: unless-stopped
-
-volumes:
-  posterama_config:
