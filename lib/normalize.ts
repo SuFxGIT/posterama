@@ -210,6 +210,9 @@ export async function normalizeFolders(
   let conflicts = 0
   let pruned = 0
 
+  logger.info({ msg: "normalize_started", runId, folders: total })
+  const t0 = Date.now()
+
   for (const folder of folders) {
     signal?.throwIfAborted()
 
@@ -461,5 +464,6 @@ export async function normalizeFolders(
     onProgress?.(++current, total)
   }
 
+  logger.info({ msg: "normalize_completed", runId, folders: total, renamed, merged, skipped, conflicts, pruned, ms: Date.now() - t0 })
   return { renamed, merged, skipped, conflicts, pruned }
 }
