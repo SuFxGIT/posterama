@@ -1486,6 +1486,7 @@ export async function GET(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     if (msg.includes("not found")) return new NextResponse(null, { status: 404 })
+    logger.error({ err, id }, "Failed to load template")
     return NextResponse.json({ error: "Failed to load template" }, { status: 500 })
   }
 }
@@ -1533,7 +1534,7 @@ import { NextResponse } from "next/server"
 import { join } from "path"
 import { z } from "zod"
 import { nanoid } from "nanoid"
-import { eq, and, count } from "drizzle-orm"
+import { eq, and, sql } from "drizzle-orm"
 import { db, getAssetFolderById } from "@/lib/db"
 import { posterMatches, mediaItems, plexCollections, collectionMembers } from "@/lib/schema"
 import { THUMBS_DIR, PREVIEW_FILE_PREFIX, UPLOAD_FILE_PREFIX } from "@/lib/constants"
@@ -1623,7 +1624,7 @@ export async function POST(
 
       if (collection) {
         const result = db
-          .select({ count: count() })
+          .select({ count: sql<number>`COUNT(*)` })
           .from(collectionMembers)
           .where(eq(collectionMembers.collectionId, collection.id))
           .get()
@@ -1808,8 +1809,16 @@ import {
 } from "@/components/ui/command"
 import { Field } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
-import { ChevronsUpDown } from "lucide-react"
 import { PosterThumb } from "@/components/ui/poster-thumb"
+
+Add `ChevronsUpDown` to the **existing** lucide-react import line:
+
+```ts
+// Before:
+import { Ban, Check, Upload } from "lucide-react"
+// After:
+import { Ban, Check, ChevronsUpDown, Upload } from "lucide-react"
+```
 ```
 
 - [ ] **Step 3: Add TemplateEntry type and state**
@@ -1825,7 +1834,7 @@ type TemplateEntry = {
 }
 ```
 
-Inside the `PosterEditorDialogContent` component, after the existing state declarations (e.g. near `previewKey`), add:
+Inside the `PosterEditorDialog` component, after the existing state declarations (e.g. near `previewKey`), add:
 
 ```ts
 const [selectedTemplateId, setSelectedTemplateId] = React.useState("")
@@ -1844,7 +1853,6 @@ const { data: templatesData, isLoading: templatesLoading } = useQuery({
       .then((r) => r.json() as Promise<{ templates: TemplateEntry[] }>)
       .then((d) => d.templates),
   staleTime: 5 * 60 * 1000,
-  enabled: true,
 })
 const templates = templatesData ?? []
 const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
@@ -1946,7 +1954,23 @@ In the JSX, locate the `<DialogFooter>` element. Add the template `<Field>` bloc
     <p className="text-sm text-destructive w-full text-right">{errorMessage}</p>
   )}
   <div className="flex gap-2 justify-end">
-    {/* existing Cancel / Generate Preview / Save buttons unchanged */}
+    <Button variant="outline" onClick={() => onOpenChange(false)}>
+      Cancel
+    </Button>
+    <Button
+      disabled={selectedImage === null || croppedAreaPixels === null || phase === "generating" || phase === "saving"}
+      onClick={() => previewMutation.mutate()}
+    >
+      {phase === "generating" && <Spinner data-icon="inline-start" />}
+      Generate Preview
+    </Button>
+    <Button
+      disabled={phase !== "previewed"}
+      onClick={() => saveMutation.mutate()}
+    >
+      {phase === "saving" && <Spinner data-icon="inline-start" />}
+      Save
+    </Button>
   </div>
 </DialogFooter>
 ```
