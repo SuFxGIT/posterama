@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { readdirSync, existsSync, statSync } from "fs"
+import { readdir, stat } from "fs/promises"
 import { join } from "path"
 import { and, eq } from "drizzle-orm"
 import { db, getAssetFolderById } from "@/lib/db"
@@ -21,7 +21,7 @@ export async function GET(
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
 
-    const entries = readdirSync(folder.path, { withFileTypes: true })
+    const entries = await readdir(folder.path, { withFileTypes: true })
 
     const matchRows = db
       .select({
@@ -50,49 +50,66 @@ export async function GET(
 
     const collectionSet = new Set(collectionRows.map((r) => r.title))
 
-    const posters: PosterItem[] = entries
-      .filter((e) => e.isDirectory())
-      .map((e) => {
-        const posterFile = POSTER_FILENAMES.find((name) =>
-          existsSync(join(folder.path, e.name, name))
-        )
-        const mtime = posterFile
-          ? statSync(join(folder.path, e.name, posterFile)).mtimeMs
-          : statSync(join(folder.path, e.name)).mtimeMs
+    const posters = (
+      await Promise.all(
+        entries
+          .filter((e) => e.isDirectory())
+          .map(async (e): Promise<PosterItem | null> => {
+            const dirPath = join(folder.path, e.name)
 
-        const match = matchMap.get(e.name)
-        const isPlexCollection = collectionSet.has(e.name)
-        const parsed = parseDirectoryTitle(e.name)
-        const isCollection = isPlexCollection || parsed.strategy === "none"
-        let displayTitle: string
-        let year: number | null
-        let isMatched: boolean
+            // 1 readdir (names only) — find poster file in-memory
+            let files: string[] = []
+            try {
+              files = await readdir(dirPath)
+            } catch {
+              return null // directory vanished between outer readdir and now
+            }
+            const posterFile = POSTER_FILENAMES.find((n) => files.includes(n))
 
-        if (isPlexCollection) {
-          displayTitle = e.name
-          year = null
-          isMatched = true
-        } else if (match) {
-          displayTitle = match.mediaTitle
-          year = match.year
-          isMatched = true
-        } else {
-          displayTitle = parsed.strategy === "search" ? parsed.title : e.name
-          year = parsed.strategy === "search" ? parsed.year : null
-          isMatched = false
-        }
+            // 1 stat for mtime — on poster file if present, directory otherwise
+            const statTarget = posterFile ? join(dirPath, posterFile) : dirPath
+            let mtime: number
+            try {
+              mtime = (await stat(statTarget)).mtimeMs
+            } catch {
+              return null // file/dir vanished between readdir and stat
+            }
 
-        return {
-          dirTitle: e.name,
-          displayTitle,
-          year,
-          isMatched,
-          isCollection,
-          thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}?v=${mtime}`,
-          hasPoster: !!posterFile,
-          modifiedAt: mtime,
-        } satisfies PosterItem
-      })
+            const match = matchMap.get(e.name)
+            const isPlexCollection = collectionSet.has(e.name)
+            const parsed = parseDirectoryTitle(e.name)
+            const isCollection = isPlexCollection || parsed.strategy === "none"
+            let displayTitle: string
+            let year: number | null
+            let isMatched: boolean
+
+            if (isPlexCollection) {
+              displayTitle = e.name
+              year = null
+              isMatched = true
+            } else if (match) {
+              displayTitle = match.mediaTitle
+              year = match.year
+              isMatched = true
+            } else {
+              displayTitle = parsed.strategy === "search" ? parsed.title : e.name
+              year = parsed.strategy === "search" ? parsed.year : null
+              isMatched = false
+            }
+
+            return {
+              dirTitle: e.name,
+              displayTitle,
+              year,
+              isMatched,
+              isCollection,
+              thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}?v=${mtime}`,
+              hasPoster: !!posterFile,
+              modifiedAt: mtime,
+            } satisfies PosterItem
+          })
+      )
+    ).filter((p): p is PosterItem => p !== null)
       .sort((a, b) => a.dirTitle.localeCompare(b.dirTitle))
 
     return NextResponse.json(posters)
