@@ -3,8 +3,12 @@ import { execFile as execFileCb } from "child_process"
 import { promisify } from "util"
 import { mkdtempSync, rmSync, writeFileSync } from "fs"
 import { join, sep } from "path"
-import { THUMBS_DIR, TMDB_IMAGE_BASE, UPLOAD_FILE_PREFIX } from "@/lib/constants"
+import { THUMBS_DIR, TMDB_IMAGE_BASE, UPLOAD_FILE_PREFIX, TEMPLATES_DIR } from "@/lib/constants"
 import { logger } from "@/lib/logger"
+import { loadTemplate } from "@/lib/template-loader"
+import { buildTemplateContext } from "@/lib/template-context"
+import { runTemplate } from "@/lib/template-engine"
+import type { MediaItem, PlexCollection } from "@/lib/schema"
 
 const execFile = promisify(execFileCb)
 
@@ -16,6 +20,12 @@ export type CompositeParams = {
   image: ImageSource
   logo?: ImageSource
   outPath: string
+  templateId?: string
+  mediaItem?: MediaItem | null
+  collection?: PlexCollection | null
+  seasonNumber?: number | null
+  stepOverrides?: Record<string, boolean>
+  collectionMemberCount?: number | null
 }
 
 async function downloadTo(url: string, dest: string): Promise<void> {
@@ -40,7 +50,10 @@ function validateLocalKey(key: string): string {
 }
 
 export async function posterComposite(params: CompositeParams): Promise<void> {
-  const { image, logo, outPath } = params
+  const {
+    image, logo, outPath,
+    templateId, mediaItem, collection, seasonNumber, stepOverrides, collectionMemberCount,
+  } = params
   const tempDir = mkdtempSync(join(THUMBS_DIR, "composite-"))
 
   try {
@@ -64,25 +77,42 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
       }
     }
 
-    // Build ImageMagick args — each token is a separate array element (no shell injection)
-    const args: string[] = [
-      basePath,
-      "-resize", "1000x1500^",
-      "-gravity", "Center",
-      "-extent", "1000x1500",
-      "+repage",
-      ...(logoPath ? [
-        "(",
-        logoPath,
-        "-resize", "700x300",
-        ")",
+    let args: string[]
+
+    if (templateId) {
+      const templateDir = join(TEMPLATES_DIR, templateId)
+      const template = await loadTemplate(templateId)
+      const context = buildTemplateContext({
+        templateDir,
+        mediaItem: mediaItem ?? null,
+        collection: collection ?? null,
+        logoPath: logoPath ?? null,
+        seasonNumber: seasonNumber ?? null,
+        collectionMemberCount: collectionMemberCount ?? null,
+      })
+      const engineArgs = await runTemplate(template, context, basePath, stepOverrides)
+      args = [...engineArgs, "-quality", "95", "-strip", outPath]
+    } else {
+      // Hardcoded fallback (no template)
+      args = [
+        basePath,
+        "-resize", "1000x1500^",
         "-gravity", "Center",
-        "-composite",
-      ] : []),
-      "-quality", "95",
-      "-strip",
-      outPath,
-    ]
+        "-extent", "1000x1500",
+        "+repage",
+        ...(logoPath ? [
+          "(",
+          logoPath,
+          "-resize", "700x300",
+          ")",
+          "-gravity", "Center",
+          "-composite",
+        ] : []),
+        "-quality", "95",
+        "-strip",
+        outPath,
+      ]
+    }
 
     await execFile("convert", args)
     logger.debug({ msg: "poster_composite_ok", outPath })
