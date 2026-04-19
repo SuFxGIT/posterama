@@ -3,8 +3,35 @@ import { NextResponse } from "next/server"
 import { join, sep } from "path"
 import { existsSync, rmSync } from "fs"
 import { TEMPLATES_DIR, TEMPLATES_LOCAL_DIR } from "@/lib/constants"
-import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
+import { TEMPLATE_ID_REGEX, loadTemplate } from "@/lib/template-loader"
 import { logger } from "@/lib/logger"
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const id = decodeURIComponent((await params).id)
+
+  if (!TEMPLATE_ID_REGEX.test(id)) {
+    return NextResponse.json({ error: "Invalid template ID" }, { status: 400 })
+  }
+
+  try {
+    const template = await loadTemplate(id)
+    return NextResponse.json({
+      id,
+      name: template.name,
+      description: template.description,
+      steps: template.steps.map((s) => ({ name: s.name, condition: s.condition })),
+    })
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Template not found:")) {
+      return NextResponse.json({ error: "Template not found" }, { status: 404 })
+    }
+    logger.error({ err, id }, "Failed to load template")
+    return NextResponse.json({ error: "Failed to load template" }, { status: 500 })
+  }
+}
 
 export async function DELETE(
   _request: Request,
