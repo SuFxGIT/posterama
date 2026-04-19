@@ -111,6 +111,8 @@ const posters = (
 - Filtering nulls after `Promise.all` via `.filter((p): p is PosterItem => p !== null)` handles both cases.
 - Top-level `catch` already present — keep it for unexpected errors (e.g., the outer `readdir` on `folder.path` failing).
 
+> **Note on error behaviour:** The original implementation's `statSync` could throw for a vanishing directory, causing the entire request to return a 500. The new implementation returns `null` for any per-directory error (directory or file vanished between reads) and silently drops those entries, returning a 200 with partial results. This is strictly better behaviour for a concurrent filesystem — an entry that disappeared mid-scan is not an error.
+
 ---
 
 ## Testing
