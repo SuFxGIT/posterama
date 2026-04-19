@@ -8,10 +8,9 @@ import { logger } from "@/lib/logger"
 
 export async function DELETE(
   _request: Request,
-  { params }: { params: Promise<{ id: string[] }> }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id: segments } = await params
-  const id = segments.join("/")
+  const id = decodeURIComponent((await params).id)
 
   if (!TEMPLATE_ID_REGEX.test(id) || !id.startsWith("local/")) {
     return NextResponse.json(

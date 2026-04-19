@@ -7,10 +7,9 @@ import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ id: string[] }> }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id: segments } = await params
-  const id = segments.join("/")
+  const id = decodeURIComponent((await params).id)
 
   if (!TEMPLATE_ID_REGEX.test(id)) {
     return new NextResponse(null, { status: 404 })

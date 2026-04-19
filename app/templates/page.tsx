@@ -57,12 +57,12 @@ async function fetchTemplates(): Promise<TemplateEntry[]> {
 }
 
 async function deleteTemplate(id: string): Promise<void> {
-  const res = await fetch(`/api/templates/${id}`, { method: "DELETE" })
+  const res = await fetch(`/api/templates/${encodeURIComponent(id)}`, { method: "DELETE" })
   if (!res.ok && res.status !== 404) throw new Error("Failed to delete template")
 }
 
 async function copyToLocal(id: string): Promise<string> {
-  const res = await fetch(`/api/templates/${id}/copy-to-local`, { method: "POST" })
+  const res = await fetch(`/api/templates/${encodeURIComponent(id)}/copy-to-local`, { method: "POST" })
   if (!res.ok) {
     const data = (await res.json()) as { error?: string }
     throw new Error(data.error ?? "Failed to copy template")
@@ -98,11 +98,12 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
     >
       {/* Thumbnail — left 40% */}
       <div className="w-[40%] shrink-0 bg-muted flex items-center justify-center overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         {imgError ? (
           <LayoutTemplate className="size-10 text-muted-foreground" aria-hidden="true" />
         ) : (
           <img
-            src={`/api/templates/${template.id}/thumb`}
+            src={`/api/templates/${encodeURIComponent(template.id)}/thumb`}
             alt=""
             className="w-full h-full object-cover object-center"
             onError={() => setImgError(true)}

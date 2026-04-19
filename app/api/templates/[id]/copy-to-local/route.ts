@@ -8,10 +8,9 @@ import { logger } from "@/lib/logger"
 
 export async function POST(
   _request: Request,
-  { params }: { params: Promise<{ id: string[] }> }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id: segments } = await params
-  const id = segments.join("/")
+  const id = decodeURIComponent((await params).id)
 
   if (!TEMPLATE_ID_REGEX.test(id) || !id.startsWith("repos/")) {
     return NextResponse.json(
@@ -26,7 +25,7 @@ export async function POST(
   }
 
   // Derive destination name: last segment of template ID
-  const baseName = segments.at(-1)!
+  const baseName = id.split("/").at(-1)!
   let destName = baseName
   let counter = 2
   while (existsSync(join(TEMPLATES_LOCAL_DIR, destName))) {
