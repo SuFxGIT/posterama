@@ -89,7 +89,7 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
   return (
     <div
       className={[
-        "relative rounded-lg border overflow-hidden flex",
+        "relative border overflow-hidden flex",
         template.error ? "opacity-60" : "",
       ]
         .filter(Boolean)
@@ -279,7 +279,7 @@ export default function TemplatesPage() {
 
         {/* Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {Array.from({ length: 4 }).map((_, i) => (
               <TemplateCardSkeleton key={i} />
             ))}
@@ -295,7 +295,7 @@ export default function TemplatesPage() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {filtered.map((t) => (
               <TemplateCard
                 key={t.id}
