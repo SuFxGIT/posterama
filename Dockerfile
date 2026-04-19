@@ -29,16 +29,26 @@ FROM node:24-slim AS runner
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends imagemagick && rm -rf /var/lib/apt/lists/*
+# imagemagick: poster composite rendering
+# git + ca-certificates: template repository sync (simpleGit clone/pull)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      imagemagick \
+      git \
+      ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3000 \
+    PORT=5174 \
     HOSTNAME=0.0.0.0
 
 # Unraid convention: nobody:users (UID 99 / GID 100) matches host volume ownership
 RUN groupadd --system --gid 100 users && \
     useradd --system --uid 99 --gid 100 --no-create-home nobody || true
+
+# Pre-create volume mount points with correct ownership
+RUN mkdir -p /config /assets && chown 99:100 /config /assets
 
 COPY --from=builder --chown=99:100 /app/.next/standalone ./
 COPY --from=builder --chown=99:100 /app/.next/static ./.next/static
@@ -46,9 +56,9 @@ COPY --from=builder --chown=99:100 /app/public ./public
 
 USER 99
 
-EXPOSE 3000
+EXPOSE 5174
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD node -e "fetch('http://localhost:3000').then(()=>process.exit(0)).catch(()=>process.exit(1))"
+    CMD node -e "fetch('http://localhost:5174').then(()=>process.exit(0)).catch(()=>process.exit(1))"
 
 CMD ["node", "server.js"]

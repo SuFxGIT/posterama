@@ -9,9 +9,16 @@ import type { UpdateSettingsInput } from "./validators"
 
 const DB_PATH = process.env.DB_PATH ?? "/config/posterama.db"
 
-const sqlite = new Database(DB_PATH)
-sqlite.pragma("journal_mode = WAL")
+// During `next build`, 23 workers import this module concurrently. Using an
+// in-memory DB per worker avoids migration races on the shared file.
+const isBuilding = process.env.NEXT_PHASE === "phase-production-build"
+
+const sqlite = new Database(isBuilding ? ":memory:" : DB_PATH)
 sqlite.pragma("foreign_keys = ON")
+if (!isBuilding) {
+  sqlite.pragma("journal_mode = WAL")
+  sqlite.pragma("busy_timeout = 30000")
+}
 
 export const db = drizzle(sqlite, { schema })
 
