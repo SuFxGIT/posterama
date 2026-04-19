@@ -43,7 +43,9 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 7. **Follow the shadcn radix-lyra preset.** All UI must be consistent with the preset's conventions. When in doubt, read the `shadcn` skill.
 
-   **Never add unsolicited visual styling** (e.g. `rounded-lg`, `shadow`, spacing tweaks) during compliance cleanups or refactors. Only change what was explicitly requested. Adding cosmetic classes is a breaking change to the design — it is never "safe" or "better".
+   When building **new UI**, always apply the project theme faithfully — use the correct border-radius, spacing, shadows, and other visual properties as defined by the preset.
+
+   When doing **refactors, cleanups, or bug fixes**, only change what was explicitly requested. Do not add, remove, or adjust cosmetic classes (`rounded-lg`, `shadow`, spacing, etc.) as a side effect. Unsolicited styling changes break the design and are never safe.
 
 8. **Every task in a plan must name its skills.** When `writing-plans` produces a plan, each task block must contain a `**Skills:**` field listing every applicable skill from the table below, and a `Load skills` first step instructing the worker to read those skills in full. Use `none` only when no skill applies (and omit the load step in that case). Plans that skip this are invalid.
 
