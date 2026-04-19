@@ -44,3 +44,4 @@ pnpm-debug.log*
 
 # testing
 /coverage
+.agents/external-references/posterama-templates/
