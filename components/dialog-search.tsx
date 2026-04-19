@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, X } from "lucide-react"
+import { X } from "lucide-react"
+import { PosterThumb } from "@/components/ui/poster-thumb"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -36,19 +37,6 @@ export function SelectedBadge({ label, onRemove }: { label: string; onRemove: ()
       >
         <X />
       </Button>
-    </div>
-  )
-}
-
-// ─── PosterThumb ──────────────────────────────────────────────────────────────
-
-function PosterThumb({ url, title }: { url: string | null; title: string }) {
-  return url ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt={title} className="h-20 w-[53px] shrink-0 rounded object-cover" />
-  ) : (
-    <div className="flex h-20 w-[53px] shrink-0 items-center justify-center rounded bg-muted">
-      <ImageOff className="size-4 text-muted-foreground" aria-hidden="true" />
     </div>
   )
 }
