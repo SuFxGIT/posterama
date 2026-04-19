@@ -161,13 +161,13 @@ cd /mnt/user/projects/git/posterama && npx vitest run lib/__tests__/template-rep
 
 Expected: all PASS.
 
-- [ ] **Step 3: Run full test suite — expect no regressions**
+- [ ] **Step 3: Run full test suite — expect all pass**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npx vitest run 2>&1 | tail -20
 ```
 
-Expected: same pass count as before (165 tests); the `deriveUniqueDirName` tests may now fail in `template-repos.test.ts` — those are the only expected failures since the old tests expected single-segment output. All other suites green.
+Expected: all PASS. Task 1 already updated all `template-repos.test.ts` expectations to the new 2-segment format, so everything should be green.
 
 - [ ] **Step 4: Commit**
 
@@ -187,35 +187,16 @@ git commit -m "feat(template-repos): deriveDirName returns owner/repo two-segmen
 
 `repoDir` is now `repos/alsharad/poster-templates` — the parent `repos/alsharad/` must be created before `git.clone` is called.
 
-- [ ] **Step 1: Add `mkdirSync` import**
+- [ ] **Step 1: Update imports**
 
-In `lib/template-repos.ts`, update the `fs` import on line 2 from:
-
-```typescript
-import { existsSync, rmSync } from "fs"
-```
-
-to:
-
-```typescript
-import { existsSync, mkdirSync, rmSync } from "fs"
-```
-
-- [ ] **Step 2: Add `dirname` import**
-
-Update the `path` import on line 1 from:
-
-```typescript
-import { join } from "path"
-```
-
-to:
+In `lib/template-repos.ts`, update the two import lines at the top:
 
 ```typescript
 import { dirname, join } from "path"
+import { existsSync, mkdirSync, rmSync } from "fs"
 ```
 
-- [ ] **Step 3: Add `mkdirSync` call before clone**
+- [ ] **Step 2: Add `mkdirSync` call before clone**
 
 In `syncTemplateRepo`, locate the clone branch (currently `if (!existsSync(repoDir)) {`). Add one line before `git.clone`:
 
@@ -230,15 +211,15 @@ export async function syncTemplateRepo(repo: TemplateRepo): Promise<void> {
     } else {
 ```
 
-- [ ] **Step 4: Run full test suite — expect all pass**
+- [ ] **Step 3: Run full test suite — expect all pass**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npx vitest run 2>&1 | tail -20
 ```
 
-Expected: all passing (no new failures introduced — `syncTemplateRepo` path is integration-only).
+Expected: all passing (no new failures — `syncTemplateRepo` path is integration-only).
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 git add lib/template-repos.ts
@@ -390,9 +371,25 @@ This allows:
 
 The old `repos/<name>` (2 segments) is now rejected — no existing data uses it since the feature is pre-production.
 
-- [ ] **Step 2: Rewrite the repos branch of `listTemplates`**
+- [ ] **Step 2: Extract `tryLoadEntry` helper and rewrite `listTemplates`**
 
-In `lib/template-loader.ts`, replace the entire `for (const [prefix, dir] of roots)` loop body (lines 70–112, inside the loop) with:
+The `entries.push(...)` + error handler pattern currently appears twice in `listTemplates` and the new 3-level scan would add a third copy — a DRY violation. Extract it into a module-level helper first.
+
+In `lib/template-loader.ts`, add the following function **immediately before** the `export async function listTemplates` line:
+
+```typescript
+async function tryLoadEntry(id: string) {
+  try {
+    const t = await loadTemplate(id)
+    return { id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount }
+  } catch (err) {
+    logger.warn({ err, id }, "Failed to load template")
+    return { id, name: id, error: err instanceof Error ? err.message : String(err) }
+  }
+}
+```
+
+Then replace the entire `for (const [prefix, dir] of roots)` loop body (lines 70–112, inside the loop) with the version below, which uses `tryLoadEntry` everywhere (eliminating all 3× duplication):
 
 ```typescript
   for (const [prefix, dir] of roots) {
@@ -410,16 +407,8 @@ In `lib/template-loader.ts`, replace the entire `for (const [prefix, dir] of roo
     if (prefix === "local") {
       // local/<name>/template.yml
       for (const name of level1Dirs) {
-        const id = `local/${name}`
-        const ymlPath = join(dir, name, "template.yml")
-        if (!existsSync(ymlPath)) continue
-        try {
-          const t = await loadTemplate(id)
-          entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
-        } catch (err) {
-          logger.warn({ err, id }, "Failed to load template")
-          entries.push({ id, name: id, error: err instanceof Error ? err.message : String(err) })
-        }
+        if (!existsSync(join(dir, name, "template.yml"))) continue
+        entries.push(await tryLoadEntry(`local/${name}`))
       }
     } else {
       // repos/<owner>/<reponame>/[<template>/]template.yml
@@ -436,18 +425,10 @@ In `lib/template-loader.ts`, replace the entire `for (const [prefix, dir] of roo
 
         for (const repoName of repoDirs) {
           const repoPath = join(ownerPath, repoName)
-          const rootYml = join(repoPath, "template.yml")
 
-          if (existsSync(rootYml)) {
+          if (existsSync(join(repoPath, "template.yml"))) {
             // Single-template repo: id = repos/<owner>/<reponame>
-            const id = `repos/${ownerName}/${repoName}`
-            try {
-              const t = await loadTemplate(id)
-              entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
-            } catch (err) {
-              logger.warn({ err, id }, "Failed to load template")
-              entries.push({ id, name: id, error: err instanceof Error ? err.message : String(err) })
-            }
+            entries.push(await tryLoadEntry(`repos/${ownerName}/${repoName}`))
           } else {
             // Multi-template repo — scan one level deeper
             let templateDirs: string[]
@@ -459,16 +440,8 @@ In `lib/template-loader.ts`, replace the entire `for (const [prefix, dir] of roo
               continue
             }
             for (const tName of templateDirs) {
-              const tYml = join(repoPath, tName, "template.yml")
-              if (!existsSync(tYml)) continue
-              const id = `repos/${ownerName}/${repoName}/${tName}`
-              try {
-                const t = await loadTemplate(id)
-                entries.push({ id, name: t.name, description: t.description, version: t.version, author: t.author, stepCount: t.stepCount })
-              } catch (err) {
-                logger.warn({ err, id }, "Failed to load template")
-                entries.push({ id, name: id, error: err instanceof Error ? err.message : String(err) })
-              }
+              if (!existsSync(join(repoPath, tName, "template.yml"))) continue
+              entries.push(await tryLoadEntry(`repos/${ownerName}/${repoName}/${tName}`))
             }
           }
         }
