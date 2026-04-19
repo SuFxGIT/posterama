@@ -232,6 +232,27 @@ describe("buildTemplateContext — MediaItem (tv)", () => {
     expect(ctx.genre1).toBeNull()
     expect(ctx.networkName).toBeNull()
   })
+
+  it("sets isEnded=true and isReturning=false for status Ended", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: { ...BASE_ITEM, status: "Ended" },
+      collection: null,
+      logoPath: null,
+    })
+    expect(ctx.isEnded).toBe(true)
+    expect(ctx.isReturning).toBe(false)
+  })
+
+  it("sets isCanceled=true for status Canceled", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: { ...BASE_ITEM, status: "Canceled" },
+      collection: null,
+      logoPath: null,
+    })
+    expect(ctx.isCanceled).toBe(true)
+  })
 })
 
 describe("buildTemplateContext — MediaItem (movie)", () => {

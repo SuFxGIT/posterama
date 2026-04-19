@@ -90,7 +90,7 @@ export function buildTemplateContext(params: {
       ...engineVars,
       ...nullMetadata,
       title: collection.title,
-      tmdbId: collection.tmdbId ?? null,
+      tmdbId: collection.tmdbId,
       isCollection: true,
       collectionMemberCount: collectionMemberCount ?? null,
     }
