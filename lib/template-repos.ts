@@ -13,22 +13,38 @@ import { logger } from "@/lib/logger"
 // ---------------------------------------------------------------------------
 
 export function deriveDirName(url: string): string {
-  // Remove scheme (e.g. "https://") to isolate host + path
-  const withoutScheme = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
-  // Split into [host, ...pathSegments]; skip the host (index 0)
-  const pathParts = withoutScheme.split("/").slice(1)
-  const stripped = pathParts.join("/").replace(/\/+$/, "")
-  const lastSegment = stripped.split("/").filter(Boolean).at(-1) ?? ""
-  const withoutGit = lastSegment.replace(/\.git$/, "")
-  return withoutGit.toLowerCase().replace(/[^\w-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")
+  // Normalise SSH colon-style: git@github.com:owner/repo.git → https://github.com/owner/repo.git
+  let normalised = url.replace(/^git@([^:]+):/, "https://$1/")
+  // Strip query string and fragment
+  normalised = normalised.split("?")[0]!.split("#")[0]!
+  // Strip trailing slashes
+  normalised = normalised.replace(/\/+$/, "")
+  // Remove scheme (https://, git://, ssh://, etc.)
+  const withoutScheme = normalised.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+  // Split into segments, drop the host (index 0), keep path segments
+  const segments = withoutScheme.split("/").filter(Boolean).slice(1)
+  if (segments.length < 2) return ""
+  const owner = segments[0]!
+  const repo = segments[1]!.replace(/\.git$/, "")
+  const sanitize = (s: string) =>
+    s.toLowerCase().replace(/[^\w-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")
+  const ownerClean = sanitize(owner)
+  const repoClean = sanitize(repo)
+  if (!ownerClean || !repoClean) return ""
+  return `${ownerClean}/${repoClean}`
 }
 
 export function deriveUniqueDirName(url: string, existingDirNames: string[]): string {
   const base = deriveDirName(url)
+  if (!base) return ""
   if (!existingDirNames.includes(base)) return base
+  // Split at last "/" to append suffix to repo segment only: "alice/repo-2"
+  const slashIdx = base.lastIndexOf("/")
+  const ownerPart = base.slice(0, slashIdx + 1)   // "alice/"
+  const repoPart  = base.slice(slashIdx + 1)       // "repo"
   let counter = 2
-  while (existingDirNames.includes(`${base}-${counter}`)) counter++
-  return `${base}-${counter}`
+  while (existingDirNames.includes(`${ownerPart}${repoPart}-${counter}`)) counter++
+  return `${ownerPart}${repoPart}-${counter}`
 }
 
 // ---------------------------------------------------------------------------
