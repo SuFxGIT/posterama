@@ -38,23 +38,26 @@ describe("TEMPLATE_ID_REGEX", () => {
   it("accepts local/<name>", () => {
     expect(TEMPLATE_ID_REGEX.test("local/my-template")).toBe(true)
   })
-  it("accepts repos/<repoId>", () => {
-    expect(TEMPLATE_ID_REGEX.test("repos/my-collection")).toBe(true)
+  it("accepts repos/<owner>/<reponame> (single-template repo)", () => {
+    expect(TEMPLATE_ID_REGEX.test("repos/alice/dark-theme")).toBe(true)
   })
-  it("accepts repos/<repoId>/<templateName>", () => {
-    expect(TEMPLATE_ID_REGEX.test("repos/my-collection/dark-theme")).toBe(true)
+  it("accepts repos/<owner>/<reponame>/<template> (multi-template repo)", () => {
+    expect(TEMPLATE_ID_REGEX.test("repos/alice/dark-theme/DarkMatte")).toBe(true)
   })
   it("rejects bare name without prefix", () => {
     expect(TEMPLATE_ID_REGEX.test("my-template")).toBe(false)
   })
-  it("rejects three-segment repos path", () => {
-    expect(TEMPLATE_ID_REGEX.test("repos/a/b/c")).toBe(false)
+  it("rejects five-segment repos path", () => {
+    expect(TEMPLATE_ID_REGEX.test("repos/a/b/c/d")).toBe(false)
   })
   it("rejects path traversal", () => {
     expect(TEMPLATE_ID_REGEX.test("local/../etc/passwd")).toBe(false)
   })
   it("rejects local with two sub-segments", () => {
     expect(TEMPLATE_ID_REGEX.test("local/a/b")).toBe(false)
+  })
+  it("rejects repos with only owner segment", () => {
+    expect(TEMPLATE_ID_REGEX.test("repos/alice")).toBe(false)
   })
 })
 
@@ -149,5 +152,52 @@ describe("listTemplates", () => {
     expect(result).toHaveLength(1)
     expect(result[0]?.id).toBe("local/bad-template")
     expect(result[0]?.error).toBeDefined()
+  })
+
+  it("returns entries for repos multi-template repo", async () => {
+    // repos/ exists; has one owner dir (alice) with one repo dir (dark-theme)
+    // dark-theme has no root template.yml, but a sub-template DarkMatte/template.yml
+    vi.mocked(fs.existsSync).mockImplementation((p) => {
+      if (p === "/config/templates/local") return false
+      if (p === "/config/templates/repos") return true
+      if (String(p) === "/config/templates/repos/alice/dark-theme/template.yml") return false
+      if (String(p) === "/config/templates/repos/alice/dark-theme/DarkMatte/template.yml") return true
+      return false
+    })
+    vi.mocked(fs.readdirSync)
+      // owner dirs
+      .mockReturnValueOnce([{ name: "alice", isDirectory: () => true } as ReturnType<typeof fs.readdirSync>[0]])
+      // repo dirs under alice/
+      .mockReturnValueOnce([{ name: "dark-theme", isDirectory: () => true } as ReturnType<typeof fs.readdirSync>[0]])
+      // template dirs under dark-theme/
+      .mockReturnValueOnce([{ name: "DarkMatte", isDirectory: () => true } as ReturnType<typeof fs.readdirSync>[0]])
+    vi.mocked(readFile).mockResolvedValueOnce("")
+    vi.mocked(loadYaml).mockReturnValueOnce({ name: "Dark Matte", steps: [] })
+
+    const result = await listTemplates()
+    expect(result).toHaveLength(1)
+    expect(result[0]?.id).toBe("repos/alice/dark-theme/DarkMatte")
+    expect(result[0]?.name).toBe("Dark Matte")
+  })
+
+  it("returns entry for repos single-template repo", async () => {
+    vi.mocked(fs.existsSync).mockImplementation((p) => {
+      if (p === "/config/templates/local") return false
+      if (p === "/config/templates/repos") return true
+      if (String(p) === "/config/templates/repos/alice/solo-theme/template.yml") return true
+      return false
+    })
+    vi.mocked(fs.readdirSync)
+      // owner dirs
+      .mockReturnValueOnce([{ name: "alice", isDirectory: () => true } as ReturnType<typeof fs.readdirSync>[0]])
+      // repo dirs under alice/
+      .mockReturnValueOnce([{ name: "solo-theme", isDirectory: () => true } as ReturnType<typeof fs.readdirSync>[0]])
+    vi.mocked(readFile).mockResolvedValueOnce("")
+    vi.mocked(loadYaml).mockReturnValueOnce({ name: "Solo Theme", steps: [] })
+
+    const result = await listTemplates()
+    expect(result).toHaveLength(1)
+    expect(result[0]?.id).toBe("repos/alice/solo-theme")
+    expect(result[0]?.name).toBe("Solo Theme")
   })
 })
