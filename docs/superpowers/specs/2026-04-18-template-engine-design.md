@@ -19,7 +19,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 - Editor dialog: template dropdown above Generate Preview button
 
 ### Out of scope
-- Templates page UI (placeholder stays)
+- Templates page UI ✅ implemented in separate spec (templates-page-repos)
 - Per-folder default template
 - Bulk template application
 - Template validation UI / error reporting in the browser beyond toast errors
@@ -241,7 +241,7 @@ const templateSchema = z.object({
   version: z.string().optional(),
   author: z.string().optional(),
   skipBaseNormalization: z.boolean().optional(),  // see section 9
-  variables: z.record(variableSchema).optional(),  // replaces z.record(z.unknown())
+  variables: z.record(z.string(), variableSchema).optional(),  // replaces z.record(z.string(), z.unknown())
   steps: z.array(stepSchema).refine(
     (steps) => new Set(steps.map((s) => s.name)).size === steps.length,
     { message: "Step names must be unique (required for stepOverrides to work correctly)" }
@@ -468,20 +468,28 @@ The temp dir setup (downloading TMDB images, resolving upload keys) is unchanged
 
 ---
 
-## 11. `GET /api/templates`
+## 11. `GET /api/templates` — ✅ Done
 
 Returns all templates including invalid ones. No auth required (same as other GET routes in the app).
 
-Response:
+Response shape (matches `TemplateEntry` from `lib/template-loader.ts`):
 ```ts
-{ templates: { id: string; name: string; description?: string; error?: string }[] }
+{ templates: {
+  id: string
+  name: string
+  description?: string
+  version?: string
+  author?: string
+  stepCount?: number
+  error?: string
+}[] }
 ```
 
-- Valid templates: `{ id, name, description? }` — no `error` field
-- Invalid templates: `{ id, name, error }` — `name` falls back to `id` if the YAML is so broken the name can't be read; `error` is the parse/validation error message
-- Empty array only if `TEMPLATES_DIR` doesn't exist; all discovered template directories are included regardless of validity
+- Valid templates: all fields present except `error`
+- Invalid templates: `{ id, name: id, error }` — `name` falls back to `id` if YAML is unreadable
+- Empty array only if both `TEMPLATES_LOCAL_DIR` and `TEMPLATES_REPOS_DIR` don't exist
 
-`listTemplates()` implementation: scan `TEMPLATES_DIR` subdirectories; for each, attempt to call `loadTemplate(id)` — on success include the result, on failure catch the error and include the fallback entry.
+`listTemplates()` implementation: scans `TEMPLATES_LOCAL_DIR` and `TEMPLATES_REPOS_DIR` (not `TEMPLATES_DIR` root). Local templates 1 level deep; repo templates 3 levels deep (owner → repo → optional template subdir). On failure: caught, logged, fallback entry returned.
 
 ---
 
