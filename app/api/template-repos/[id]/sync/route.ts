@@ -14,6 +14,7 @@ export async function POST(
   try {
     await syncTemplateRepo(repo)
     const updated = getTemplateRepoById(id)!
+    logger.info({ msg: "template_repo_synced", repoId: id, url: repo.url })
     return NextResponse.json({ repo: updated })
   } catch (err) {
     logger.error({ err, repoId: id }, "Sync failed")

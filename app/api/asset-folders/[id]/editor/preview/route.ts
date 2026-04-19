@@ -105,6 +105,8 @@ export async function POST(
 
   const previewKey = PREVIEW_FILE_PREFIX + nanoid(10)
   const outPath = join(THUMBS_DIR, previewKey + ".png")
+  const t0 = Date.now()
+  logger.debug({ msg: "preview_generate_start", folderId: id, title: title ?? null, templateId: templateId ?? null })
 
   try {
     await posterComposite({
@@ -127,5 +129,6 @@ export async function POST(
     return NextResponse.json({ error: "Preview generation failed" }, { status: 500 })
   }
 
+  logger.debug({ msg: "preview_generate_ok", folderId: id, previewKey, ms: Date.now() - t0 })
   return NextResponse.json({ previewKey })
 }

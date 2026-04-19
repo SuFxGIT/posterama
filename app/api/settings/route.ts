@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { getSettings, upsertSettings } from "@/lib/db"
 import { updateSettingsSchema } from "@/lib/validators"
+import { logger } from "@/lib/logger"
 
 export async function GET() {
   try {
@@ -23,6 +24,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
     }
     const row = upsertSettings(parsed.data)
+    logger.info({ msg: "settings_updated", keys: Object.keys(parsed.data) })
     return NextResponse.json(row)
   } catch {
     return NextResponse.json({ error: "Failed to save settings" }, { status: 500 })

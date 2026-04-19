@@ -55,7 +55,8 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
     templateId, mediaItem, collection, seasonNumber, stepOverrides, collectionMemberCount,
   } = params
   const tempDir = mkdtempSync(join(THUMBS_DIR, "composite-"))
-
+  const t0 = Date.now()
+  logger.debug({ msg: "poster_composite_start", outPath, templateId: templateId ?? null, hasLogo: !!logo })
   try {
     // Resolve base image
     let basePath: string
@@ -115,7 +116,7 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
     }
 
     await execFile("convert", args)
-    logger.debug({ msg: "poster_composite_ok", outPath })
+    logger.debug({ msg: "poster_composite_ok", outPath, ms: Date.now() - t0 })
   } catch (err) {
     logger.error({ msg: "poster_composite_failed", outPath, err: err instanceof Error ? err.message : String(err) })
     throw err

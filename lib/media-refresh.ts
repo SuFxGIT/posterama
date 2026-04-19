@@ -116,4 +116,6 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
         .run()
     }
   })
+
+  logger.debug({ msg: "refresh_card_completed", folderId, decodedTitle, seasons: seasonEntries.length })
 }

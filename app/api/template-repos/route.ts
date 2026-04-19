@@ -48,6 +48,7 @@ export async function POST(request: Request) {
 
     const dirName = deriveUniqueDirName(url, allRepos.map((r) => r.dirName))
     const repo = insertTemplateRepo({ id: nanoid(), url, label, dirName })
+    logger.info({ msg: "template_repo_added", id: repo.id, url, label, dirName })
     return NextResponse.json({ repo }, { status: 201 })
   } catch (err) {
     logger.error({ err }, "Failed to add template repository")
