@@ -2,7 +2,23 @@
 import * as React from "react"
 import { useQuery, useMutation } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
-import { Ban, Check, Upload } from "lucide-react"
+import { Ban, Check, ChevronsUpDown, Upload } from "lucide-react"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
+import { Field } from "@/components/ui/field"
+import { Label } from "@/components/ui/label"
+import { PosterThumb } from "@/components/ui/poster-thumb"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -78,6 +94,13 @@ type PosterInfoResponse = {
   } | null
   seasons: { seasonNumber: number; name: string | null; hasPoster: boolean }[]
   syncedAt: number | null
+}
+
+type TemplateEntry = {
+  id: string
+  name: string
+  description?: string
+  error?: string
 }
 
 type PosterEditorDialogProps = {
@@ -246,6 +269,8 @@ export function PosterEditorDialog({
   const [zoom, setZoom] = React.useState(1)
   const [croppedAreaPixels, setCroppedAreaPixels] = React.useState<Area | null>(null)
   const [previewLoaded, setPreviewLoaded] = React.useState(false)
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState("")
+  const [templateOpen, setTemplateOpen] = React.useState(false)
 
   React.useEffect(() => {
     return () => {
@@ -325,6 +350,17 @@ export function PosterEditorDialog({
     staleTime: 30 * 60 * 1000,
   })
 
+  const { data: templatesData, isLoading: templatesLoading } = useQuery({
+    queryKey: ["templates"],
+    queryFn: () =>
+      fetch("/api/templates")
+        .then((r) => r.json() as Promise<{ templates: TemplateEntry[] }>)
+        .then((d) => d.templates),
+    staleTime: 5 * 60 * 1000,
+  })
+  const templates = templatesData ?? []
+  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
+
   const previewMutation = useMutation({
     mutationFn: async () => {
       // 1. Canvas-crop the selected image into a JPEG blob.
@@ -348,6 +384,7 @@ export function PosterEditorDialog({
         body: JSON.stringify({
           image: { source: "upload", uploadKey },
           logo,
+          ...(selectedTemplateId ? { templateId: selectedTemplateId, title: dirTitle } : {}),
         }),
       })
       if (!previewRes.ok) throw new Error(`preview ${previewRes.status}`)
@@ -637,7 +674,81 @@ export function PosterEditorDialog({
 
         <Separator className="shrink-0" />
 
-        <DialogFooter className="p-4 sm:p-5 shrink-0 flex-col gap-2">
+        <DialogFooter className="p-4 sm:p-5 shrink-0 flex-col gap-3">
+          {/* Template selector */}
+          <Field className="w-full">
+            <Label>Template</Label>
+            {templatesLoading ? (
+              <Skeleton className="h-9 w-full" />
+            ) : (
+              <Popover open={templateOpen} onOpenChange={setTemplateOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={templateOpen}
+                    className="w-full justify-between"
+                  >
+                    <span className="truncate">
+                      {selectedTemplate?.name ?? "No template"}
+                    </span>
+                    <ChevronsUpDown data-icon="inline-end" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search templates..." />
+                    <CommandList>
+                      <CommandEmpty>No templates found.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          value="No template"
+                          data-checked={selectedTemplateId === ""}
+                          onSelect={() => {
+                            setSelectedTemplateId("")
+                            setTemplateOpen(false)
+                          }}
+                        >
+                          No template
+                        </CommandItem>
+                        {templates.map((t) => (
+                          <CommandItem
+                            key={t.id}
+                            value={t.name}
+                            disabled={!!t.error}
+                            data-checked={selectedTemplateId === t.id}
+                            onSelect={() => {
+                              setSelectedTemplateId(t.id)
+                              setTemplateOpen(false)
+                            }}
+                          >
+                            <PosterThumb
+                              url={`/api/templates/${encodeURIComponent(t.id)}/thumb`}
+                              title={t.name}
+                            />
+                            <div className="flex flex-col min-w-0">
+                              <span className="truncate">{t.name}</span>
+                              {(t.description || t.error) && (
+                                <span
+                                  className={cn(
+                                    "text-xs truncate",
+                                    t.error ? "text-destructive" : "text-muted-foreground",
+                                  )}
+                                >
+                                  {t.error ?? t.description}
+                                </span>
+                              )}
+                            </div>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            )}
+          </Field>
+
           {errorMessage && (
             <p className="text-sm text-destructive w-full text-right">{errorMessage}</p>
           )}
