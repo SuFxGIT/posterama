@@ -88,7 +88,11 @@ export async function syncTemplateRepo(repo: TemplateRepo): Promise<void> {
       await git.clone(repo.url, repoDir, ["--depth", "1"])
     } else {
       const git = simpleGit(repoDir)
-      await git.pull()
+      // Fetch first, then hard-reset to origin so any local edits are discarded.
+      // This ensures synced files always reflect the remote exactly.
+      await git.fetch(["--depth", "1"])
+      const remoteRef = await git.revparse(["FETCH_HEAD"])
+      await git.reset(["--hard", remoteRef.trim()])
     }
     db.update(templateRepos)
       .set({ lastSyncedAt: Date.now(), lastSyncError: null })
