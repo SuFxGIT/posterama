@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 
 import { NextResponse } from "next/server"
 import { z } from "zod"
+import { logger } from "@/lib/logger"
 
 const bodySchema = z.object({
   url: z.string().min(1),
@@ -27,13 +28,17 @@ export async function POST(request: Request) {
       signal: AbortSignal.timeout(8000),
     })
 
-    if (res.ok) return NextResponse.json({ ok: true })
-
+    if (res.ok) {
+      logger.info({ msg: "plex_test_ok", url })
+      return NextResponse.json({ ok: true })
+    }
+    logger.warn({ msg: "plex_test_failed", url, status: res.status })
     return NextResponse.json(
       { ok: false, message: `HTTP ${res.status}` },
       { status: 200 }
     )
-  } catch {
+  } catch (err) {
+    logger.warn({ msg: "plex_test_unreachable", url, err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json(
       { ok: false, message: "Could not reach server" },
       { status: 200 }

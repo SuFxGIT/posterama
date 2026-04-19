@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 
 import { NextResponse } from "next/server"
 import { z } from "zod"
+import { logger } from "@/lib/logger"
 
 const bodySchema = z.object({ key: z.string().min(1) })
 
@@ -58,8 +59,10 @@ export async function POST(
       return NextResponse.json({ error: "key is required" }, { status: 400 })
     }
     const result = await tester(parsed.data.key)
+    logger.info({ msg: "integration_test", name, ok: result.ok })
     return NextResponse.json(result)
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "integration_test_failed", name, err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Failed to test integration" }, { status: 500 })
   }
 }

@@ -58,6 +58,7 @@ export async function DELETE(
 
   try {
     rmSync(templateDir, { recursive: true, force: true })
+    logger.info({ msg: "template_deleted", id })
     return new NextResponse(null, { status: 204 })
   } catch (err) {
     logger.error({ err, id }, "Failed to delete local template")

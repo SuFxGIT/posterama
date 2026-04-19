@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 
 import { NextResponse } from "next/server"
 import { getSettings } from "@/lib/db"
+import { logger } from "@/lib/logger"
 
 type PlexDirectory = {
   key: string
@@ -45,8 +46,10 @@ export async function GET() {
       .filter((d) => d.type === "movie" || d.type === "show")
       .map((d) => ({ key: d.key, title: d.title, type: d.type }))
 
+    logger.debug({ msg: "plex_libraries_fetched", count: libraries.length })
     return NextResponse.json(libraries)
-  } catch {
+  } catch (err) {
+    logger.error({ msg: "plex_libraries_failed", err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Failed to fetch Plex libraries" }, { status: 500 })
   }
 }

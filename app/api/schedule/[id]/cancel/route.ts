@@ -11,6 +11,7 @@ export async function POST(
   try {
     const { id } = await params
     const cancelled = cancelTask(id)
+    logger.info({ msg: "schedule_cancel_ok", taskId: id, cancelled })
     return NextResponse.json({ cancelled })
   } catch (err) {
     logger.error({ msg: "schedule_cancel_failed", err: err instanceof Error ? err.message : String(err) })

@@ -36,6 +36,7 @@ export async function POST(
   try {
     mkdirSync(TEMPLATES_LOCAL_DIR, { recursive: true })
     cpSync(sourceDir, destDir, { recursive: true })
+    logger.info({ msg: "template_copied_to_local", sourceId: id, localId: `local/${destName}`, destDir })
     return NextResponse.json({ localId: `local/${destName}` }, { status: 201 })
   } catch (err) {
     logger.error({ err, id, destDir }, "Failed to copy template to local")

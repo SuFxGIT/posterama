@@ -53,12 +53,16 @@ async function fetchPlexPage(
   url.searchParams.set("X-Plex-Container-Start", String(offset))
   url.searchParams.set("X-Plex-Container-Size", String(pageSize))
 
+  const t0 = Date.now()
   const res = await fetch(url.toString(), {
     headers: { "X-Plex-Token": token, Accept: "application/json" },
     signal: AbortSignal.timeout(30000),
   })
-  if (!res.ok) throw new Error(`Plex returned HTTP ${res.status} for library ${key}`)
-
+  if (!res.ok) {
+    logger.warn({ msg: "plex_fetch_error", libraryKey: key, status: res.status, ms: Date.now() - t0 })
+    throw new Error(`Plex returned HTTP ${res.status} for library ${key}`)
+  }
+  logger.debug({ msg: "plex_fetch_ok", libraryKey: key, offset, status: res.status, ms: Date.now() - t0 })
   const data = (await res.json()) as PlexAllResponse
   return { total: data.MediaContainer.totalSize, metadata: data.MediaContainer.Metadata ?? [] }
 }
@@ -124,13 +128,16 @@ export async function fetchRecentlyAdded(
       })
       const url = `${baseUrl}/library/sections/${libraryKey}/all?${params.toString()}&addedAt>>=${sinceSeconds}`
 
-      const res = await fetch(url, {
+      const t0movie = Date.now()
+    const res = await fetch(url, {
         headers: { "X-Plex-Token": token, Accept: "application/json" },
         signal: AbortSignal.timeout(30000),
       })
       if (!res.ok) {
+        logger.warn({ msg: "plex_recently_added_error", folderType: "movie", libraryKey, status: res.status, ms: Date.now() - t0movie })
         throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey}`)
       }
+      logger.debug({ msg: "plex_recently_added_page", folderType: "movie", libraryKey, offset, ms: Date.now() - t0movie })
 
       const data = (await res.json()) as PlexAllResponse
       const metadata = data.MediaContainer.Metadata ?? []
@@ -170,13 +177,16 @@ export async function fetchRecentlyAdded(
     })
     const url = `${baseUrl}/library/sections/${libraryKey}/all?${params.toString()}&addedAt>>=${sinceSeconds}`
 
+    const t0tv = Date.now()
     const res = await fetch(url, {
       headers: { "X-Plex-Token": token, Accept: "application/json" },
       signal: AbortSignal.timeout(30000),
     })
     if (!res.ok) {
+      logger.warn({ msg: "plex_recently_added_error", folderType: "tv", libraryKey, status: res.status, ms: Date.now() - t0tv })
       throw new Error(`Plex returned HTTP ${res.status} for library ${libraryKey}`)
     }
+    logger.debug({ msg: "plex_recently_added_page", folderType: "tv", libraryKey, offset, ms: Date.now() - t0tv })
 
     const data = (await res.json()) as PlexAllResponse
     const metadata = data.MediaContainer.Metadata ?? []
@@ -259,14 +269,17 @@ export async function fetchPlexCollectionMembers(
     url.searchParams.set("X-Plex-Container-Start", String(offset))
     url.searchParams.set("X-Plex-Container-Size", String(PAGE_SIZE))
 
+    const t0col = Date.now()
     const res = await fetch(url.toString(), {
       headers: { "X-Plex-Token": token, Accept: "application/json" },
       signal: AbortSignal.timeout(30000),
     })
 
     if (!res.ok) {
+      logger.warn({ msg: "plex_collection_members_error", ratingKey, status: res.status, ms: Date.now() - t0col })
       throw new Error(`Plex returned HTTP ${res.status} for collection ${ratingKey} children`)
     }
+    logger.debug({ msg: "plex_collection_members_page", ratingKey, offset, ms: Date.now() - t0col })
 
     const data = (await res.json()) as PlexAllResponse
     const metadata = data.MediaContainer.Metadata ?? []

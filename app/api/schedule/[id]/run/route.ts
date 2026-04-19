@@ -22,6 +22,7 @@ export async function POST(
 
     // runTask awaits the handler and writes DB before returning
     await runTask(id)
+    logger.info({ msg: "schedule_run_ok", taskId: id })
 
     const row = db.select().from(scheduledTasks).where(eq(scheduledTasks.id, id)).get()!
     const result: ScheduledTaskResponse = {
