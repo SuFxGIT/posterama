@@ -1,0 +1,30 @@
+## Posterama — Production Docker Compose
+##
+## Quick start:
+##   docker compose up -d
+##
+## Replace the paths under volumes: with your actual host directories.
+
+services:
+  posterama:
+    image: ghcr.io/alsharad/posterama:latest
+    container_name: posterama
+    ports:
+      - "5174:5174"
+    volumes:
+      ## Required: persistent data (database, thumbnails, templates, trash)
+      - /path/to/config:/config
+      ## Required: your media asset folders (poster files live here)
+      - /path/to/assets:/assets:ro
+    environment:
+      ## All variables below are optional — defaults shown
+      # DB_PATH: /config/posterama.db
+      # ASSETS_PATH: /assets
+      # THUMBS_PATH: /config/thumbs
+      # TRASH_PATH: /config/trash
+      # TEMPLATES_PATH: /config/templates
+      # LOG_LEVEL: info   # trace | debug | info | warn | error | fatal
+    ## Unraid: nobody:users (UID 99 / GID 100) matches volume ownership.
+    ## Change to match your host user if needed (e.g. "1000:1000").
+    user: "99:100"
+    restart: unless-stopped
