@@ -37,7 +37,7 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 | `lib/constants.ts` | ✅ Done | `TEMPLATES_DIR`, `TEMPLATES_LOCAL_DIR`, `TEMPLATES_REPOS_DIR` all present |
 | `lib/poster-composite.ts` | **Modify** | Extend `CompositeParams`, delegate to engine when `templateId` set |
 | `app/api/templates/route.ts` | ✅ Done | `GET` list of discovered templates |
-| `app/api/templates/[id]/route.ts` | ✅ Done | `DELETE` local template; uses `[id]` + `decodeURIComponent` (not catch-all) |
+| `app/api/templates/[id]/route.ts` | **Modify** — add `GET` handler | Currently only has `DELETE`; add `GET` per §11b |
 | `app/api/templates/[id]/thumb/route.ts` | ✅ Done | `GET` thumbnail; uses `[id]` + `decodeURIComponent` |
 | `app/api/templates/[id]/copy-to-local/route.ts` | ✅ Done | `POST` copy repo → local; uses `[id]` + `decodeURIComponent` |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | **Modify** | Extend body schema; fetch MediaItem/PlexCollection; pass templateId to composite |
@@ -349,6 +349,10 @@ When `MediaItem` is null and `PlexCollection` is null (fully unmatched), all met
 
 > **Universal vars:** `title` is populated from whichever source is active — `MediaItem.title` for movies/TV, `PlexCollection.title` for collections. Template authors always use `{{title}}` regardless of type. For season posters, `title` is the show name; `seasonName` is the TMDB-supplied season label (may be a specific name like "Stranger Things 4" or "The Final Chapter" rather than a generic "Season N"). Use `seasonNumber|words` or `seasonNumber|ordinal` when a consistent numeric format is needed.
 
+```ts
+export type TemplateContext = Record<string, unknown>
+```
+
 Function signature:
 ```ts
 export function buildTemplateContext(params: {
@@ -570,14 +574,17 @@ Structure:
         <ChevronsUpDown data-icon="inline-end" />
       </Button>
     </PopoverTrigger>
-    <PopoverContent className="w-full p-0" align="start">
+    <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
       <Command>
         <CommandInput placeholder="Search templates..." />
         <CommandList>
           <CommandEmpty>No templates found.</CommandEmpty>
           <CommandGroup>
-            <CommandItem value="__none__" onSelect={() => { setSelectedTemplateId(""); setOpen(false); }}>
-              <Check className={cn("mr-2", selectedTemplateId === "" ? "opacity-100" : "opacity-0")} />
+            <CommandItem
+              value="No template"
+              data-checked={selectedTemplateId === ""}
+              onSelect={() => { setSelectedTemplateId(""); setOpen(false); }}
+            >
               No template
             </CommandItem>
             {templates.map(t => (
@@ -585,10 +592,11 @@ Structure:
                 key={t.id}
                 value={t.name}
                 disabled={!!t.error}
+                data-checked={selectedTemplateId === t.id}
                 onSelect={() => { setSelectedTemplateId(t.id); setOpen(false); }}
               >
                 <PosterThumb url={`/api/templates/${encodeURIComponent(t.id)}/thumb`} title={t.name} />
-                <div className="flex flex-col min-w-0 ml-2">
+                <div className="flex flex-col min-w-0">
                   <span className="truncate">{t.name}</span>
                   {(t.description || t.error) && (
                     <span className={cn("text-xs truncate", t.error ? "text-destructive" : "text-muted-foreground")}>
@@ -596,7 +604,6 @@ Structure:
                     </span>
                   )}
                 </div>
-                <Check className={cn("ml-auto", selectedTemplateId === t.id ? "opacity-100" : "opacity-0")} />
               </CommandItem>
             ))}
           </CommandGroup>
@@ -607,8 +614,11 @@ Structure:
 </Field>
 ```
 
+- `CommandItem` in this preset (radix-lyra) already renders a built-in `CheckIcon` via `group-data-[checked=true]/command-item:opacity-100`. Do **not** add manual `<Check>` icons — use `data-checked={selectedTemplateId === t.id}` on each `CommandItem` to activate it.
+- `CommandItem` already has `gap-2` in its base styles — do **not** add `ml-*` / `mr-*` on children; the flex gap handles spacing automatically.
 - `PosterThumb` imported from `components/ui/poster-thumb.tsx` (see file map — extracted from `dialog-search.tsx`); has internal `errored` state via `<img onError>` so 404 thumb URLs show the `ImageOff` placeholder automatically
 - `CommandItem` handles its own focus/click; do **not** nest `PosterResultRow` (a `Button`) inside it
+- `w-[var(--radix-popover-trigger-width)]` on `PopoverContent` — Radix exposes this CSS variable so the popover matches the trigger button width exactly; `w-full` alone does **not** work here
 - While `isLoading`: render a `<Skeleton className="h-9 w-full" />` in place of the trigger button
 - The entire template section is placed above the Generate Preview button, consistent with the layout of the TMDB image/logo sections
 
