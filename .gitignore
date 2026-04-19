@@ -44,4 +44,7 @@ pnpm-debug.log*
 
 # testing
 /coverage
+
+# local agent data
 .agents/external-references/posterama-templates/
+docs/superpowers
