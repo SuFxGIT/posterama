@@ -23,8 +23,11 @@ namespace and makes collisions impossible for repos that differ by owner.
 | `https://github.com/Alice/dark-theme.git` | `dark-theme` | `alice/dark-theme` |
 | `https://gitlab.com/myorg/mygroup/templates` | `templates` | `mygroup/templates` |
 
-`deriveUniqueDirName` appends `-2`, `-3` etc. to the **full `owner/reponame`** string
-if two different URLs somehow produce the same two-segment result (edge case).
+`deriveUniqueDirName` appends `-2`, `-3` etc. to the **repo segment** of `owner/reponame`,
+producing `"owner/repo-2"`, `"owner/repo-3"` etc. (not `"owner-2/repo"`). Since
+`dirname("owner/repo-2") === "owner"`, the `mkdirSync` owner-dir step in `syncTemplateRepo`
+still creates the correct parent directory. This is only an edge case — identical
+`owner/reponame` from two different malformed URLs.
 
 ---
 
@@ -69,6 +72,7 @@ directory. The parent owner directory (`alsharad/`) is intentionally left in pla
 `deriveDirName(url)`:
 - Normalise SSH-style URLs first: replace `git@<host>:` → `https://<host>/` so the
   rest of the logic is uniform
+- Strip query string and fragment: `url.split('?')[0].split('#')[0]`
 - Strip trailing slashes
 - Remove scheme (`https://`, `git://`, `ssh://`, etc.)
 - Split on `/`, filter empty strings → path segments
@@ -152,6 +156,8 @@ re-add the repo through the UI. This is acceptable since the feature is pre-prod
 
 - All existing unit tests for `deriveDirName` and `deriveUniqueDirName` pass after
   expectations are updated.
+- New `deriveUniqueDirName` tests: collision produces `"alice/dark-theme-2"`; a second
+  collision produces `"alice/dark-theme-3"`; no collision returns the base unchanged.
 - New `deriveDirName` tests cover:
   - Standard HTTPS: `https://github.com/Alice/dark-theme` → `"alice/dark-theme"`
   - `.git` suffix: `https://github.com/Alice/dark-theme.git` → `"alice/dark-theme"`
