@@ -167,7 +167,7 @@ Expected: all PASS.
 cd /mnt/user/projects/git/posterama && npx vitest run 2>&1 | tail -20
 ```
 
-Expected: all PASS. Task 1 already updated all `template-repos.test.ts` expectations to the new 2-segment format, so everything should be green.
+Expected: all PASS. Task 1 already rewrote all `template-repos.test.ts` expectations to the new 2-segment format — `deriveDirName` and `deriveUniqueDirName` tests should be green. No other suites should regress.
 
 - [ ] **Step 4: Commit**
 
@@ -187,7 +187,7 @@ git commit -m "feat(template-repos): deriveDirName returns owner/repo two-segmen
 
 `repoDir` is now `repos/alsharad/poster-templates` — the parent `repos/alsharad/` must be created before `git.clone` is called.
 
-- [ ] **Step 1: Update imports**
+- [ ] **Step 1: Update imports and add `mkdirSync` call before clone**
 
 In `lib/template-repos.ts`, update the two import lines at the top:
 
@@ -196,7 +196,7 @@ import { dirname, join } from "path"
 import { existsSync, mkdirSync, rmSync } from "fs"
 ```
 
-- [ ] **Step 2: Add `mkdirSync` call before clone**
+Then in `syncTemplateRepo`, add `mkdirSync` before `git.clone`:
 
 In `syncTemplateRepo`, locate the clone branch (currently `if (!existsSync(repoDir)) {`). Add one line before `git.clone`:
 
@@ -211,7 +211,7 @@ export async function syncTemplateRepo(repo: TemplateRepo): Promise<void> {
     } else {
 ```
 
-- [ ] **Step 3: Run full test suite — expect all pass**
+- [ ] **Step 2: Run full test suite — expect all pass**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npx vitest run 2>&1 | tail -20
@@ -219,7 +219,7 @@ cd /mnt/user/projects/git/posterama && npx vitest run 2>&1 | tail -20
 
 Expected: all passing (no new failures — `syncTemplateRepo` path is integration-only).
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 3: Commit**
 
 ```bash
 git add lib/template-repos.ts
@@ -371,7 +371,7 @@ This allows:
 
 The old `repos/<name>` (2 segments) is now rejected — no existing data uses it since the feature is pre-production.
 
-- [ ] **Step 2: Extract `tryLoadEntry` helper and rewrite `listTemplates`**
+- [ ] **Step 2: Extract `tryLoadEntry` helper, then rewrite `listTemplates`**
 
 The `entries.push(...)` + error handler pattern currently appears twice in `listTemplates` and the new 3-level scan would add a third copy — a DRY violation. Extract it into a module-level helper first.
 
