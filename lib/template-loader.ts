@@ -11,6 +11,20 @@ export const TEMPLATE_ID_REGEX = /^(local\/[\w-]+|repos\/[\w-]+\/[\w-]+(\/[\w-]+
 
 // Zod schema — mirrors engine spec §5. Engine spec implementer extends this file with
 // context/rendering logic; do NOT duplicate this schema in template-engine.ts.
+const variableSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("map"),
+    source: z.string(),
+    mappings: z.record(z.string(), z.string()),
+    default: z.string(),
+    prefix: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("expr"),
+    value: z.string(),
+  }),
+])
+
 const stepSchema = z.object({
   name: z.string(),
   condition: z.string().optional(),
@@ -23,7 +37,7 @@ const templateSchema = z.object({
   version: z.string().optional(),
   author: z.string().optional(),
   skipBaseNormalization: z.boolean().optional(),
-  variables: z.record(z.string(), z.unknown()).optional(),
+  variables: z.record(z.string(), variableSchema).optional(),
   steps: z
     .array(stepSchema)
     .refine(

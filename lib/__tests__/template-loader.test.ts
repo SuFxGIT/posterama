@@ -201,3 +201,89 @@ describe("listTemplates", () => {
     expect(result[0]?.name).toBe("Solo Theme")
   })
 })
+
+// ---------------------------------------------------------------------------
+// variableSchema / Template.variables
+// ---------------------------------------------------------------------------
+describe("Template variables schema", () => {
+  it("accepts a map variable with required fields", async () => {
+    vi.mocked(readFile).mockResolvedValueOnce("---")
+    vi.mocked(loadYaml).mockReturnValueOnce({
+      name: "T",
+      variables: {
+        color: {
+          type: "map",
+          source: "status",
+          mappings: { "Ended": "#FF0000" },
+          default: "#FFFF00",
+        },
+      },
+      steps: [{ name: "s", args: ["-noop"] }],
+    })
+    const t = await loadTemplate("local/my-template")
+    const v = t.variables!["color"]
+    expect(v.type).toBe("map")
+    if (v.type === "map") {
+      expect(v.source).toBe("status")
+      expect(v.mappings["Ended"]).toBe("#FF0000")
+      expect(v.default).toBe("#FFFF00")
+    }
+  })
+
+  it("accepts a map variable with optional prefix", async () => {
+    vi.mocked(readFile).mockResolvedValueOnce("---")
+    vi.mocked(loadYaml).mockReturnValueOnce({
+      name: "T",
+      variables: {
+        overlayPath: {
+          type: "map",
+          source: "status",
+          mappings: { "Ended": "border-red.png" },
+          default: "border-yellow.png",
+          prefix: "{{templateResources}}/overlays/",
+        },
+      },
+      steps: [{ name: "s", args: ["-noop"] }],
+    })
+    const t = await loadTemplate("local/my-template")
+    const v = t.variables!["overlayPath"]
+    if (v.type === "map") expect(v.prefix).toBe("{{templateResources}}/overlays/")
+  })
+
+  it("accepts an expr variable", async () => {
+    vi.mocked(readFile).mockResolvedValueOnce("---")
+    vi.mocked(loadYaml).mockReturnValueOnce({
+      name: "T",
+      variables: {
+        label: { type: "expr", value: "'★ ' + voteAverage" },
+      },
+      steps: [{ name: "s", args: ["-noop"] }],
+    })
+    const t = await loadTemplate("local/my-template")
+    const v = t.variables!["label"]
+    expect(v.type).toBe("expr")
+    if (v.type === "expr") expect(v.value).toBe("'★ ' + voteAverage")
+  })
+
+  it("rejects unknown variable type", async () => {
+    vi.mocked(readFile).mockResolvedValueOnce("---")
+    vi.mocked(loadYaml).mockReturnValueOnce({
+      name: "T",
+      variables: { x: { type: "unknown-type", value: "foo" } },
+      steps: [{ name: "s", args: ["-noop"] }],
+    })
+    await expect(loadTemplate("local/my-template")).rejects.toThrow()
+  })
+
+  it("rejects map variable missing default", async () => {
+    vi.mocked(readFile).mockResolvedValueOnce("---")
+    vi.mocked(loadYaml).mockReturnValueOnce({
+      name: "T",
+      variables: {
+        color: { type: "map", source: "status", mappings: { "Ended": "#F00" } }, // missing default
+      },
+      steps: [{ name: "s", args: ["-noop"] }],
+    })
+    await expect(loadTemplate("local/my-template")).rejects.toThrow()
+  })
+})
