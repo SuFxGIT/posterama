@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { and, asc, eq } from "drizzle-orm"
 import { db, getAssetFolderById } from "@/lib/db"
-import { mediaItems, posterMatches, seasonPosterStates } from "@/lib/schema"
+import { mediaItems, plexCollections, posterMatches, seasonPosterStates } from "@/lib/schema"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 
@@ -25,6 +25,13 @@ export async function GET(
       .select()
       .from(posterMatches)
       .where(and(eq(posterMatches.folderId, id), eq(posterMatches.title, decodedTitle)))
+      .get()
+
+    // 1b. plexCollections row (for Plex-managed collection posters)
+    const collectionRow = db
+      .select()
+      .from(plexCollections)
+      .where(and(eq(plexCollections.folderId, id), eq(plexCollections.title, decodedTitle)))
       .get()
 
     // 2. mediaItems row (only if there's a match)
@@ -102,6 +109,10 @@ export async function GET(
         hasPoster: r.hasPoster,
       })),
       syncedAt: mediaRow?.syncedAt ?? null,
+      collection:
+        collectionRow?.tmdbId != null
+          ? { tmdbId: collectionRow.tmdbId }
+          : null,
     }
 
     return NextResponse.json(response)

@@ -71,6 +71,7 @@ type PosterInfoResponse = {
     matchSource: string | null
     matchedAt: number
   } | null
+  collection: { tmdbId: number } | null
   media: {
     title: string
     originalTitle: string | null
@@ -344,13 +345,14 @@ export function PosterEditorDialog({
     staleTime: Infinity,
   })
 
-  const tmdbId = info?.match?.tmdbId ?? null
-  const mediaType = info?.match?.mediaType ?? null
+  const tmdbId = info?.match?.tmdbId ?? info?.collection?.tmdbId ?? null
+  const mediaType: "movie" | "tv" | "collection" | null =
+    info?.match?.mediaType ?? (info?.collection ? "collection" : null)
 
   const { data: images, isLoading: imagesLoading } = useQuery<TmdbImagesResponse>({
     queryKey: ["tmdb-images", tmdbId, mediaType, allLanguagesLogos],
     queryFn: async () => {
-      const params = new URLSearchParams({ tmdbId: String(tmdbId), mediaType: mediaType! })
+      const params = new URLSearchParams({ tmdbId: String(tmdbId), mediaType: mediaType! as string })
       if (allLanguagesLogos) params.set("allLogoLangs", "true")
       const res = await fetch(`/api/tmdb/images?${params.toString()}`)
       if (!res.ok) throw new Error(`${res.status}`)

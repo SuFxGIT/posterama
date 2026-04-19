@@ -34,8 +34,8 @@ export async function GET(request: Request) {
   if (!tmdbId || !mediaType) {
     return NextResponse.json({ error: "tmdbId and mediaType are required" }, { status: 400 })
   }
-  if (mediaType !== "movie" && mediaType !== "tv") {
-    return NextResponse.json({ error: "mediaType must be movie or tv" }, { status: 400 })
+  if (mediaType !== "movie" && mediaType !== "tv" && mediaType !== "collection") {
+    return NextResponse.json({ error: "mediaType must be movie, tv, or collection" }, { status: 400 })
   }
 
   const settings = getSettings()
@@ -51,8 +51,10 @@ export async function GET(request: Request) {
   }
 
   const allLogoLangs = searchParams.get("allLogoLangs") === "true"
-  const langParam = allLogoLangs ? "" : "&include_image_language=en,null"
-  const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbIdNum}/images?api_key=${apiKey}${langParam}`
+  // Collections don't support the include_image_language filter and have no logos
+  const langParam = mediaType === "collection" ? "" : allLogoLangs ? "" : "&include_image_language=en,null"
+  const urlPath = mediaType === "collection" ? `collection/${tmdbIdNum}` : `${mediaType}/${tmdbIdNum}`
+  const url = `https://api.themoviedb.org/3/${urlPath}/images?api_key=${apiKey}${langParam}`
   const t0 = Date.now()
   const res = await fetch(url)
   if (!res.ok) {

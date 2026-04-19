@@ -10,6 +10,7 @@ const bodySchema = z.object({
 })
 
 export async function POST(request: Request) {
+  let url = ""
   try {
     const body: unknown = await request.json()
     const parsed = bodySchema.safeParse(body)
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
     }
 
     const { url: rawUrl, token } = parsed.data
-    const url = rawUrl.replace(/\/+$/, "")
+    url = rawUrl.replace(/\/+$/, "")
 
     const res = await fetch(`${url}/identity`, {
       headers: {

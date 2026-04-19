@@ -5,11 +5,11 @@ import { findByImdbId, TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
 export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url)
-    const imdbId = searchParams.get("imdb_id")
-    const type = searchParams.get("type")
+  const { searchParams } = new URL(request.url)
+  const imdbId = searchParams.get("imdb_id")
+  const type = searchParams.get("type") as "movie" | "tv" | null
 
+  try {
     if (!imdbId || !type) {
       return NextResponse.json({ error: "imdb_id and type are required" }, { status: 400 })
     }
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const apiKey = settings?.tmdbApiKey ?? ""
 
     const result = await findByImdbId(imdbId, type, apiKey)
-    logger.debug({ msg: "tmdb_find_ok", imdbId, type, tmdbId: result.id ?? null })
+    logger.debug({ msg: "tmdb_find_ok", imdbId, type, tmdbId: result.tmdbId ?? null })
     return NextResponse.json(result)
   } catch (err) {
     if (err instanceof TmdbConfigError) {
