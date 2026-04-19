@@ -41,6 +41,10 @@ Remove `mediaType=collection` handling added in the previous fix — that path i
 
 **Auth:** TMDB API key from settings — returns 503 if not configured.
 
+**Nullable tmdbId:** If `plexCollections.tmdbId` is null (collection not yet matched to TMDB), skip the collection-level fetch entirely and only fetch member images. This is not an error.
+
+**No logos from collection endpoint:** TMDB's `/3/collection/{id}/images` returns `posters` and `backdrops` only — no `logos` array. Collection logos come solely from matched members' image responses.
+
 ### 3. Info route — expose collection `id`
 
 Add the DB `id` field to the `collection` object in the response:
@@ -58,7 +62,7 @@ Query key: `["collection-images", collectionId, allLanguagesLogos]`
 
 `TmdbImagesResponse` type is unchanged — same `posters`/`backdrops`/`logos` shape.
 
-The old `tmdb-images` query still runs when `info.match` is present (movie/tv, non-collection posters).
+The old `tmdb-images` query `enabled` condition must be tightened to `open && !!info?.match` (not just non-null tmdbId) so it does not fire for collections. The new `collection-images` query is enabled when `open && !!info?.collection`.
 
 ---
 
