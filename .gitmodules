@@ -1,0 +1,14 @@
+[submodule ".agents/external-references/poster-templates"]
+	path = .agents/external-references/poster-templates
+	url = https://github.com/SuFxGIT/poster-templates.git
+	ignore = dirty
+
+[submodule ".agents/external-references/Kometa"]
+	path = .agents/external-references/Kometa
+	url = https://github.com/Kometa-Team/Kometa.git
+	ignore = dirty
+
+[submodule ".agents/external-references/react-easy-crop"]
+	path = .agents/external-references/react-easy-crop
+	url = https://github.com/ValentinH/react-easy-crop.git
+	ignore = dirty
