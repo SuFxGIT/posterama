@@ -41,9 +41,9 @@ A file-based template engine that lets users create custom ImageMagick poster ge
 | `app/api/templates/[id]/thumb/route.ts` | ✅ Done | `GET` thumbnail; uses `[id]` + `decodeURIComponent` |
 | `app/api/templates/[id]/copy-to-local/route.ts` | ✅ Done | `POST` copy repo → local; uses `[id]` + `decodeURIComponent` |
 | `app/api/asset-folders/[id]/editor/preview/route.ts` | **Modify** | Extend body schema; fetch MediaItem/PlexCollection; pass templateId to composite |
-| `components/ui/poster-result-row.tsx` | **Create** | Extract `PosterThumb` + `PosterResultRow` from `dialog-search.tsx` into a shared component; add `onError` state to `PosterThumb` for 404 fallback |
-| `components/dialog-search.tsx` | **Modify** | Replace internal `PosterThumb` + `PosterResultRow` with imports from `components/ui/poster-result-row.tsx` |
-| `components/poster-editor-dialog.tsx` | **Modify** | Template selector section, pass templateId in preview POST |
+| `components/ui/poster-thumb.tsx` | **Create** | Extract `PosterThumb` from `dialog-search.tsx` into a shared component; add internal `errored` state (`<img onError>`) for 404 fallback |
+| `components/dialog-search.tsx` | **Modify** | Replace internal `PosterThumb` with import from `components/ui/poster-thumb.tsx`; keep `PosterResultRow` local |
+| `components/poster-editor-dialog.tsx` | **Modify** | Combobox template selector (`Popover` + `Command`), pass `templateId` in preview POST |
 | `package.json` | **Modify** | Add `jexl` (ships its own types), `number-to-words` + `@types/number-to-words` |
 
 > **Route naming note:** The templates-page-repos implementation used `[id]` segments with `decodeURIComponent` instead of Next.js catch-all `[...id]` segments. All engine spec routes referencing `[...id]` should be understood as the existing `[id]` + `decodeURIComponent` pattern.
@@ -555,39 +555,61 @@ When `templateId` is present:
 
 ### Template selector UI
 
-A labelled section with a scrollable list of `PosterResultRow` rows (imported from `components/ui/poster-result-row.tsx`), not a `<Select>` dropdown. Shows all templates — no search input.
+Standard shadcn **Combobox** pattern: `Popover` + `Command` (both already installed). The trigger `Button` shows the selected template name (or "No template") + `ChevronsUpDown` icon; clicking opens a popover with a `CommandInput` search and a scrollable `CommandList`. Selecting an item sets `selectedTemplateId` and closes the popover.
+
+Additional state: `open: boolean` (default `false`) to control popover visibility.
 
 Structure:
+```tsx
+<Field>
+  <Label>Template</Label>
+  <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between">
+        {selectedTemplate?.name ?? "No template"}
+        <ChevronsUpDown data-icon="inline-end" />
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent className="w-full p-0" align="start">
+      <Command>
+        <CommandInput placeholder="Search templates..." />
+        <CommandList>
+          <CommandEmpty>No templates found.</CommandEmpty>
+          <CommandGroup>
+            <CommandItem value="__none__" onSelect={() => { setSelectedTemplateId(""); setOpen(false); }}>
+              <Check className={cn("mr-2", selectedTemplateId === "" ? "opacity-100" : "opacity-0")} />
+              No template
+            </CommandItem>
+            {templates.map(t => (
+              <CommandItem
+                key={t.id}
+                value={t.name}
+                disabled={!!t.error}
+                onSelect={() => { setSelectedTemplateId(t.id); setOpen(false); }}
+              >
+                <PosterThumb url={`/api/templates/${encodeURIComponent(t.id)}/thumb`} title={t.name} />
+                <div className="flex flex-col min-w-0 ml-2">
+                  <span className="truncate">{t.name}</span>
+                  {(t.description || t.error) && (
+                    <span className={cn("text-xs truncate", t.error ? "text-destructive" : "text-muted-foreground")}>
+                      {t.error ?? t.description}
+                    </span>
+                  )}
+                </div>
+                <Check className={cn("ml-auto", selectedTemplateId === t.id ? "opacity-100" : "opacity-0")} />
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </Command>
+    </PopoverContent>
+  </Popover>
+</Field>
 ```
-<p className="text-sm font-medium">Template</p>
 
-{/* Selected state — shown when selectedTemplateId !== "" */}
-<SelectedBadge label={selectedTemplate.name} onRemove={() => setSelectedTemplateId("")} />
-
-{/* Unselected state — shown when selectedTemplateId === "" */}
-<p className="text-sm text-muted-foreground">No template</p>
-
-{/* Always-visible scrollable list */}
-<div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto">
-  {templates.map(t => (
-    <PosterResultRow
-      key={t.id}
-      posterUrl={`/api/templates/${encodeURIComponent(t.id)}/thumb`}
-      title={t.name}
-      description={t.error ?? t.description}
-      onSelect={() => setSelectedTemplateId(t.id)}
-      disabled={!!t.error}
-    />
-  ))}
-</div>
-```
-
-- `PosterResultRow` imported from `components/ui/poster-result-row.tsx` (shared with `dialog-search.tsx`)
-- `PosterThumb` (internal to `poster-result-row.tsx`) has `errored` state set via `<img onError>` — renders `ImageOff` placeholder when `url` is null or image load fails (404)
-- Invalid templates: `disabled={true}`, error message shown as description text in destructive color
-
-- While `isLoading`: render a `<Skeleton>` in place of the list; Generate Preview remains available without a template
-- Invalid templates (`!!t.error`): row is rendered but `disabled` — error message shown in place of description
+- `PosterThumb` imported from `components/ui/poster-thumb.tsx` (see file map — extracted from `dialog-search.tsx`); has internal `errored` state via `<img onError>` so 404 thumb URLs show the `ImageOff` placeholder automatically
+- `CommandItem` handles its own focus/click; do **not** nest `PosterResultRow` (a `Button`) inside it
+- While `isLoading`: render a `<Skeleton className="h-9 w-full" />` in place of the trigger button
 - The entire template section is placed above the Generate Preview button, consistent with the layout of the TMDB image/logo sections
 
 ### Preview POST body
@@ -608,7 +630,7 @@ Structure:
 | jexl expression error in arg interpolation | Step skipped, error logged, generation continues |
 | `TEMPLATES_DIR` missing | `listTemplates()` returns `[]`, `GET /api/templates` returns `{ templates: [] }` |
 | Template ID fails regex | Loader throws immediately, no file I/O attempted |
-| Invalid template selected in UI | Impossible — ghost button row is `disabled`, cannot be clicked |
+| Invalid template selected in UI | Impossible — `CommandItem` with `disabled={true}` cannot be selected |
 | IM process exits non-zero (missing font, bad resource path, etc.) | `execFile` throws → `posterComposite` throws → preview route returns 500; IM stderr logged |
 
 ---
