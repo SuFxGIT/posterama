@@ -260,6 +260,7 @@ export function PosterEditorDialog({
   const [activeTab, setActiveTab] = React.useState<"images" | "logos">("images")
   const [imageTypeFilter, setImageTypeFilter] = React.useState<"posters" | "backdrops">("posters")
   const [textlessFilter, setTextlessFilter] = React.useState(true)
+  const [allLanguagesLogos, setAllLanguagesLogos] = React.useState(false)
   const [phase, setPhase] = React.useState<EditorPhase>("idle")
   const [previewKey, setPreviewKey] = React.useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null)
@@ -347,9 +348,11 @@ export function PosterEditorDialog({
   const mediaType = info?.match?.mediaType ?? null
 
   const { data: images, isLoading: imagesLoading } = useQuery<TmdbImagesResponse>({
-    queryKey: ["tmdb-images", tmdbId, mediaType],
+    queryKey: ["tmdb-images", tmdbId, mediaType, allLanguagesLogos],
     queryFn: async () => {
-      const res = await fetch(`/api/tmdb/images?tmdbId=${tmdbId}&mediaType=${mediaType}`)
+      const params = new URLSearchParams({ tmdbId: String(tmdbId), mediaType: mediaType! })
+      if (allLanguagesLogos) params.set("allLogoLangs", "true")
+      const res = await fetch(`/api/tmdb/images?${params.toString()}`)
       if (!res.ok) throw new Error(`${res.status}`)
       return res.json() as Promise<TmdbImagesResponse>
     },
@@ -603,6 +606,15 @@ export function PosterEditorDialog({
                   Textless
                 </Toggle>
               )}
+              {activeTab === "logos" && (
+                <Toggle
+                  pressed={allLanguagesLogos}
+                  onPressedChange={setAllLanguagesLogos}
+                  size="sm"
+                >
+                  All Languages
+                </Toggle>
+              )}
             </div>
 
             {/* Scrollable grid */}
@@ -677,7 +689,11 @@ export function PosterEditorDialog({
                   ) : (
                     filteredLogos.length === 0 && tmdbId !== null ? (
                       <div className="col-span-full">
-                        <Empty>No matching logos found</Empty>
+                        <Empty>
+                          {allLanguagesLogos
+                            ? "No logos available"
+                            : "No logos found — try enabling All Languages"}
+                        </Empty>
                       </div>
                     ) : (
                       filteredLogos.map((img) => (

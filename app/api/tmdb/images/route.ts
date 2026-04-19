@@ -49,7 +49,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "tmdbId must be a positive integer" }, { status: 400 })
   }
 
-  const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbIdNum}/images?include_image_language=en,null&api_key=${apiKey}`
+  const allLogoLangs = searchParams.get("allLogoLangs") === "true"
+  const langParam = allLogoLangs ? "" : "&include_image_language=en,null"
+  const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbIdNum}/images?api_key=${apiKey}${langParam}`
   const res = await fetch(url)
   if (!res.ok) {
     return NextResponse.json({ error: "TMDB upstream error" }, { status: res.status })
