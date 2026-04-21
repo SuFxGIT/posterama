@@ -691,3 +691,80 @@ describe("normalizeFolders — rename pass", () => {
     expect(result.renamed).toBe(0)
   })
 })
+
+describe("normalizeFolders — manual match guard bypass", () => {
+  it("RENAME pass: manual match renames unconditionally even when guard would block (year mismatch)", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      // "Speed (1994)" on disk — Plex canonical is "Speed (2094)"; year mismatch means
+      // _isSafeToNormalize returns false for non-manual rows, but manual bypasses the guard
+      { folderId: "f1", title: "Speed (1994)", tmdbId: 9432, mediaType: "movie", matchSource: "manual", matchedAt: 1000 },
+    ]
+    mockSelect(rows)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Speed (2094)": 9432 })
+    // currentPath exists; canonicalPath does NOT
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p) === "/media/movies/Speed (1994)") return true
+      return false
+    })
+    mockDelete()
+    mockInsert()
+
+    const result = await normalizeFolders()
+    expect(fs.renameSync).toHaveBeenCalledWith(
+      "/media/movies/Speed (1994)",
+      "/media/movies/Speed (2094)"
+    )
+    expect(result.renamed).toBe(1)
+  })
+
+  it("MERGE pass: all-manual group merges unconditionally without calling _isSafeToNormalize", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "It (2017)",  tmdbId: 335797, mediaType: "movie", matchSource: "manual", matchedAt: 1000 },
+      { folderId: "f1", title: "It Chapter", tmdbId: 335797, mediaType: "movie", matchSource: "manual", matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    // Canonical is "It Chapter" — "It (2017)" is the stale dir
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "It Chapter": 335797 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any
+      if (String(p).includes("It (2017)")) return [makeDirent("poster.jpg")] as any
+      return [] as any
+    })
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).toHaveBeenCalledWith(
+      "/media/movies/It (2017)/poster.jpg",
+      "/media/movies/It Chapter/poster.jpg"
+    )
+    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/It (2017)", { recursive: true })
+    expect(result.merged).toBe(1)
+  })
+
+  it("MERGE pass: mixed group (one manual, one plex) still runs safety guard — blocks dissimilar title", async () => {
+    mockSelect([FOLDER])
+    const rows = [
+      { folderId: "f1", title: "It (2017)",  tmdbId: 335797, mediaType: "movie", matchSource: "manual", matchedAt: 1000 },
+      { folderId: "f1", title: "Us (2019)",  tmdbId: 335797, mediaType: "movie", matchSource: "plex",   matchedAt: 2000 },
+    ]
+    mockSelect(rows)
+    // Plex canonical is "Us (2019)" — stale is "It (2017)" (manual, but mixed group)
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Us (2019)": 335797 })
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (opts?.withFileTypes) return [makeDirent("poster.jpg")] as any
+      return [] as any
+    })
+    mockDelete()
+
+    const result = await normalizeFolders()
+    // _isSafeToNormalize should block: "It (2017)" vs "Us (2019)" — year mismatch + title mismatch
+    expect(fs.copyFileSync).not.toHaveBeenCalled()
+    expect(fs.rmdirSync).not.toHaveBeenCalled()
+    expect(result.merged).toBe(0)
+    expect(result.skipped).toBe(1)
+  })
+})

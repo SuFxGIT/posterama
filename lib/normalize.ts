@@ -293,6 +293,7 @@ export async function normalizeFolders(
           .run()
       }
 
+      const allManual = group.every((r) => r.matchSource === "manual")
       const staleDirs = group.map((r) => r.title).filter((t) => t !== canonicalDirName)
       for (const staleDir of staleDirs) {
         try {
@@ -310,7 +311,7 @@ export async function normalizeFolders(
             pruned++
             continue
           }
-          if (!_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
+          if (!allManual && !_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
           const staleFiles = _partitionDirFiles(stalePath)
           const canonicalFiles = _partitionDirFiles(canonicalPath)
 
@@ -416,7 +417,7 @@ export async function normalizeFolders(
           pruned++
           continue
         }
-        if (!_isSafeToNormalize(row.title, canonicalDirName, tmdbId, plexMap, folder.id)) continue
+        if (row.matchSource !== "manual" && !_isSafeToNormalize(row.title, canonicalDirName, tmdbId, plexMap, folder.id)) continue
         renameSync(currentPath, canonicalPath)
         db.delete(posterMatches)
           .where(
