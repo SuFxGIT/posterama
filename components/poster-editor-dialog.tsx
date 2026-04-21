@@ -523,8 +523,15 @@ export function PosterEditorDialog({
     const base = imageTypeFilter === "posters"
       ? (images?.posters ?? [])
       : (images?.backdrops ?? [])
-    return textlessFilter ? base.filter((i) => i.isoLang === null) : base
-  }, [images, imageTypeFilter, textlessFilter])
+
+    const afterTextless = textlessFilter ? base.filter((i) => i.isoLang === null) : base
+
+    if (!isTv || !seasonImagesFilter) return afterTextless
+
+    return afterTextless.filter(
+      (i) => i.seasonNumber === null || i.seasonNumber === selectedSeasonNumber
+    )
+  }, [images, imageTypeFilter, textlessFilter, isTv, seasonImagesFilter, selectedSeasonNumber])
 
   const filteredLogos = React.useMemo(() => {
     return (images?.logos ?? []).filter((i) => i.fileType !== ".svg")
@@ -695,6 +702,15 @@ export function PosterEditorDialog({
                   size="sm"
                 >
                   Textless
+                </Toggle>
+              )}
+              {activeTab === "images" && hasSeasonsForEditor && (
+                <Toggle
+                  pressed={seasonImagesFilter}
+                  onPressedChange={setSeasonImagesFilter}
+                  size="sm"
+                >
+                  {selectedSeasonNumber !== null ? "This season" : "Show only"}
                 </Toggle>
               )}
               {activeTab === "logos" && (
