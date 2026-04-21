@@ -109,10 +109,9 @@ export async function GET(
         hasPoster: r.hasPoster,
       })),
       syncedAt: mediaRow?.syncedAt ?? null,
-      collection:
-        collectionRow?.tmdbId != null
-          ? { tmdbId: collectionRow.tmdbId }
-          : null,
+      collection: collectionRow
+        ? { id: collectionRow.id, tmdbId: collectionRow.tmdbId ?? null }
+        : null,
     }
 
     return NextResponse.json(response)
