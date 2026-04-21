@@ -7,7 +7,7 @@ vi.mock("fs", () => ({
   mkdirSync: vi.fn(),
   readdirSync: vi.fn(),
   renameSync: vi.fn(),
-  rmdirSync: vi.fn(),
+  rmSync: vi.fn(),
   unlinkSync: vi.fn(),
 }))
 
@@ -302,7 +302,7 @@ describe("normalizeFolders — orphan pruning", () => {
     expect(result.pruned).toBe(1)
     expect(result.skipped).toBe(0)
     expect(result.merged).toBe(0)
-    expect(fs.rmdirSync).not.toHaveBeenCalled()
+    expect(fs.rmSync).not.toHaveBeenCalled()
   })
 
   it("RENAME pass: prunes orphaned dir (no disk dir), does not rename or error", async () => {
@@ -343,7 +343,7 @@ describe("normalizeFolders — orphan pruning", () => {
     const result = await normalizeFolders()
     expect(result.pruned).toBe(0)
     expect(result.skipped).toBe(1)
-    expect(fs.rmdirSync).not.toHaveBeenCalled()
+    expect(fs.rmSync).not.toHaveBeenCalled()
   })
 
   it("RENAME pass: preserves manual row even if current disk dir is missing", async () => {
@@ -400,7 +400,7 @@ describe("normalizeFolders — merge pass", () => {
       "/media/movies/Ready or Not/poster.jpg"
     )
     expect(fs.unlinkSync).toHaveBeenCalledWith("/media/movies/Ready or Not (2019)/poster.jpg")
-    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/Ready or Not (2019)", { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith("/media/movies/Ready or Not (2019)", { recursive: true })
     expect(refreshFolderStats).toHaveBeenCalledWith("f1")
     expect(result.merged).toBe(1)
     expect(result.conflicts).toBe(0)
@@ -471,7 +471,7 @@ describe("normalizeFolders — merge pass", () => {
       "/media/movies/Show A (2021)/Season01.webp",
       "/media/movies/Show A/Season01.webp"
     )
-    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/Show A (2021)", { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith("/media/movies/Show A (2021)", { recursive: true })
     expect(result.merged).toBe(1)
   })
 
@@ -492,7 +492,7 @@ describe("normalizeFolders — merge pass", () => {
 
     const result = await normalizeFolders()
     expect(fs.copyFileSync).not.toHaveBeenCalled()
-    expect(fs.rmdirSync).toHaveBeenCalledWith(expect.stringContaining("Dir B"), { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith(expect.stringContaining("Dir B"), { recursive: true })
     expect(result.merged).toBe(1)
     expect(result.conflicts).toBe(0)
   })
@@ -514,7 +514,7 @@ describe("normalizeFolders — merge pass", () => {
     })
 
     const result = await normalizeFolders()
-    expect(fs.rmdirSync).not.toHaveBeenCalled()
+    expect(fs.rmSync).not.toHaveBeenCalled()
     expect(result.merged).toBe(0)
     expect(result.skipped).toBe(0)
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
@@ -557,7 +557,7 @@ describe("normalizeFolders — merge pass", () => {
       "/media/movies/Show A (2021)/Season01.webp",
       "/media/movies/Show A/Season01.webp"
     )
-    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/Show A (2021)", { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith("/media/movies/Show A (2021)", { recursive: true })
     expect(result.conflicts).toBe(1)
     expect(result.merged).toBe(1)
   })
@@ -584,7 +584,7 @@ describe("normalizeFolders — merge pass", () => {
       expect.stringContaining("Dir B/poster.jpg"),
       expect.stringContaining("trash/f1/Dir B-testrunid/poster.jpg")
     )
-    expect(fs.rmdirSync).toHaveBeenCalledWith(expect.stringContaining("Dir B"), { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith(expect.stringContaining("Dir B"), { recursive: true })
     expect(result.conflicts).toBe(1)
     expect(result.merged).toBe(1)
   })
@@ -616,7 +616,7 @@ describe("normalizeFolders — merge pass", () => {
       expect.stringContaining("trash"),
       expect.anything()
     )
-    expect(fs.rmdirSync).toHaveBeenCalledWith(expect.stringContaining("Dir B"), { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith(expect.stringContaining("Dir B"), { recursive: true })
     expect(result.conflicts).toBe(0)
     expect(result.merged).toBe(1)
   })
@@ -761,7 +761,7 @@ describe("normalizeFolders — manual match guard bypass", () => {
       "/media/movies/It (2017)/poster.jpg",
       "/media/movies/It Chapter/poster.jpg"
     )
-    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/It (2017)", { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith("/media/movies/It (2017)", { recursive: true })
     expect(result.merged).toBe(1)
   })
 
@@ -785,7 +785,7 @@ describe("normalizeFolders — manual match guard bypass", () => {
     const result = await normalizeFolders()
     // _isSafeToNormalize should block: "It (2017)" vs "Us (2019)" — year mismatch + title mismatch
     expect(fs.copyFileSync).not.toHaveBeenCalled()
-    expect(fs.rmdirSync).not.toHaveBeenCalled()
+    expect(fs.rmSync).not.toHaveBeenCalled()
     expect(result.merged).toBe(0)
     expect(result.skipped).toBe(1)
   })
@@ -878,7 +878,7 @@ describe("normalizeFolders — collection pass", () => {
       "/media/movies/MCU Films/poster.jpg",
       "/media/movies/Marvel Cinematic Universe/poster.jpg"
     )
-    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/MCU Films", { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith("/media/movies/MCU Films", { recursive: true })
     expect(result.collectionMerged).toBe(1)
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
       expect.objectContaining({ msg: "normalize_collection_merged", stale: "MCU Films", canonical: "Marvel Cinematic Universe" })
@@ -938,7 +938,7 @@ describe("normalizeFolders — collection pass", () => {
       "/media/movies/Mission Impossible/poster.jpg",
       "/media/movies/Mission: Impossible/poster.jpg"
     )
-    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/Mission Impossible", { recursive: true })
+    expect(fs.rmSync).toHaveBeenCalledWith("/media/movies/Mission Impossible", { recursive: true })
     expect(result.collectionMerged).toBe(1)
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
       expect.objectContaining({ msg: "normalize_collection_merged", stale: "Mission Impossible", canonical: "Mission: Impossible" })

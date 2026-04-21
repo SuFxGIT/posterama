@@ -5,7 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
-  rmdirSync,
+  rmSync,
   unlinkSync,
 } from "fs"
 import { TRASH_DIR } from "@/lib/constants"
@@ -372,8 +372,7 @@ export async function normalizeFolders(
             continue
           }
 
-          // @ts-expect-error — recursive option removed from @types/node v25 but still works at runtime
-          rmdirSync(join(folder.path, staleDir), { recursive: true })
+          rmSync(join(folder.path, staleDir), { recursive: true })
           db.delete(posterMatches)
             .where(
               and(
@@ -586,8 +585,7 @@ export async function normalizeFolders(
               }
               const remaining = readdirSync(currentPath)
               if (remaining.length === 0) {
-                // @ts-expect-error — recursive option removed from @types/node v25 but still works at runtime
-                rmdirSync(currentPath, { recursive: true })
+                rmSync(currentPath, { recursive: true })
                 db.update(plexCollections)
                   .set({ title: canonicalTitle })
                   .where(eq(plexCollections.id, row.id))
@@ -677,8 +675,7 @@ export async function normalizeFolders(
                 continue
               }
 
-              // @ts-expect-error — recursive option removed from @types/node v25 but still works at runtime
-              rmdirSync(stalePath, { recursive: true })
+              rmSync(stalePath, { recursive: true })
               db.delete(plexCollections)
                 .where(eq(plexCollections.id, staleRow.id))
                 .run()
