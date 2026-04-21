@@ -13,8 +13,9 @@ import { nanoid } from "nanoid"
 import { join, extname, basename } from "path"
 import { and, eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
-import { assetFolders, posterMatches, parsePlexKeys } from "@/lib/schema"
-import { fetchPlexTmdbMap } from "@/lib/plex"
+import { assetFolders, posterMatches, plexCollections, parsePlexKeys } from "@/lib/schema"
+import { fetchPlexTmdbMap, fetchPlexCollections } from "@/lib/plex"
+import { sanitizeDirName } from "@/lib/plex-collection-sync"
 import { refreshFolderStats } from "@/lib/folder-stats"
 import { logger } from "@/lib/logger"
 import { DIR_YEAR_RE } from "@/lib/utils"
@@ -187,11 +188,13 @@ export function _partitionDirFiles(dirPath: string): {
 // ---------------------------------------------------------------------------
 
 export type NormalizeResult = {
-  renamed: number     // single dirs renamed to match Plex canonical name
-  merged: number      // stale dirs successfully merged into canonical
-  skipped: number     // dirs/groups skipped due to errors
-  conflicts: number   // stale dirs that had at least one conflict (files moved to trash; dir still merged)
-  pruned: number      // orphaned DB rows deleted (dir no longer on disk)
+  renamed: number            // single dirs renamed to match Plex canonical name
+  merged: number             // stale dirs successfully merged into canonical
+  skipped: number            // dirs/groups skipped due to errors
+  conflicts: number          // stale dirs that had at least one conflict (files moved to trash; dir still merged)
+  pruned: number             // orphaned DB rows deleted (dir no longer on disk)
+  collectionRenamed: number  // single collection dirs renamed to Plex canonical
+  collectionMerged: number   // stale collection dirs merged into canonical
 }
 
 export async function normalizeFolders(
@@ -209,6 +212,8 @@ export async function normalizeFolders(
   let skipped = 0
   let conflicts = 0
   let pruned = 0
+  let collectionRenamed = 0
+  let collectionMerged = 0
 
   logger.info({ msg: "normalize_started", runId, folders: total })
   const t0 = Date.now()
@@ -465,6 +470,6 @@ export async function normalizeFolders(
     onProgress?.(++current, total)
   }
 
-  logger.info({ msg: "normalize_completed", runId, folders: total, renamed, merged, skipped, conflicts, pruned, ms: Date.now() - t0 })
-  return { renamed, merged, skipped, conflicts, pruned }
+  logger.info({ msg: "normalize_completed", runId, folders: total, renamed, merged, skipped, conflicts, pruned, collectionRenamed, collectionMerged, ms: Date.now() - t0 })
+  return { renamed, merged, skipped, conflicts, pruned, collectionRenamed, collectionMerged }
 }
