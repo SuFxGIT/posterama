@@ -17,6 +17,7 @@ import { assetFolders, posterMatches, plexCollections, parsePlexKeys } from "@/l
 import { fetchPlexTmdbMap, fetchPlexCollections } from "@/lib/plex"
 import { sanitizeDirName } from "@/lib/plex-collection-sync"
 import { refreshFolderStats } from "@/lib/folder-stats"
+import { thumbCachePath } from "@/lib/thumbnails"
 import { logger } from "@/lib/logger"
 import { DIR_YEAR_RE } from "@/lib/utils"
 
@@ -373,6 +374,10 @@ export async function normalizeFolders(
           }
 
           rmSync(join(folder.path, staleDir), { recursive: true })
+          const staleThumb = thumbCachePath(folder.id, staleDir)
+          if (existsSync(staleThumb)) unlinkSync(staleThumb)
+          const canonicalThumb = thumbCachePath(folder.id, canonicalDirName)
+          if (existsSync(canonicalThumb)) unlinkSync(canonicalThumb)
           db.delete(posterMatches)
             .where(
               and(
@@ -586,6 +591,10 @@ export async function normalizeFolders(
               const remaining = readdirSync(currentPath)
               if (remaining.length === 0) {
                 rmSync(currentPath, { recursive: true })
+                const staleThumb = thumbCachePath(folder.id, row.title)
+                if (existsSync(staleThumb)) unlinkSync(staleThumb)
+                const canonicalThumb = thumbCachePath(folder.id, canonicalTitle)
+                if (existsSync(canonicalThumb)) unlinkSync(canonicalThumb)
                 db.update(plexCollections)
                   .set({ title: canonicalTitle })
                   .where(eq(plexCollections.id, row.id))
@@ -676,6 +685,10 @@ export async function normalizeFolders(
               }
 
               rmSync(stalePath, { recursive: true })
+              const staleThumb = thumbCachePath(folder.id, staleRow.title)
+              if (existsSync(staleThumb)) unlinkSync(staleThumb)
+              const canonicalThumb = thumbCachePath(folder.id, canonicalTitle)
+              if (existsSync(canonicalThumb)) unlinkSync(canonicalThumb)
               db.delete(plexCollections)
                 .where(eq(plexCollections.id, staleRow.id))
                 .run()
