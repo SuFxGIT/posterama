@@ -1,6 +1,6 @@
 "use client"
 import * as React from "react"
-import { useQuery, useMutation } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
 import { Ban, Check, ChevronsUpDown, Upload } from "lucide-react"
 import {
@@ -34,6 +34,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
+import type { TmdbImage, TmdbImagesResponse } from "@/lib/tmdb-images"
 import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE, TMDB_IMAGE_BASE } from "@/lib/constants"
 import Cropper from "react-easy-crop"
 import type { Point, Area } from "react-easy-crop"
@@ -45,22 +46,6 @@ type SelectedImage =
   | { source: "tmdb"; path: string }
   | { source: "upload"; uploadKey: string; blobUrl: string }
 
-type TmdbImage = {
-  filePath: string
-  isoLang: string | null
-  aspectRatio: number
-  width: number
-  height: number
-  voteAverage: number
-  fileType?: string
-}
-
-type TmdbImagesResponse = {
-  posters: TmdbImage[]
-  backdrops: TmdbImage[]
-  logos: TmdbImage[]
-}
-
 type PosterInfoResponse = {
   dirTitle: string
   folderLabel: string
@@ -71,7 +56,7 @@ type PosterInfoResponse = {
     matchSource: string | null
     matchedAt: number
   } | null
-  collection: { tmdbId: number } | null
+  collection: { id: string; tmdbId: number | null } | null
   media: {
     title: string
     originalTitle: string | null
@@ -254,6 +239,7 @@ export function PosterEditorDialog({
   dirTitle,
 }: PosterEditorDialogProps) {
   const { refreshCard } = usePosterLoading()
+  const queryClient = useQueryClient()
   const [selectedImage, setSelectedImage] = React.useState<SelectedImage | null>(null)
   const [selectedLogo, setSelectedLogo] = React.useState<SelectedImage | null>(null)
   const [uploadingImage, setUploadingImage] = React.useState(false)
@@ -345,22 +331,59 @@ export function PosterEditorDialog({
     staleTime: Infinity,
   })
 
-  const tmdbId = info?.match?.tmdbId ?? info?.collection?.tmdbId ?? null
-  const mediaType: "movie" | "tv" | "collection" | null =
-    info?.match?.mediaType ?? (info?.collection ? "collection" : null)
-
-  const { data: images, isLoading: imagesLoading } = useQuery<TmdbImagesResponse>({
-    queryKey: ["tmdb-images", tmdbId, mediaType, allLanguagesLogos],
+  const { data: rawImages, isLoading: rawImagesLoading } = useQuery<TmdbImagesResponse>({
+    queryKey: ["tmdb-images", info?.match?.tmdbId, allLanguagesLogos],
     queryFn: async () => {
-      const params = new URLSearchParams({ tmdbId: String(tmdbId), mediaType: mediaType! as string })
+      const params = new URLSearchParams({
+        tmdbId: String(info!.match!.tmdbId),
+        mediaType: "movie",
+      })
       if (allLanguagesLogos) params.set("allLogoLangs", "true")
       const res = await fetch(`/api/tmdb/images?${params.toString()}`)
       if (!res.ok) throw new Error(`${res.status}`)
       return res.json() as Promise<TmdbImagesResponse>
     },
-    enabled: open && tmdbId !== null && mediaType !== null,
+    enabled: open && info?.match?.mediaType === "movie",
     staleTime: 30 * 60 * 1000,
   })
+
+  const { data: collectionImages, isLoading: collectionImagesLoading } = useQuery<TmdbImagesResponse>({
+    queryKey: ["collection-images", info?.collection?.id, allLanguagesLogos],
+    queryFn: async () => {
+      const params = new URLSearchParams({ collectionId: info!.collection!.id })
+      if (allLanguagesLogos) params.set("allLogoLangs", "true")
+      const res = await fetch(`/api/tmdb/collection-images?${params.toString()}`)
+      if (!res.ok) throw new Error(`${res.status}`)
+      return res.json() as Promise<TmdbImagesResponse>
+    },
+    enabled: open && !!info?.collection,
+    staleTime: 30 * 60 * 1000,
+  })
+
+  const { data: tvImages, isLoading: tvImagesLoading } = useQuery<TmdbImagesResponse>({
+    queryKey: ["tv-images", info?.match?.tmdbId, allLanguagesLogos],
+    queryFn: async () => {
+      const params = new URLSearchParams({ tmdbId: String(info!.match!.tmdbId) })
+      if (allLanguagesLogos) params.set("allLogoLangs", "true")
+      const res = await fetch(`/api/tmdb/tv-images?${params.toString()}`)
+      if (!res.ok) throw new Error(`${res.status}`)
+      return res.json() as Promise<TmdbImagesResponse>
+    },
+    enabled: open && info?.match?.mediaType === "tv",
+    staleTime: 30 * 60 * 1000,
+  })
+
+  const images = info?.collection
+    ? collectionImages
+    : info?.match?.mediaType === "tv"
+      ? tvImages
+      : rawImages
+
+  const imagesLoading = info?.collection
+    ? collectionImagesLoading
+    : info?.match?.mediaType === "tv"
+      ? tvImagesLoading
+      : rawImagesLoading
 
   const { data: templatesData, isLoading: templatesLoading } = useQuery({
     queryKey: ["templates"],
@@ -658,7 +681,7 @@ export function PosterEditorDialog({
 
                   {/* TMDB thumbnails */}
                   {activeTab === "images" ? (
-                    filteredImages.length === 0 && tmdbId !== null ? (
+                    filteredImages.length === 0 && images !== undefined ? (
                       <div className="col-span-full">
                         <Empty>
                           {textlessFilter
@@ -689,7 +712,7 @@ export function PosterEditorDialog({
                       ))
                     )
                   ) : (
-                    filteredLogos.length === 0 && tmdbId !== null ? (
+                    filteredLogos.length === 0 && images !== undefined ? (
                       <div className="col-span-full">
                         <Empty>
                           {allLanguagesLogos
