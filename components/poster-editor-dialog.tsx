@@ -343,7 +343,7 @@ export function PosterEditorDialog({
       if (!res.ok) throw new Error(`${res.status}`)
       return res.json() as Promise<TmdbImagesResponse>
     },
-    enabled: open && info?.match?.mediaType === "movie",
+    enabled: open && info?.match?.mediaType === "movie" && !info?.collection,
     staleTime: 30 * 60 * 1000,
   })
 
