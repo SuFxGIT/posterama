@@ -1,0 +1,40 @@
+// lib/tmdb-images.ts
+
+export type TmdbImage = {
+  filePath: string
+  isoLang: string | null
+  aspectRatio: number
+  width: number
+  height: number
+  voteAverage: number
+  fileType?: string
+  seasonNumber: number | null
+}
+
+export type TmdbImagesResponse = {
+  posters: TmdbImage[]
+  backdrops: TmdbImage[]
+  logos: TmdbImage[]
+}
+
+/** Maps a raw TMDB image record. seasonNumber defaults to null. */
+export function mapImage(
+  r: Record<string, unknown>,
+  seasonNumber: number | null = null
+): TmdbImage {
+  return {
+    filePath: r.file_path as string,
+    isoLang: (r.iso_639_1 as string | null) ?? null,
+    aspectRatio: r.aspect_ratio as number,
+    width: r.width as number,
+    height: r.height as number,
+    voteAverage: r.vote_average as number,
+    fileType: r.file_type as string | undefined,
+    seasonNumber,
+  }
+}
+
+/** Returns a new array sorted by voteAverage descending. Does not mutate. */
+export function sortByVoteDesc<T extends { voteAverage: number }>(images: T[]): T[] {
+  return [...images].sort((a, b) => b.voteAverage - a.voteAverage)
+}
