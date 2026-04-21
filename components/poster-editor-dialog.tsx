@@ -2,7 +2,7 @@
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
-import { Ban, Check, ChevronsUpDown, Upload } from "lucide-react"
+import { Ban, Check, CheckCircle2, ChevronsUpDown, Upload, XCircle } from "lucide-react"
 import {
   Popover,
   PopoverContent,
@@ -33,6 +33,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import type { TmdbImage, TmdbImagesResponse } from "@/lib/tmdb-images"
 import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE, TMDB_IMAGE_BASE } from "@/lib/constants"
@@ -260,6 +267,8 @@ export function PosterEditorDialog({
     () => localStorage.getItem("posterama:selectedTemplateId") ?? "",
   )
   const [templateOpen, setTemplateOpen] = React.useState(false)
+  const [selectedSeasonNumber, setSelectedSeasonNumber] = React.useState<number | null>(null)
+  const [seasonImagesFilter, setSeasonImagesFilter] = React.useState(true)
 
   function selectTemplate(id: string) {
     setSelectedTemplateId(id)
@@ -309,6 +318,29 @@ export function PosterEditorDialog({
       setPhase("ready")
     }
   }, [selectedImage, phase])
+
+  // Reset season state when dialog closes
+  React.useEffect(() => {
+    if (!open) {
+      setSelectedSeasonNumber(null)
+      setSeasonImagesFilter(true)
+    }
+  }, [open])
+
+  // Reset season selection when a different title is opened
+  React.useEffect(() => {
+    setSelectedSeasonNumber(null)
+  }, [dirTitle])
+
+  // Clear preview when season changes — it was generated for a different context
+  React.useEffect(() => {
+    if (phase === "previewed") {
+      setPhase("ready")
+      setPreviewKey(null)
+      setPreviewUrl(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSeasonNumber])
 
   const encodedTitle = encodeURIComponent(dirTitle)
   const originalImageUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/image`
@@ -384,6 +416,11 @@ export function PosterEditorDialog({
     : info?.match?.mediaType === "tv"
       ? tvImagesLoading
       : rawImagesLoading
+
+  const hasSeasonsForEditor =
+    info?.match?.mediaType === "tv" && (info?.seasons.length ?? 0) > 0
+
+  const isTv = info?.match?.mediaType === "tv"
 
   const { data: templatesData, isLoading: templatesLoading } = useQuery({
     queryKey: ["templates"],
@@ -591,6 +628,35 @@ export function PosterEditorDialog({
                   </Command>
                 </PopoverContent>
               </Popover>
+            )}
+
+            {/* Season selector — TV only */}
+            {hasSeasonsForEditor && (
+              <Select
+                value={selectedSeasonNumber === null ? "show" : String(selectedSeasonNumber)}
+                onValueChange={(v) =>
+                  setSelectedSeasonNumber(v === "show" ? null : Number(v))
+                }
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="show">Show poster</SelectItem>
+                  {info!.seasons.map((s) => (
+                    <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
+                      <span className="flex items-center gap-1.5">
+                        {s.hasPoster ? (
+                          <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
+                        ) : (
+                          <XCircle className="size-3.5 text-destructive shrink-0" />
+                        )}
+                        {s.name ?? `Season ${s.seasonNumber}`}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "images" | "logos")}>
