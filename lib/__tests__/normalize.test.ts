@@ -16,6 +16,7 @@ vi.mock("@/lib/db", () => ({
     select: vi.fn(),
     insert: vi.fn(),
     delete: vi.fn(),
+    update: vi.fn(),
   },
   getSettings: vi.fn(),
 }))
@@ -23,11 +24,17 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/schema", () => ({
   assetFolders: {},
   posterMatches: {},
+  plexCollections: {},
   parsePlexKeys: vi.fn(),
 }))
 
 vi.mock("@/lib/plex", () => ({
   fetchPlexTmdbMap: vi.fn(),
+  fetchPlexCollections: vi.fn(),
+}))
+
+vi.mock("@/lib/plex-collection-sync", () => ({
+  sanitizeDirName: vi.fn((title: string) => title.replace(/\//g, "-")),
 }))
 
 vi.mock("@/lib/folder-stats", () => ({
@@ -45,7 +52,7 @@ vi.mock("nanoid", () => ({
 import * as fs from "fs"
 import { db, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
-import { fetchPlexTmdbMap } from "@/lib/plex"
+import { fetchPlexTmdbMap, fetchPlexCollections } from "@/lib/plex"
 import { refreshFolderStats } from "@/lib/folder-stats"
 import { logger } from "@/lib/logger"
 import { normalizeFolders, _normalizeTitle, _jaroWinkler, _isSafeToNormalize, _partitionDirFiles } from "@/lib/normalize"
@@ -234,6 +241,14 @@ function mockDelete() {
   return { where, run }
 }
 
+function mockUpdate() {
+  const run = vi.fn()
+  const where = vi.fn().mockReturnValue({ run })
+  const set = vi.fn().mockReturnValue({ where })
+  vi.mocked(db.update).mockReturnValue({ set } as any)
+  return { set, where, run }
+}
+
 const FOLDER = { id: "f1", path: "/media/movies", type: "movie", plexLibraryKeys: '["1"]' }
 const SETTINGS = { plexUrl: "http://plex:32400", plexToken: "tok" }
 
@@ -251,7 +266,7 @@ describe("normalizeFolders — no Plex config", () => {
 
     const result = await normalizeFolders()
     expect(fetchPlexTmdbMap).not.toHaveBeenCalled()
-    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0, pruned: 0 })
+    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0, pruned: 0, collectionRenamed: 0, collectionMerged: 0 })
   })
 
   it("skips folder when libraryKeys is empty", async () => {
@@ -261,7 +276,7 @@ describe("normalizeFolders — no Plex config", () => {
 
     const result = await normalizeFolders()
     expect(fetchPlexTmdbMap).not.toHaveBeenCalled()
-    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0, pruned: 0 })
+    expect(result).toEqual({ renamed: 0, merged: 0, skipped: 0, conflicts: 0, pruned: 0, collectionRenamed: 0, collectionMerged: 0 })
   })
 })
 
@@ -766,5 +781,174 @@ describe("normalizeFolders — manual match guard bypass", () => {
     expect(fs.rmdirSync).not.toHaveBeenCalled()
     expect(result.merged).toBe(0)
     expect(result.skipped).toBe(1)
+  })
+})
+
+describe("normalizeFolders — collection pass", () => {
+  beforeEach(() => {
+    vi.mocked(fetchPlexCollections).mockResolvedValue([])
+  })
+
+  it("skips collection pass when fetchPlexCollections throws", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    // plexCollections select never reached when Plex fetch throws — no third mockSelect
+    vi.mocked(fetchPlexCollections).mockRejectedValue(new Error("network error"))
+
+    const result = await normalizeFolders()
+    expect(result.collectionRenamed).toBe(0)
+    expect(result.collectionMerged).toBe(0)
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_collection_plex_map_failed" })
+    )
+  })
+
+  it("skips rows with null plexRatingKey", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([{ id: "c1", folderId: "f1", title: "MCU", plexRatingKey: null }])  // plexCollections
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "MCU", ratingKey: "rk1", summary: null, thumbUrl: "" }])
+
+    const result = await normalizeFolders()
+    expect(result.collectionRenamed).toBe(0)
+    expect(fs.renameSync).not.toHaveBeenCalled()
+  })
+
+  it("skips group when plexRatingKey not found in Plex map", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([{ id: "c1", folderId: "f1", title: "MCU", plexRatingKey: "deleted-rk" }])  // plexCollections
+    // Plex map has no entry for "deleted-rk"
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Other", ratingKey: "other-rk", summary: null, thumbUrl: "" }])
+
+    await normalizeFolders()
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_collection_skipped_not_in_plex" })
+    )
+  })
+
+  it("renames single collection dir to Plex canonical (clean rename — canonical dir absent)", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([{ id: "c1", folderId: "f1", title: "MCU Films", plexRatingKey: "rk1" }])  // plexCollections
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" }])
+
+    // current dir exists; canonical does NOT
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p) === "/media/movies/MCU Films") return true
+      return false
+    })
+    mockUpdate()
+
+    const result = await normalizeFolders()
+    expect(fs.renameSync).toHaveBeenCalledWith(
+      "/media/movies/MCU Films",
+      "/media/movies/Marvel Cinematic Universe"
+    )
+    expect(result.collectionRenamed).toBe(1)
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_collection_renamed", from: "MCU Films", to: "Marvel Cinematic Universe" })
+    )
+  })
+
+  it("merges single collection dir into existing canonical dir (rename-into-existing)", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([{ id: "c1", folderId: "f1", title: "MCU Films", plexRatingKey: "rk1" }])  // plexCollections
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" }])
+
+    // BOTH current dir and canonical dir already exist on disk
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any  // post-move empty check → dir is empty
+      if (String(p).includes("MCU Films")) return [makeDirent("poster.jpg")] as any
+      return [] as any  // canonical has no files
+    })
+    mockUpdate()
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).toHaveBeenCalledWith(
+      "/media/movies/MCU Films/poster.jpg",
+      "/media/movies/Marvel Cinematic Universe/poster.jpg"
+    )
+    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/MCU Films", { recursive: true })
+    expect(result.collectionMerged).toBe(1)
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_collection_merged", stale: "MCU Films", canonical: "Marvel Cinematic Universe" })
+    )
+  })
+
+  it("prunes orphaned collection row (dir missing, title already canonical)", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([{ id: "c1", folderId: "f1", title: "Ghost Collection", plexRatingKey: "rk1" }])  // plexCollections
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Ghost Collection", ratingKey: "rk1", summary: null, thumbUrl: "" }])
+
+    // dir does NOT exist on disk
+    vi.mocked(fs.existsSync).mockReturnValue(false)
+    mockDelete()
+
+    await normalizeFolders()
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_collection_orphan_pruned", dir: "Ghost Collection" })
+    )
+  })
+
+  it("merges two collection rows with same plexRatingKey, moves files, deletes stale row", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([
+      { id: "c1", folderId: "f1", title: "Mission Impossible",  plexRatingKey: "rk1" },
+      { id: "c2", folderId: "f1", title: "Mission: Impossible", plexRatingKey: "rk1" },
+    ])  // plexCollections
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Mission: Impossible", ratingKey: "rk1", summary: null, thumbUrl: "" }])
+
+    // both dirs exist; stale has poster.jpg, canonical has none
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any  // post-move empty check
+      if (String(p).includes("Mission Impossible") && !String(p).includes(":")) return [makeDirent("poster.jpg")] as any
+      return [] as any  // canonical has no files
+    })
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).toHaveBeenCalledWith(
+      "/media/movies/Mission Impossible/poster.jpg",
+      "/media/movies/Mission: Impossible/poster.jpg"
+    )
+    expect(fs.rmdirSync).toHaveBeenCalledWith("/media/movies/Mission Impossible", { recursive: true })
+    expect(result.collectionMerged).toBe(1)
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_collection_merged", stale: "Mission Impossible", canonical: "Mission: Impossible" })
+    )
+  })
+
+  it("trashes conflicting file during collection merge", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([
+      { id: "c1", folderId: "f1", title: "Coll A", plexRatingKey: "rk1" },
+      { id: "c2", folderId: "f1", title: "Coll B", plexRatingKey: "rk1" },
+    ])  // plexCollections
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Coll B", ratingKey: "rk1", summary: null, thumbUrl: "" }])
+
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+      if (!opts?.withFileTypes) return [] as any
+      return [makeDirent("poster.jpg")] as any  // both dirs have poster.jpg → conflict
+    })
+    mockDelete()
+
+    const result = await normalizeFolders()
+    expect(fs.copyFileSync).toHaveBeenCalledWith(
+      expect.stringContaining("Coll A/poster.jpg"),
+      expect.stringContaining("trash/f1/Coll A-testrunid/poster.jpg")
+    )
+    expect(result.conflicts).toBe(1)
+    expect(result.collectionMerged).toBe(1)
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "normalize_collection_conflict" })
+    )
   })
 })

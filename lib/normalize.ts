@@ -480,6 +480,214 @@ export async function normalizeFolders(
       }
     }
 
+    // COLLECTION PASS — normalize plexCollections rows using plexRatingKey as identity anchor
+    {
+      let collectionPlexMap: Map<string, string>
+      try {
+        const allCollections: Array<{ title: string; ratingKey: string }> = []
+        for (const key of libraryKeys) {
+          const items = await fetchPlexCollections(baseUrl, settings.plexToken, key)
+          for (const item of items) allCollections.push(item)
+        }
+        collectionPlexMap = new Map(allCollections.map((c) => [c.ratingKey, sanitizeDirName(c.title)]))
+      } catch (err) {
+        logger.error({
+          msg: "normalize_collection_plex_map_failed",
+          detail: "Failed to fetch Plex collections — skipping collection pass for folder",
+          folderId: folder.id,
+          err: err instanceof Error ? err.message : String(err),
+        })
+        if (folderChanged) refreshFolderStats(folder.id)
+        onProgress?.(++current, total)
+        continue
+      }
+
+      const collectionRows = db
+        .select()
+        .from(plexCollections)
+        .where(eq(plexCollections.folderId, folder.id))
+        .all()
+
+      const collectionGroups = new Map<string, typeof collectionRows>()
+      for (const row of collectionRows) {
+        if (!row.plexRatingKey) continue
+        const group = collectionGroups.get(row.plexRatingKey) ?? []
+        group.push(row)
+        collectionGroups.set(row.plexRatingKey, group)
+      }
+
+      for (const [ratingKey, group] of collectionGroups) {
+        signal?.throwIfAborted()
+
+        const canonicalTitle = collectionPlexMap.get(ratingKey)
+        if (!canonicalTitle) {
+          logger.warn({
+            msg: "normalize_collection_skipped_not_in_plex",
+            detail: "plexRatingKey not found in Plex — collection may have been deleted",
+            folderId: folder.id,
+            plexRatingKey: ratingKey,
+            dirs: group.map((r) => r.title),
+          })
+          continue
+        }
+
+        const canonicalPath = join(folder.path, canonicalTitle)
+
+        if (group.length === 1) {
+          const row = group[0]!
+          const currentPath = join(folder.path, row.title)
+
+          if (!existsSync(currentPath)) {
+            db.delete(plexCollections)
+              .where(eq(plexCollections.id, row.id))
+              .run()
+            logger.info({
+              msg: "normalize_collection_orphan_pruned",
+              detail: "Collection directory no longer on disk — DB entry removed",
+              folderId: folder.id,
+              plexRatingKey: ratingKey,
+              dir: row.title,
+            })
+            continue
+          }
+
+          if (row.title === canonicalTitle) continue  // already correct
+
+          try {
+            if (!existsSync(canonicalPath)) {
+              renameSync(currentPath, canonicalPath)
+              db.update(plexCollections)
+                .set({ title: canonicalTitle })
+                .where(eq(plexCollections.id, row.id))
+                .run()
+              collectionRenamed++
+              folderChanged = true
+              logger.info({
+                msg: "normalize_collection_renamed",
+                detail: "Collection renamed to match Plex canonical name",
+                folderId: folder.id,
+                from: row.title,
+                to: canonicalTitle,
+              })
+            } else {
+              const trashDestDir = join(TRASH_DIR, folder.id, `${row.title}-${runId}`)
+              const { hadConflict } = moveFilesIntoDir(currentPath, canonicalPath, trashDestDir)
+              if (hadConflict) {
+                conflicts++
+                logger.warn({
+                  msg: "normalize_collection_conflict",
+                  detail: "Conflicting files quarantined to trash during collection merge",
+                  folderId: folder.id,
+                  canonical: canonicalTitle,
+                  stale: row.title,
+                  trash: trashDestDir,
+                })
+              }
+              const remaining = readdirSync(currentPath)
+              if (remaining.length === 0) {
+                // @ts-expect-error — recursive option removed from @types/node v25 but still works at runtime
+                rmdirSync(currentPath, { recursive: true })
+                db.update(plexCollections)
+                  .set({ title: canonicalTitle })
+                  .where(eq(plexCollections.id, row.id))
+                  .run()
+                collectionMerged++
+                folderChanged = true
+                logger.info({
+                  msg: "normalize_collection_merged",
+                  detail: "Stale collection merged into canonical",
+                  folderId: folder.id,
+                  canonical: canonicalTitle,
+                  stale: row.title,
+                })
+              }
+            }
+          } catch (err) {
+            logger.error({
+              msg: "normalize_collection_disk_error",
+              detail: "Disk error during collection normalize",
+              folderId: folder.id,
+              dir: row.title,
+              err: err instanceof Error ? err.message : String(err),
+            })
+            skipped++
+          }
+        } else {
+          const canonicalRow = group.find((r) => r.title === canonicalTitle)
+          if (!canonicalRow) {
+            db.insert(plexCollections)
+              .values({ id: nanoid(), folderId: folder.id, title: canonicalTitle, plexRatingKey: ratingKey, matchedAt: Date.now() })
+              .onConflictDoNothing()
+              .run()
+          }
+          if (!existsSync(canonicalPath)) {
+            mkdirSync(canonicalPath, { recursive: true })
+          }
+
+          const staleDirs = group.filter((r) => r.title !== canonicalTitle)
+          for (const staleRow of staleDirs) {
+            try {
+              const stalePath = join(folder.path, staleRow.title)
+              if (!existsSync(stalePath)) {
+                db.delete(plexCollections)
+                  .where(eq(plexCollections.id, staleRow.id))
+                  .run()
+                logger.info({
+                  msg: "normalize_collection_orphan_pruned",
+                  detail: "Collection directory no longer on disk — DB entry removed",
+                  folderId: folder.id,
+                  plexRatingKey: ratingKey,
+                  dir: staleRow.title,
+                })
+                continue
+              }
+
+              const trashDestDir = join(TRASH_DIR, folder.id, `${staleRow.title}-${runId}`)
+              const { hadConflict } = moveFilesIntoDir(stalePath, canonicalPath, trashDestDir)
+              if (hadConflict) {
+                conflicts++
+                logger.warn({
+                  msg: "normalize_collection_conflict",
+                  detail: "Conflicting files quarantined to trash during collection merge",
+                  folderId: folder.id,
+                  canonical: canonicalTitle,
+                  stale: staleRow.title,
+                  trash: trashDestDir,
+                })
+              }
+
+              const remaining = readdirSync(stalePath)
+              if (remaining.length > 0) continue
+
+              // @ts-expect-error — recursive option removed from @types/node v25 but still works at runtime
+              rmdirSync(stalePath, { recursive: true })
+              db.delete(plexCollections)
+                .where(eq(plexCollections.id, staleRow.id))
+                .run()
+              collectionMerged++
+              folderChanged = true
+              logger.info({
+                msg: "normalize_collection_merged",
+                detail: "Stale collection merged into canonical",
+                folderId: folder.id,
+                canonical: canonicalTitle,
+                stale: staleRow.title,
+              })
+            } catch (err) {
+              logger.error({
+                msg: "normalize_collection_disk_error",
+                detail: "Disk error during collection normalize",
+                folderId: folder.id,
+                dir: staleRow.title,
+                err: err instanceof Error ? err.message : String(err),
+              })
+              skipped++
+            }
+          }
+        }
+      }
+    }
+
     if (folderChanged) refreshFolderStats(folder.id)
     onProgress?.(++current, total)
   }
