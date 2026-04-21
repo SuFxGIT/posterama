@@ -32,13 +32,9 @@ Add a collection-aware branch to the existing `refreshCardData` function. The fu
    - Call new `getCollectionDetails(tmdbId, apiKey)` → `/3/collection/{id}` → returns `{ tmdbPosterPath: string | null }`.
    - Update `plexCollections.tmdbPosterPath`.
 
-4. **If `tmdbId` is null and `plexRatingKey` is set and TMDB is configured:**
-   - Call `findBestCollectionMatch(title, apiKey)`.
-   - If a match is found, update both `plexCollections.tmdbId` and `plexCollections.tmdbPosterPath`.
+4. **Log** `collection_refreshed` at `info` level with `folderId`, `title`.
 
-5. **Log** `collection_refreshed` at `info` level with `folderId`, `title`, `hadPlexKey`, `hadTmdbId`.
-
-6. **Return** — do not fall through to the movie/TV path.
+5. **Return** — do not fall through to the movie/TV path.
 
 **Existing movie/TV path** is unchanged. The collection branch is entirely additive.
 
@@ -87,8 +83,10 @@ After each folder's merge and rename passes complete, call `refreshCardData` for
 | `lib/tmdb.ts` | Add `getCollectionDetails(tmdbId, apiKey)` |
 | `lib/media-refresh.ts` | Add collection branch to `refreshCardData` |
 | `lib/normalize.ts` | Collect `refreshTitles` per folder; call `refreshCardData` after passes |
+| `lib/tmdb.test.ts` | Tests for `getCollectionDetails` |
+| `lib/__tests__/normalize.test.ts` | Tests for post-normalize refresh calls |
 
-No changes to routes, components, schema, or tests outside of these files.
+No changes to routes, components, or schema.
 
 ---
 
@@ -107,6 +105,4 @@ All new log entries follow the existing pattern: `msg` key, structured fields, n
 | msg | level | when |
 |-----|-------|------|
 | `collection_refreshed` | `info` | Collection refresh completed successfully |
-| `collection_refresh_plex_skipped` | `debug` | Plex step skipped (not configured or no ratingKey) |
-| `collection_refresh_tmdb_skipped` | `debug` | TMDB step skipped (not configured or no tmdbId) |
 | `normalize_refresh_failed` | `warn` | `refreshCardData` threw during post-normalize refresh |
