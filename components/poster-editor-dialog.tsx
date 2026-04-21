@@ -479,13 +479,23 @@ export function PosterEditorDialog({
       fetch(`/api/asset-folders/${folderId}/editor/save`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ previewKey, title: encodedTitle }),
+        body: JSON.stringify({
+          previewKey,
+          title: encodedTitle,
+          ...(selectedSeasonNumber !== null ? { seasonNumber: selectedSeasonNumber } : {}),
+        }),
       }).then(async (r) => {
         if (!r.ok) throw new Error(`${r.status}`)
         return r.json() as Promise<{ ok: boolean }>
       }),
     onMutate: () => { setPhase("saving"); setErrorMessage(null) },
-    onSuccess: () => { void refreshCard(dirTitle); onOpenChange(false) },
+    onSuccess: () => {
+      if (selectedSeasonNumber !== null) {
+        void queryClient.invalidateQueries({ queryKey: ["poster-info", folderId, dirTitle] })
+      }
+      void refreshCard(dirTitle)
+      onOpenChange(false)
+    },
     onError: () => {
       setPhase("previewed")
       setErrorMessage("Save failed — please try again")
