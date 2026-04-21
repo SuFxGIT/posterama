@@ -16,22 +16,56 @@ Three new image source capabilities for the poster editor, plus season poster ge
 
 ## Shared foundation
 
-### `TmdbImage` type — add `seasonNumber` field
+### New file: `lib/tmdb-images.ts`
 
-`TmdbImage` in `components/poster-editor-dialog.tsx` gains one optional field:
+`TmdbImage` and its mapper are currently duplicated between `app/api/tmdb/images/route.ts` and `components/poster-editor-dialog.tsx`. Both new routes would add a third and fourth copy. Extract to a shared lib file imported by all routes and the dialog.
 
 ```ts
-type TmdbImage = {
+// lib/tmdb-images.ts
+
+export type TmdbImage = {
   filePath: string
   isoLang: string | null
+  aspectRatio: number
   width: number
   height: number
   voteAverage: number
+  fileType?: string
   seasonNumber: number | null  // null = show/collection/movie-level; N = season N poster
+}
+
+export type TmdbImagesResponse = {
+  posters: TmdbImage[]
+  backdrops: TmdbImage[]
+  logos: TmdbImage[]
+}
+
+/** Maps a raw TMDB image record. seasonNumber defaults to null. */
+export function mapImage(
+  r: Record<string, unknown>,
+  seasonNumber: number | null = null
+): TmdbImage {
+  return {
+    filePath: r.file_path as string,
+    isoLang: (r.iso_639_1 as string | null) ?? null,
+    aspectRatio: r.aspect_ratio as number,
+    width: r.width as number,
+    height: r.height as number,
+    voteAverage: r.vote_average as number,
+    fileType: r.file_type as string | undefined,
+    seasonNumber,
+  }
+}
+
+/** Returns a new array sorted by voteAverage descending. Does not mutate. */
+export function sortByVoteDesc<T extends { voteAverage: number }>(images: T[]): T[] {
+  return [...images].sort((a, b) => b.voteAverage - a.voteAverage)
 }
 ```
 
-This field is set to `null` by all existing routes (`/api/tmdb/images`, `/api/tmdb/collection-images`). Only `tv-images` sets non-null values. Backward-compatible.
+**Migration:** remove the local `TmdbImage` type and `mapImage` function from `app/api/tmdb/images/route.ts` and `components/poster-editor-dialog.tsx`; import from `@/lib/tmdb-images` instead.
+
+**Sort pattern (used by all three routes):** each logical group of images is independently sorted with `sortByVoteDesc`, then groups are concatenated in priority order (primary source first, secondary source second). There is no global re-sort across the combined list.
 
 ---
 
@@ -41,8 +75,9 @@ This field is set to `null` by all existing routes (`/api/tmdb/images`, `/api/tm
 
 **File:** `app/api/tmdb/images/route.ts`
 
-- Sort `posters`, `backdrops`, and `logos` by `voteAverage` descending before returning. Applies to all calls.
-- Return **400** for `mediaType=collection` — that path is superseded by the new dedicated endpoint.
+- Import `mapImage`, `sortByVoteDesc` from `@/lib/tmdb-images`. Remove the local definitions.
+- Apply `sortByVoteDesc` to `posters`, `backdrops`, and `logos` before returning.
+- Return **400** for `mediaType=collection` — superseded by the new dedicated endpoint.
 
 ---
 
@@ -57,16 +92,17 @@ This field is set to `null` by all existing routes (`/api/tmdb/images`, `/api/tm
 2. Look up all `collectionMembers` rows for that `collectionId` → list of `memberTitle` strings.
 3. For each `memberTitle`, look up `posterMatches` (same `folderId`) to get `tmdbId` + `mediaType`. Unmatched members are silently skipped.
 4. Fire all TMDB image fetches in parallel via `Promise.all`:
-   - Collection itself: `GET /3/collection/{tmdbId}/images` — skipped entirely if `tmdbId` is null
-   - Each matched member: `GET /3/movie/{id}/images` or `GET /3/tv/{id}/images` with `include_image_language=en,null` (omit lang filter if `allLogoLangs=true`)
-   - Failed individual member fetches are silently skipped (logged at debug with `{ msg: "collection_member_images_fetch_failed", collectionId, memberTitle, err }`)
-5. Build response — all images tagged `seasonNumber: null`:
-   - `posters`: collection posters sorted desc + member posters sorted desc
-   - `backdrops`: collection backdrops sorted desc + member backdrops sorted desc
-   - `logos`: collection logos sorted desc + member logos sorted desc (collection endpoint returns no logos — collection logos come only from matched members)
-6. Return `TmdbImagesResponse`.
+   - Collection: `GET /3/collection/{tmdbId}/images` — **no language param** (the TMDB collection endpoint does not support `include_image_language`). Skipped entirely if `tmdbId` is null.
+   - Each matched member: `GET /3/movie/{id}/images` or `GET /3/tv/{id}/images`, appending `&include_image_language=en,null` unless `allLogoLangs=true`.
+   - Failed individual fetches are silently skipped (logged at debug with `{ msg: "collection_member_images_fetch_failed", collectionId, memberTitle, err }`).
+5. Map all images with `mapImage(r, null)` (`seasonNumber` is always null for collection images).
+6. Build response using `sortByVoteDesc` per group:
+   - `posters`: `sortByVoteDesc(collectionPosters)` + `sortByVoteDesc(memberPosters)`
+   - `backdrops`: `sortByVoteDesc(collectionBackdrops)` + `sortByVoteDesc(memberBackdrops)`
+   - `logos`: `sortByVoteDesc(memberLogos)` only — the TMDB collection endpoint returns no `logos` array.
+7. Return `TmdbImagesResponse`.
 
-**Auth:** TMDB API key from settings — returns 503 if not configured.
+**Auth:** TMDB API key from settings (`getSettings().tmdbApiKey`) — return 503 if not configured.
 
 ---
 
@@ -77,22 +113,22 @@ This field is set to `null` by all existing routes (`/api/tmdb/images`, `/api/tm
 **Query params:** `tmdbId` (required integer), `allLogoLangs` (bool string, optional)
 
 **Logic:**
-1. Parse and validate `tmdbId` — return 400 if missing or not a valid integer.
-2. Query `mediaItems` where `tmdbId = tmdbId AND mediaType = 'tv'` to get the `seasons` JSON field. Parse into `{ season_number: number }[]`. If no row exists or `seasons` is null, treat season list as empty (not an error — season fetches are skipped).
+1. Parse and validate `tmdbId` — return 400 if missing or not a valid positive integer.
+2. Query `mediaItems` where `tmdbId = tmdbId AND mediaType = 'tv'` to get the `seasons` JSON field. Parse into `{ season_number: number }[]`. If no row exists or `seasons` is null, treat season list as empty (season fetches are skipped, not an error).
 3. Fire all TMDB image fetches in parallel via `Promise.all`:
-   - Show: `GET /3/tv/{tmdbId}/images?include_image_language=en,null` (omit lang filter if `allLogoLangs=true`)
-   - Each season: `GET /3/tv/{tmdbId}/season/{season_number}/images` for every season in the list (including season 0)
-   - Failed individual season fetches are silently skipped (logged at debug with `{ msg: "tv_season_images_fetch_failed", tmdbId, seasonNumber, err }`)
-4. Map and tag each image with `seasonNumber`:
-   - Show-level posters, backdrops, logos → `seasonNumber: null`
-   - Season N posters → `seasonNumber: N`
-5. Build response:
-   - `posters`: show-level posters sorted desc + all season posters sorted desc, in order
-   - `backdrops`: show-level backdrops sorted desc (all `seasonNumber: null`)
-   - `logos`: show-level logos sorted desc (all `seasonNumber: null`)
+   - Show: `GET /3/tv/{tmdbId}/images`, appending `&include_image_language=en,null` unless `allLogoLangs=true`.
+   - Each season: `GET /3/tv/{tmdbId}/season/{season_number}/images` for every season in the list (including season 0). No language param — the season endpoint ignores it.
+   - Failed individual season fetches are silently skipped (logged at debug with `{ msg: "tv_season_images_fetch_failed", tmdbId, seasonNumber, err }`).
+4. Map images:
+   - Show-level: `mapImage(r, null)` for posters, backdrops, logos.
+   - Season N: `mapImage(r, n)` for that season's posters.
+5. Build response using `sortByVoteDesc` per group:
+   - `posters`: `sortByVoteDesc(showPosters)` + `sortByVoteDesc(allSeasonPosters)`
+   - `backdrops`: `sortByVoteDesc(showBackdrops)` (no season backdrops)
+   - `logos`: `sortByVoteDesc(showLogos)` (no season logos)
 6. Return `TmdbImagesResponse`.
 
-**Auth:** TMDB API key from settings — returns 503 if not configured.
+**Auth:** TMDB API key from settings (`getSettings().tmdbApiKey`) — return 503 if not configured.
 
 **Note:** TMDB's `/3/tv/{id}/season/{n}/images` returns only `posters` — season images never contribute to `backdrops` or `logos`.
 
@@ -112,17 +148,17 @@ Update the `PosterInfoResponse` type in the dialog to match.
 
 ---
 
-### 5. Dialog — three queries, unified `images`
+### 5. Dialog — types, three queries, unified `images`
 
 **File:** `components/poster-editor-dialog.tsx`
 
-**Rename existing query output** to `rawImages` / `rawImagesLoading`, and narrow its `enabled` condition:
+**Types:** Remove local `TmdbImage` and `TmdbImagesResponse` definitions. Import both from `@/lib/tmdb-images`.
+
+**Rename existing query output** to `rawImages` / `rawImagesLoading`. Narrow its `enabled` condition — movies are the only case that still use the `tmdb-images` route:
 
 ```ts
 enabled: open && info?.match?.mediaType === "movie"
 ```
-
-Movies are the only case that still use the `tmdb-images` route.
 
 **Add `collection-images` query:**
 
@@ -180,7 +216,14 @@ const imagesLoading = info?.collection
 
 **File:** `components/poster-editor-dialog.tsx`
 
-A `Select` dropdown rendered above the image picker. **Only shown when `info?.match?.mediaType === "tv"` and `(info?.seasons.length ?? 0) > 0`**.
+**Derived variable** (used by both the selector and the filter toggle — derive once):
+
+```ts
+const hasSeasonsForEditor =
+  info?.match?.mediaType === "tv" && (info?.seasons.length ?? 0) > 0
+```
+
+A `Select` dropdown rendered above the image picker. **Only shown when `hasSeasonsForEditor`.**
 
 **State:**
 
@@ -198,7 +241,7 @@ Reset to `null` when the dialog closes or `info` changes (new title opened).
 
 **Behaviour:**
 - `selectedSeasonNumber` is passed as `seasonNumber` in the preview mutation body (already accepted by the existing preview route).
-- When `selectedSeasonNumber` changes, the current preview is cleared (user re-triggers preview manually).
+- When `selectedSeasonNumber` changes, clear the current preview (user re-triggers manually).
 
 ---
 
@@ -214,11 +257,15 @@ const [seasonImagesFilter, setSeasonImagesFilter] = React.useState(true)
 
 Reset to `true` when the dialog closes.
 
-**Visibility:** Rendered alongside the Textless toggle. Visible only when `info?.match?.mediaType === "tv"` and `(info?.seasons.length ?? 0) > 0`.
+**Visibility:** Rendered alongside the Textless toggle. Only shown when `hasSeasonsForEditor`.
 
 **Label:** `"This season"` when `selectedSeasonNumber !== null`; `"Show only"` when `selectedSeasonNumber === null`. Uses a `Toggle` component matching the Textless toggle style.
 
-**Filtering logic** — extend the existing `filteredImages` memo:
+**Filtering logic** — extend the existing `filteredImages` memo. Derive `isTv` at component level (stable reference, not inside the memo):
+
+```ts
+const isTv = info?.match?.mediaType === "tv"
+```
 
 ```ts
 const filteredImages = React.useMemo(() => {
@@ -228,12 +275,12 @@ const filteredImages = React.useMemo(() => {
 
   const afterTextless = textlessFilter ? base.filter((i) => i.isoLang === null) : base
 
-  if (info?.match?.mediaType !== "tv" || !seasonImagesFilter) return afterTextless
+  if (!isTv || !seasonImagesFilter) return afterTextless
 
   return afterTextless.filter(
     (i) => i.seasonNumber === null || i.seasonNumber === selectedSeasonNumber
   )
-}, [images, imageTypeFilter, textlessFilter, seasonImagesFilter, selectedSeasonNumber, info?.match?.mediaType])
+}, [images, imageTypeFilter, textlessFilter, isTv, seasonImagesFilter, selectedSeasonNumber])
 ```
 
 **Filter behaviour table:**
@@ -270,7 +317,21 @@ const bodySchema = z.object({
 - `seasonNumber` absent → bust `thumbCachePath(id, decodedTitle)` (existing)
 - `seasonNumber` present → bust `seasonThumbCachePath(id, decodedTitle, seasonNumber)` instead
 
-**`seasonPosterStates` refresh:** After a successful season save, trigger a folder refresh so `seasonPosterStates` is updated and the info dialog reflects `hasPoster: true`. Use the existing refresh pattern already used elsewhere — no inline DB write.
+**`seasonPosterStates` update:** After a successful season poster save, perform a targeted Drizzle upsert directly in the save route — no full media refresh (which would require a TMDB API call and re-scan):
+
+```ts
+import { seasonPosterStates } from "@/lib/schema"
+
+db.insert(seasonPosterStates)
+  .values({ folderId: id, dirTitle: decodedTitle, seasonNumber, hasPoster: true })
+  .onConflictDoUpdate({
+    target: [seasonPosterStates.folderId, seasonPosterStates.dirTitle, seasonPosterStates.seasonNumber],
+    set: { hasPoster: true },
+  })
+  .run()
+```
+
+This is correct because saving a poster is the only state change — no TMDB data changes, no other season rows are affected.
 
 **Logging:** Add `seasonNumber` field to `poster_saved` and `poster_save_failed` log entries when present.
 
