@@ -3,28 +3,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { getSettings } from "@/lib/db"
 import { logger } from "@/lib/logger"
-
-type TmdbImage = {
-  filePath: string
-  isoLang: string | null
-  aspectRatio: number
-  width: number
-  height: number
-  voteAverage: number
-  fileType?: string
-}
-
-function mapImage(r: Record<string, unknown>): TmdbImage {
-  return {
-    filePath: r.file_path as string,
-    isoLang: (r.iso_639_1 as string | null) ?? null,
-    aspectRatio: r.aspect_ratio as number,
-    width: r.width as number,
-    height: r.height as number,
-    voteAverage: r.vote_average as number,
-    fileType: r.file_type as string | undefined,
-  }
-}
+import { mapImage, sortByVoteDesc } from "@/lib/tmdb-images"
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -34,8 +13,8 @@ export async function GET(request: Request) {
   if (!tmdbId || !mediaType) {
     return NextResponse.json({ error: "tmdbId and mediaType are required" }, { status: 400 })
   }
-  if (mediaType !== "movie" && mediaType !== "tv" && mediaType !== "collection") {
-    return NextResponse.json({ error: "mediaType must be movie, tv, or collection" }, { status: 400 })
+  if (mediaType !== "movie" && mediaType !== "tv") {
+    return NextResponse.json({ error: "mediaType must be movie or tv" }, { status: 400 })
   }
 
   const settings = getSettings()
@@ -51,10 +30,8 @@ export async function GET(request: Request) {
   }
 
   const allLogoLangs = searchParams.get("allLogoLangs") === "true"
-  // Collections don't support the include_image_language filter and have no logos
-  const langParam = mediaType === "collection" ? "" : allLogoLangs ? "" : "&include_image_language=en,null"
-  const urlPath = mediaType === "collection" ? `collection/${tmdbIdNum}` : `${mediaType}/${tmdbIdNum}`
-  const url = `https://api.themoviedb.org/3/${urlPath}/images?api_key=${apiKey}${langParam}`
+  const langParam = allLogoLangs ? "" : "&include_image_language=en,null"
+  const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbIdNum}/images?api_key=${apiKey}${langParam}`
   const t0 = Date.now()
   const res = await fetch(url)
   if (!res.ok) {
@@ -70,8 +47,8 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    posters: (data.posters ?? []).map(mapImage),
-    backdrops: (data.backdrops ?? []).map(mapImage),
-    logos: (data.logos ?? []).map(mapImage),
+    posters: sortByVoteDesc((data.posters ?? []).map((r) => mapImage(r))),
+    backdrops: sortByVoteDesc((data.backdrops ?? []).map((r) => mapImage(r))),
+    logos: sortByVoteDesc((data.logos ?? []).map((r) => mapImage(r))),
   })
 }
