@@ -268,8 +268,7 @@ import { NextResponse } from "next/server"
 import { and, eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { collectionMembers, plexCollections, posterMatches } from "@/lib/schema"
-import { mapImage, sortByVoteDesc } from "@/lib/tmdb-images"
-import type { TmdbImage, TmdbImagesResponse } from "@/lib/tmdb-images"
+import { mapImage, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { logger } from "@/lib/logger"
 
 export async function GET(request: Request) {
@@ -420,8 +419,7 @@ import { NextResponse } from "next/server"
 import { and, eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { mediaItems } from "@/lib/schema"
-import { mapImage, sortByVoteDesc } from "@/lib/tmdb-images"
-import type { TmdbImage, TmdbImagesResponse } from "@/lib/tmdb-images"
+import { mapImage, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { logger } from "@/lib/logger"
 
 export async function GET(request: Request) {
@@ -688,9 +686,33 @@ Replace the entire block (the two derived vars and the one query) with:
       : rawImagesLoading
 ```
 
-> **Note on `tmdbId` / `mediaType` removal:** The old `tmdbId` and `mediaType` derived vars were used in the old query and also passed to the `imagesLoading` skeleton check `tmdbId !== null`. After this change, `tmdbId` is no longer needed. Any reference to `tmdbId !== null` in the JSX (e.g. the Empty state `tmdbId !== null ? ...`) should be replaced with `images !== undefined` (i.e. show the Empty state only when images have loaded but are empty, not while they haven't been fetched). Also remove `mediaType` derived var if it is no longer referenced.
+> **Cleanup:** Remove the now-unused `tmdbId` derived var (line 348) and the `mediaType` derived var (line 349). Both are only referenced inside the old single query that just got replaced.
 
-- [ ] **Step 5: Add `useQueryClient` call inside the component**
+- [ ] **Step 5: Fix the two JSX Empty-state guards that reference the removed `tmdbId` var**
+
+There are exactly two occurrences of `tmdbId !== null` in the JSX — one for images, one for logos. Replace both.
+
+**Images empty state** (find):
+```tsx
+                    filteredImages.length === 0 && tmdbId !== null ? (
+```
+Replace with:
+```tsx
+                    filteredImages.length === 0 && images !== undefined ? (
+```
+
+**Logos empty state** (find):
+```tsx
+                    filteredLogos.length === 0 && tmdbId !== null ? (
+```
+Replace with:
+```tsx
+                    filteredLogos.length === 0 && images !== undefined ? (
+```
+
+The semantics are equivalent: `tmdbId !== null` was true whenever a TMDB fetch was possible; `images !== undefined` is true once any of the three queries has returned data. Both are false while the query hasn't run (no match, no collection) and false while loading (data is still `undefined`).
+
+- [ ] **Step 6: Add `useQueryClient` call inside the component**
 
 Directly inside `PosterEditorDialog`, after the `const { refreshCard } = usePosterLoading()` line, add:
 
@@ -698,7 +720,7 @@ Directly inside `PosterEditorDialog`, after the `const { refreshCard } = usePost
   const queryClient = useQueryClient()
 ```
 
-- [ ] **Step 6: Run typecheck**
+- [ ] **Step 7: Run typecheck**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npm run typecheck 2>&1 | head -40
@@ -706,7 +728,7 @@ cd /mnt/user/projects/git/posterama && npm run typecheck 2>&1 | head -40
 
 Expected: no errors in `poster-editor-dialog.tsx`.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add components/poster-editor-dialog.tsx
@@ -939,17 +961,34 @@ git commit -m "feat: add season image filter toggle to poster editor dialog"
 **Files:**
 - Modify: `app/api/asset-folders/[id]/editor/save/route.ts`
 
-- [ ] **Step 1: Add imports**
+- [ ] **Step 1: Update imports**
 
-At the top of the save route file, add `db` to the `@/lib/db` import and add new imports:
-
+The save route currently has these two import lines (among others):
 ```ts
+import { getAssetFolderById } from "@/lib/db"
+import { thumbCachePath } from "@/lib/thumbnails"
+```
+
+Replace the `@/lib/db` import:
+```ts
+// find:
+import { getAssetFolderById } from "@/lib/db"
+// replace with:
 import { db, getAssetFolderById } from "@/lib/db"
-import { seasonPosterStates } from "@/lib/schema"
+```
+
+Replace the `@/lib/thumbnails` import:
+```ts
+// find:
+import { thumbCachePath } from "@/lib/thumbnails"
+// replace with:
 import { thumbCachePath, seasonThumbCachePath } from "@/lib/thumbnails"
 ```
 
-(The current import has `getAssetFolderById` already but not `db`. `thumbCachePath` is already imported; add `seasonThumbCachePath` to that same import.)
+Add a new import line (there is currently no `@/lib/schema` import in this file):
+```ts
+import { seasonPosterStates } from "@/lib/schema"
+```
 
 - [ ] **Step 2: Extend body schema with `seasonNumber`**
 
