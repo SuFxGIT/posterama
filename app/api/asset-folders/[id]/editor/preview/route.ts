@@ -32,7 +32,7 @@ const bodySchema = z
     logo: imageSourceSchema.optional(),
     title: z.string().optional(),
     templateId: z.string().regex(TEMPLATE_ID_REGEX).optional(),
-    seasonNumber: z.number().int().positive().optional(),
+    seasonNumber: z.number().int().min(0).optional(),
     stepOverrides: z.record(z.string(), z.boolean()).optional(),
   })
   .refine((d) => !d.templateId || !!d.title, {

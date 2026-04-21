@@ -401,7 +401,7 @@ export function PosterEditorDialog({
       if (!res.ok) throw new Error(`${res.status}`)
       return res.json() as Promise<TmdbImagesResponse>
     },
-    enabled: open && info?.match?.mediaType === "tv",
+    enabled: open && info?.match?.mediaType === "tv" && !info?.collection,
     staleTime: 30 * 60 * 1000,
   })
 
@@ -457,6 +457,7 @@ export function PosterEditorDialog({
           image: { source: "upload", uploadKey },
           logo,
           ...(selectedTemplateId ? { templateId: selectedTemplateId, title: dirTitle } : {}),
+          ...(selectedSeasonNumber !== null ? { seasonNumber: selectedSeasonNumber } : {}),
         }),
       })
       if (!previewRes.ok) throw new Error(`preview ${previewRes.status}`)

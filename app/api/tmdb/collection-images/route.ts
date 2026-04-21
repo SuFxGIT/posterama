@@ -1,7 +1,7 @@
 // app/api/tmdb/collection-images/route.ts
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { collectionMembers, plexCollections, posterMatches } from "@/lib/schema"
 import { mapImage, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
@@ -44,14 +44,19 @@ export async function GET(request: Request) {
   // 3. Resolve member tmdbIds via posterMatches (same folderId)
   type MemberMatch = { tmdbId: number; mediaType: string; memberTitle: string }
   const memberMatches: MemberMatch[] = []
-  for (const { memberTitle } of memberRows) {
-    const match = db
+  if (memberRows.length > 0) {
+    const memberTitles = memberRows.map((r) => r.memberTitle)
+    const matches = db
       .select()
       .from(posterMatches)
-      .where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, memberTitle)))
-      .get()
-    if (match) {
-      memberMatches.push({ tmdbId: match.tmdbId, mediaType: match.mediaType, memberTitle })
+      .where(and(eq(posterMatches.folderId, folderId), inArray(posterMatches.title, memberTitles)))
+      .all()
+    const matchMap = new Map(matches.map((m) => [m.title, m]))
+    for (const { memberTitle } of memberRows) {
+      const match = matchMap.get(memberTitle)
+      if (match) {
+        memberMatches.push({ tmdbId: match.tmdbId, mediaType: match.mediaType, memberTitle })
+      }
     }
   }
 
