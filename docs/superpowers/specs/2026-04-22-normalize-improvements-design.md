@@ -44,14 +44,14 @@ Call `fetchPlexCollections(baseUrl, token, libraryKeys[i])` for each library key
 
 ### Grouping
 
-Query all `plexCollections` rows for the folder. Group by `plexRatingKey`. Rows with `plexRatingKey IS NULL` are skipped — no Plex anchor means nothing to normalize against.
+Query all `plexCollections` rows for the folder. Group by `plexRatingKey`. Rows with `plexRatingKey IS NULL` are skipped — no Plex anchor means nothing to normalize against. Groups whose `plexRatingKey` does not appear in the Plex map (collection deleted from Plex) are skipped and logged as `normalize_collection_skipped_not_in_plex`.
 
 ### Rename case (group size = 1, `row.title ≠ canonicalTitle`)
 
 `plexRatingKey` is present → identity is confirmed by Plex, proceed unconditionally (no similarity guard).
 
 - If canonical dir **does not** exist on disk → `renameSync(currentPath, canonicalPath)`, update `plexCollections.title` to `canonicalTitle`. Log `normalize_collection_renamed`.
-- If canonical dir **already exists** on disk → treat as a merge (see merge case below, with the stale dir being `row.title`).
+- If canonical dir **already exists** on disk → move files from current dir into canonical dir using the same file-move + conflict-to-trash logic as the merge case, then delete the current dir and update the DB row `title` to `canonicalTitle`. Log `normalize_collection_merged`.
 
 ### Merge case (group size ≥ 2, same `plexRatingKey`; also triggered by rename-into-existing)
 
@@ -66,7 +66,6 @@ For each stale row (`title ≠ canonicalTitle`):
    - Otherwise → move file into canonical dir.
 4. If `hadConflict` → log `normalize_collection_conflict`, increment `conflicts`.
 5. If stale dir is now empty → `rmdirSync`, delete stale `plexCollections` row (cascade deletes its `collectionMembers`). Increment `collectionMerged`. Log `normalize_collection_merged`.
-6. After all stale dirs are processed → re-fetch `collectionMembers` from Plex for the canonical `plexRatingKey` and replace the canonical row's members in a DB transaction. This ensures `collectionMembers` reflects the current Plex state after any merges.
 
 ### Orphan pruning (no merge context)
 
@@ -96,6 +95,7 @@ Existing `skipped` and `conflicts` counters absorb collection-pass skips and con
 | Key | When |
 |-----|------|
 | `normalize_collection_plex_map_failed` | `fetchPlexCollections` threw, collection pass skipped for folder |
+| `normalize_collection_skipped_not_in_plex` | `plexRatingKey` not found in Plex map (collection deleted from Plex) |
 | `normalize_collection_renamed` | Single rename succeeded |
 | `normalize_collection_merged` | Stale dir merged into canonical |
 | `normalize_collection_conflict` | Conflicting files quarantined to trash |
