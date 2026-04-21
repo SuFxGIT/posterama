@@ -90,17 +90,29 @@ Existing `skipped` and `conflicts` counters absorb collection-pass skips and con
 
 ---
 
-## Log Message Keys (new)
+## Logging
 
-| Key | When |
-|-----|------|
-| `normalize_collection_plex_map_failed` | `fetchPlexCollections` threw, collection pass skipped for folder |
-| `normalize_collection_skipped_not_in_plex` | `plexRatingKey` not found in Plex map (collection deleted from Plex) |
-| `normalize_collection_renamed` | Single rename succeeded |
-| `normalize_collection_merged` | Stale dir merged into canonical |
-| `normalize_collection_conflict` | Conflicting files quarantined to trash |
-| `normalize_collection_orphan_pruned` | Row with no dir on disk deleted |
-| `normalize_collection_disk_error` | Per-item disk error caught |
+Follow the existing pattern in `normalizeFolders`: every log line carries `msg`, a human-readable `detail` string, `folderId`, and the relevant identifiers. Use `logger.warn` for skips caused by data problems; `logger.info` for successful operations and expected skips; `logger.error` for unexpected failures.
+
+### New log lines
+
+| `msg` | Level | `detail` | Extra fields |
+|-------|-------|----------|--------------|
+| `normalize_collection_plex_map_failed` | `error` | `"Failed to fetch Plex collections — skipping collection pass for folder"` | `folderId`, `err` |
+| `normalize_collection_skipped_not_in_plex` | `warn` | `"plexRatingKey not found in Plex — collection may have been deleted"` | `folderId`, `plexRatingKey`, `dirs` (array of titles in group) |
+| `normalize_collection_renamed` | `info` | `"Collection renamed to match Plex canonical name"` | `folderId`, `from`, `to` |
+| `normalize_collection_merged` | `info` | `"Stale collection merged into canonical"` | `folderId`, `canonical`, `stale` |
+| `normalize_collection_conflict` | `warn` | `"Conflicting files quarantined to trash during collection merge"` | `folderId`, `canonical`, `stale`, `trash` |
+| `normalize_collection_orphan_pruned` | `info` | `"Collection directory no longer on disk — DB entry removed"` | `folderId`, `plexRatingKey`, `dir` |
+| `normalize_collection_disk_error` | `error` | `"Disk error during collection normalize"` | `folderId`, `dir`, `err` |
+
+### Summary log line
+
+Extend the existing `normalize_completed` log line to include the new counters:
+
+```
+normalize_completed  { ..., collectionRenamed, collectionMerged }
+```
 
 ---
 
