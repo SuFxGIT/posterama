@@ -41,6 +41,7 @@ pnpm-debug.log*
 # os / misc
 .DS_Store
 *.pem
+.fuse_hidden*
 
 # testing
 /coverage
