@@ -88,19 +88,20 @@ export function sortByVoteDesc<T extends { voteAverage: number }>(images: T[]): 
 **Query params:** `collectionId` (DB nanoid PK from `plexCollections`), `allLogoLangs` (bool string, optional)
 
 **Logic:**
-1. Look up `plexCollections` by `collectionId` — 404 if not found. Extract `folderId` and `tmdbId`.
-2. Look up all `collectionMembers` rows for that `collectionId` → list of `memberTitle` strings.
-3. For each `memberTitle`, look up `posterMatches` (same `folderId`) to get `tmdbId` + `mediaType`. Unmatched members are silently skipped.
-4. Fire all TMDB image fetches in parallel via `Promise.all`:
-   - Collection: `GET /3/collection/{tmdbId}/images` — **no language param** (the TMDB collection endpoint does not support `include_image_language`). Skipped entirely if `tmdbId` is null.
+1. Return **400** if `collectionId` is absent from query params.
+2. Look up `plexCollections` by `collectionId` — 404 if not found. Extract `folderId` and `tmdbId`.
+3. Look up all `collectionMembers` rows for that `collectionId` → list of `memberTitle` strings.
+4. For each `memberTitle`, look up `posterMatches` (same `folderId`) to get `tmdbId` + `mediaType`. Unmatched members are silently skipped.
+5. Fire all TMDB image fetches in parallel via `Promise.all`:
+   - Collection: `GET /3/collection/{tmdbId}/images` — **no language param** (the TMDB collection endpoint does not support `include_image_language`). Skipped entirely if `tmdbId` is null. If the fetch fails, log `{ msg: "collection_images_fetch_failed", collectionId, err }` at warn and continue with member images only (do not 500).
    - Each matched member: `GET /3/movie/{id}/images` or `GET /3/tv/{id}/images`, appending `&include_image_language=en,null` unless `allLogoLangs=true`.
-   - Failed individual fetches are silently skipped (logged at debug with `{ msg: "collection_member_images_fetch_failed", collectionId, memberTitle, err }`).
-5. Map all images with `mapImage(r, null)` (`seasonNumber` is always null for collection images).
-6. Build response using `sortByVoteDesc` per group:
+   - Failed individual member fetches are silently skipped (logged at debug with `{ msg: "collection_member_images_fetch_failed", collectionId, memberTitle, err }`).
+6. Map all images with `mapImage(r, null)` (`seasonNumber` is always null for collection images).
+7. Build response using `sortByVoteDesc` per group:
    - `posters`: `sortByVoteDesc(collectionPosters)` + `sortByVoteDesc(memberPosters)`
    - `backdrops`: `sortByVoteDesc(collectionBackdrops)` + `sortByVoteDesc(memberBackdrops)`
    - `logos`: `sortByVoteDesc(memberLogos)` only — the TMDB collection endpoint returns no `logos` array.
-7. Return `TmdbImagesResponse`.
+8. Return `TmdbImagesResponse`.
 
 **Auth:** TMDB API key from settings (`getSettings().tmdbApiKey`) — return 503 if not configured.
 
@@ -113,20 +114,22 @@ export function sortByVoteDesc<T extends { voteAverage: number }>(images: T[]): 
 **Query params:** `tmdbId` (required integer), `allLogoLangs` (bool string, optional)
 
 **Logic:**
-1. Parse and validate `tmdbId` — return 400 if missing or not a valid positive integer.
-2. Query `mediaItems` where `tmdbId = tmdbId AND mediaType = 'tv'` to get the `seasons` JSON field. Parse into `{ season_number: number }[]`. If no row exists or `seasons` is null, treat season list as empty (season fetches are skipped, not an error).
+1. Parse and validate `tmdbId` — return 400 if missing or not a valid positive integer. Use the same strict check as the existing images route: `isNaN(n) || n <= 0 || String(n) !== tmdbId` (rejects floats, negatives, and non-integer strings).
+2. Query `mediaItems` where `tmdbId = tmdbId AND mediaType = 'tv'` to get the `seasons` JSON field. Parse into `{ season_number: number }[]`. If no row exists, `seasons` is null, or `JSON.parse` throws, treat season list as empty (season fetches are skipped — not an error).
 3. Fire all TMDB image fetches in parallel via `Promise.all`:
-   - Show: `GET /3/tv/{tmdbId}/images`, appending `&include_image_language=en,null` unless `allLogoLangs=true`.
+   - Show: `GET /3/tv/{tmdbId}/images`, appending `&include_image_language=en,null` unless `allLogoLangs=true`. If this fetch fails, log `{ msg: "tv_show_images_fetch_failed", tmdbId, err }` at warn and continue with season images only (do not 500).
    - Each season: `GET /3/tv/{tmdbId}/season/{season_number}/images` for every season in the list (including season 0). No language param — the season endpoint ignores it.
    - Failed individual season fetches are silently skipped (logged at debug with `{ msg: "tv_season_images_fetch_failed", tmdbId, seasonNumber, err }`).
 4. Map images:
    - Show-level: `mapImage(r, null)` for posters, backdrops, logos.
    - Season N: `mapImage(r, n)` for that season's posters.
-5. Build response using `sortByVoteDesc` per group:
+5. Build `allSeasonPosters`: flat array of all season poster images across all season fetches, in season order (each image already tagged with its `seasonNumber`).
+5. Build `allSeasonPosters`: flat array of all season poster images across all season fetches, in season order (each image already tagged with its `seasonNumber`).
+6. Build response using `sortByVoteDesc` per group:
    - `posters`: `sortByVoteDesc(showPosters)` + `sortByVoteDesc(allSeasonPosters)`
    - `backdrops`: `sortByVoteDesc(showBackdrops)` (no season backdrops)
    - `logos`: `sortByVoteDesc(showLogos)` (no season logos)
-6. Return `TmdbImagesResponse`.
+7. Return `TmdbImagesResponse`.
 
 **Auth:** TMDB API key from settings (`getSettings().tmdbApiKey`) — return 503 if not configured.
 
@@ -138,13 +141,27 @@ export function sortByVoteDesc<T extends { voteAverage: number }>(images: T[]): 
 
 **File:** `app/api/asset-folders/[id]/posters/[title]/info/route.ts`
 
-Add the DB `id` field to the `collection` object in the response:
+Add the DB `id` field to the `collection` object in the response, and expose collection whenever a row exists (not only when `tmdbId` is set — collections without a TMDB match still have member images):
 
 ```ts
-collection: { id: string; tmdbId: number } | null
+collection: { id: string; tmdbId: number | null } | null
 ```
 
-Update the `PosterInfoResponse` type in the dialog to match.
+Before this change, the info route sets `collection` to `null` when `collectionRow.tmdbId` is null. After this change, `collection` is non-null whenever a `collectionRow` exists; `tmdbId` is nullable in that object.
+
+Update the `PosterInfoResponse` type and the `collection` field construction in the route handler:
+
+```ts
+collection: collectionRow
+  ? { id: collectionRow.id, tmdbId: collectionRow.tmdbId ?? null }
+  : null,
+```
+
+Update `PosterInfoResponse.collection` in the dialog:
+
+```ts
+collection: { id: string; tmdbId: number | null } | null
+```
 
 ---
 
@@ -231,7 +248,41 @@ A `Select` dropdown rendered above the image picker. **Only shown when `hasSeaso
 const [selectedSeasonNumber, setSelectedSeasonNumber] = React.useState<number | null>(null)
 ```
 
-Reset to `null` when the dialog closes or `info` changes (new title opened).
+Reset to `null` when the dialog closes or when `dirTitle` changes (new title opened in the same component instance):
+
+```ts
+React.useEffect(() => {
+  if (!open) setSelectedSeasonNumber(null)
+}, [open])
+
+React.useEffect(() => {
+  setSelectedSeasonNumber(null)
+}, [dirTitle])
+```
+
+**Select controlled value and change handler:**
+
+The Select `value` prop must convert `selectedSeasonNumber` to the string representation of its item:
+
+```ts
+value={selectedSeasonNumber === null ? "show" : String(selectedSeasonNumber)}
+onValueChange={(v) => setSelectedSeasonNumber(v === "show" ? null : Number(v))}
+```
+
+**Clear preview when season changes:**
+
+When `selectedSeasonNumber` changes, the existing preview is no longer valid (the preview was generated for a different season context). Clear it:
+
+```ts
+React.useEffect(() => {
+  if (phase === "previewed") {
+    setPhase("ready")
+    setPreviewKey(null)
+    setPreviewUrl(null)
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [selectedSeasonNumber])
+```
 
 **Items:**
 - Value `"show"` → label `"Show poster"` (no status icon) — maps to `selectedSeasonNumber = null`
@@ -241,7 +292,7 @@ Reset to `null` when the dialog closes or `info` changes (new title opened).
 
 **Behaviour:**
 - `selectedSeasonNumber` is passed as `seasonNumber` in the preview mutation body (already accepted by the existing preview route).
-- When `selectedSeasonNumber` changes, clear the current preview (user re-triggers manually).
+- When `selectedSeasonNumber` changes, clear the current preview (see `useEffect` above).
 
 ---
 
@@ -255,7 +306,16 @@ Reset to `null` when the dialog closes or `info` changes (new title opened).
 const [seasonImagesFilter, setSeasonImagesFilter] = React.useState(true)
 ```
 
-Reset to `true` when the dialog closes.
+Reset to `true` when the dialog closes (add to the same `useEffect` that watches `open` for `selectedSeasonNumber`):
+
+```ts
+React.useEffect(() => {
+  if (!open) {
+    setSelectedSeasonNumber(null)
+    setSeasonImagesFilter(true)
+  }
+}, [open])
+```
 
 **Visibility:** Rendered alongside the Textless toggle. Only shown when `hasSeasonsForEditor`.
 
@@ -336,6 +396,14 @@ This is correct because saving a poster is the only state change — no TMDB dat
 **Logging:** Add `seasonNumber` field to `poster_saved` and `poster_save_failed` log entries when present.
 
 **Dialog — save mutation:** When `selectedSeasonNumber !== null`, include `seasonNumber: selectedSeasonNumber` in the save mutation body.
+
+**Dialog — info query invalidation:** The `poster-info` query uses `staleTime: Infinity`. After a successful season poster save, `seasonPosterStates` is updated but the dialog's cached `info` won't reflect the new `hasPoster: true` without an explicit invalidation. In the save mutation `onSuccess`, when a season was saved, call:
+
+```ts
+queryClient.invalidateQueries({ queryKey: ["poster-info", folderId, dirTitle] })
+```
+
+This requires importing `useQueryClient` from `@tanstack/react-query` and calling `const queryClient = useQueryClient()` in the component. This ensures that if the user reopens the editor for the same title, the season selector shows the updated `CheckCircle2` status.
 
 ---
 
