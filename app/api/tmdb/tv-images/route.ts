@@ -46,9 +46,7 @@ export async function GET(request: Request) {
   }
 
   // 2. Fire all fetches in parallel
-  type FetchResult = { posters: TmdbImage[]; backdrops: TmdbImage[]; logos: TmdbImage[] }
-
-  async function fetchShow(): Promise<FetchResult | null> {
+  async function fetchShow(): Promise<TmdbImagesResponse | null> {
     try {
       const url = `https://api.themoviedb.org/3/tv/${tmdbId}/images?api_key=${apiKey}${langParam}`
       const res = await fetch(url)
@@ -64,7 +62,7 @@ export async function GET(request: Request) {
         logos:     (data.logos     ?? []).map((r) => mapImage(r, null)),
       }
     } catch (err) {
-      logger.warn({ msg: "tv_show_images_fetch_failed", tmdbId, err: String(err) })
+      logger.warn({ msg: "tv_show_images_fetch_failed", tmdbId, err: err instanceof Error ? err.message : String(err) })
       return null
     }
   }
@@ -77,7 +75,7 @@ export async function GET(request: Request) {
       const data = (await res.json()) as { posters?: Record<string, unknown>[] }
       return (data.posters ?? []).map((r) => mapImage(r, seasonNumber))
     } catch (err) {
-      logger.debug({ msg: "tv_season_images_fetch_failed", tmdbId, seasonNumber, err: String(err) })
+      logger.debug({ msg: "tv_season_images_fetch_failed", tmdbId, seasonNumber, err: err instanceof Error ? err.message : String(err) })
       return []
     }
   }

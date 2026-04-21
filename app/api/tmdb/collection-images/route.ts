@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { and, eq, inArray } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { collectionMembers, plexCollections, posterMatches } from "@/lib/schema"
-import { mapImage, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
+import { mapImage, sortByVoteDesc, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { logger } from "@/lib/logger"
 
 export async function GET(request: Request) {
@@ -61,9 +61,7 @@ export async function GET(request: Request) {
   }
 
   // 4. Fire all fetches in parallel
-  type FetchResult = { posters: TmdbImage[]; backdrops: TmdbImage[]; logos: TmdbImage[] }
-
-  async function fetchCollection(): Promise<FetchResult | null> {
+  async function fetchCollection(): Promise<TmdbImagesResponse | null> {
     if (tmdbId == null) return null
     try {
       const url = `https://api.themoviedb.org/3/collection/${tmdbId}/images?api_key=${apiKey}`
@@ -79,12 +77,12 @@ export async function GET(request: Request) {
         logos: [],
       }
     } catch (err) {
-      logger.warn({ msg: "collection_images_fetch_failed", collectionId, err: String(err) })
+      logger.warn({ msg: "collection_images_fetch_failed", collectionId, err: err instanceof Error ? err.message : String(err) })
       return null
     }
   }
 
-  async function fetchMember(m: MemberMatch): Promise<FetchResult | null> {
+  async function fetchMember(m: MemberMatch): Promise<TmdbImagesResponse | null> {
     try {
       const url = `https://api.themoviedb.org/3/${m.mediaType}/${m.tmdbId}/images?api_key=${apiKey}${langParam}`
       const res = await fetch(url)
@@ -100,7 +98,7 @@ export async function GET(request: Request) {
         logos: (data.logos ?? []).map((r) => mapImage(r, null)),
       }
     } catch (err) {
-      logger.debug({ msg: "collection_member_images_fetch_failed", collectionId, memberTitle: m.memberTitle, err: String(err) })
+      logger.debug({ msg: "collection_member_images_fetch_failed", collectionId, memberTitle: m.memberTitle, err: err instanceof Error ? err.message : String(err) })
       return null
     }
   }

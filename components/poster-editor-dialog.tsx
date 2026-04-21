@@ -292,26 +292,22 @@ export function PosterEditorDialog({
     }
   }, [selectedLogo])
 
+  const clearPreviewIfPreviewed = React.useCallback(() => {
+    setPhase((p) => (p === "previewed" ? "ready" : p))
+    setPreviewKey(null)
+    setPreviewUrl(null)
+  }, [])
+
   React.useEffect(() => {
-    if (phase === "previewed") {
-      setPhase("ready")
-      setPreviewKey(null)
-      setPreviewUrl(null)
-    }
+    clearPreviewIfPreviewed()
     setCrop({ x: 0, y: 0 })
     setZoom(1)
     setCroppedAreaPixels(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedImage])
+  }, [selectedImage, clearPreviewIfPreviewed])
 
   React.useEffect(() => {
-    if (phase === "previewed") {
-      setPhase("ready")
-      setPreviewKey(null)
-      setPreviewUrl(null)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedLogo])
+    clearPreviewIfPreviewed()
+  }, [selectedLogo, clearPreviewIfPreviewed])
 
   React.useEffect(() => {
     if (selectedImage !== null && phase === "idle") {
@@ -334,13 +330,8 @@ export function PosterEditorDialog({
 
   // Clear preview when season changes — it was generated for a different context
   React.useEffect(() => {
-    if (phase === "previewed") {
-      setPhase("ready")
-      setPreviewKey(null)
-      setPreviewUrl(null)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSeasonNumber])
+    clearPreviewIfPreviewed()
+  }, [selectedSeasonNumber, clearPreviewIfPreviewed])
 
   const encodedTitle = encodeURIComponent(dirTitle)
   const originalImageUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/image`
@@ -363,8 +354,8 @@ export function PosterEditorDialog({
     staleTime: Infinity,
   })
 
-  const { data: rawImages, isLoading: rawImagesLoading } = useQuery<TmdbImagesResponse>({
-    queryKey: ["tmdb-images", info?.match?.tmdbId, allLanguagesLogos],
+  const { data: movieImages, isLoading: movieImagesLoading } = useQuery<TmdbImagesResponse>({
+    queryKey: ["tmdb-movie-images", info?.match?.tmdbId, allLanguagesLogos],
     queryFn: async () => {
       const params = new URLSearchParams({
         tmdbId: String(info!.match!.tmdbId),
@@ -409,13 +400,13 @@ export function PosterEditorDialog({
     ? collectionImages
     : info?.match?.mediaType === "tv"
       ? tvImages
-      : rawImages
+      : movieImages
 
   const imagesLoading = info?.collection
     ? collectionImagesLoading
     : info?.match?.mediaType === "tv"
       ? tvImagesLoading
-      : rawImagesLoading
+      : movieImagesLoading
 
   const hasSeasonsForEditor =
     info?.match?.mediaType === "tv" && (info?.seasons.length ?? 0) > 0

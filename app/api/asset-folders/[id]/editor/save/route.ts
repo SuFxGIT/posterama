@@ -43,7 +43,7 @@ export async function POST(
   const folder = getAssetFolderById(id)
   if (!folder) return new NextResponse(null, { status: 404 })
 
-  // Pass the raw title directly — sanitizeTitlePath decodes internally (same pattern as DELETE /posters/[title])
+  // Client sends URI-encoded title; sanitizeTitlePath decodes it internally
   const sanitized = sanitizeTitlePath(title, folder.path)
   if (!sanitized.ok) return new NextResponse(null, { status: sanitized.status })
   const { decodedTitle, titleDir } = sanitized
