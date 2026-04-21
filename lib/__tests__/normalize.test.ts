@@ -708,6 +708,10 @@ describe("normalizeFolders — rename pass", () => {
 })
 
 describe("normalizeFolders — manual match guard bypass", () => {
+  beforeEach(() => {
+    vi.mocked(fetchPlexCollections).mockResolvedValue([])
+  })
+
   it("RENAME pass: manual match renames unconditionally even when guard would block (year mismatch)", async () => {
     mockSelect([FOLDER])
     const rows = [
@@ -716,6 +720,7 @@ describe("normalizeFolders — manual match guard bypass", () => {
       { folderId: "f1", title: "Speed (1994)", tmdbId: 9432, mediaType: "movie", matchSource: "manual", matchedAt: 1000 },
     ]
     mockSelect(rows)
+    mockSelect([])   // plexCollections
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Speed (2094)": 9432 })
     // currentPath exists; canonicalPath does NOT
     vi.mocked(fs.existsSync).mockImplementation((p: any) => {
@@ -740,6 +745,7 @@ describe("normalizeFolders — manual match guard bypass", () => {
       { folderId: "f1", title: "It Chapter", tmdbId: 335797, mediaType: "movie", matchSource: "manual", matchedAt: 2000 },
     ]
     mockSelect(rows)
+    mockSelect([])   // plexCollections
     // Canonical is "It Chapter" — "It (2017)" is the stale dir
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "It Chapter": 335797 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
@@ -766,6 +772,7 @@ describe("normalizeFolders — manual match guard bypass", () => {
       { folderId: "f1", title: "Us (2019)",  tmdbId: 335797, mediaType: "movie", matchSource: "plex",   matchedAt: 2000 },
     ]
     mockSelect(rows)
+    mockSelect([])   // plexCollections
     // Plex canonical is "Us (2019)" — stale is "It (2017)" (manual, but mixed group)
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Us (2019)": 335797 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
@@ -892,6 +899,20 @@ describe("normalizeFolders — collection pass", () => {
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
       expect.objectContaining({ msg: "normalize_collection_orphan_pruned", dir: "Ghost Collection" })
     )
+  })
+
+  it("skips collection row when title already matches canonical and dir exists", async () => {
+    mockSelect([FOLDER])
+    mockSelect([])   // posterMatches
+    mockSelect([{ id: "c1", folderId: "f1", title: "MCU", plexRatingKey: "rk1" }])  // plexCollections
+    vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "MCU", ratingKey: "rk1", summary: null, thumbUrl: "" }])
+
+    vi.mocked(fs.existsSync).mockReturnValue(true)
+
+    const result = await normalizeFolders()
+    expect(result.collectionRenamed).toBe(0)
+    expect(result.collectionMerged).toBe(0)
+    expect(fs.renameSync).not.toHaveBeenCalled()
   })
 
   it("merges two collection rows with same plexRatingKey, moves files, deletes stale row", async () => {

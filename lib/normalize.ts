@@ -521,6 +521,7 @@ export async function normalizeFolders(
 
         const canonicalTitle = collectionPlexMap.get(ratingKey)
         if (!canonicalTitle) {
+          skipped += group.length
           logger.warn({
             msg: "normalize_collection_skipped_not_in_plex",
             detail: "plexRatingKey not found in Plex — collection may have been deleted",
@@ -600,6 +601,14 @@ export async function normalizeFolders(
                   canonical: canonicalTitle,
                   stale: row.title,
                 })
+              } else {
+                logger.info({
+                  msg: "normalize_collection_stale_not_empty",
+                  detail: "Non-file entries remain — directory kept on disk",
+                  folderId: folder.id,
+                  plexRatingKey: ratingKey,
+                  dir: row.title,
+                })
               }
             }
           } catch (err) {
@@ -657,7 +666,16 @@ export async function normalizeFolders(
               }
 
               const remaining = readdirSync(stalePath)
-              if (remaining.length > 0) continue
+              if (remaining.length > 0) {
+                logger.info({
+                  msg: "normalize_collection_stale_not_empty",
+                  detail: "Non-file entries remain — directory kept on disk",
+                  folderId: folder.id,
+                  plexRatingKey: ratingKey,
+                  dir: staleRow.title,
+                })
+                continue
+              }
 
               // @ts-expect-error — recursive option removed from @types/node v25 but still works at runtime
               rmdirSync(stalePath, { recursive: true })
