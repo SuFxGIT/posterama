@@ -187,6 +187,39 @@ export function _partitionDirFiles(dirPath: string): {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Moves all files from srcPath into dstPath.
+ * Files that conflict (same image stem or same non-image filename already in dstPath) are
+ * moved to trashDestDir instead. Returns whether any conflicts occurred.
+ */
+function moveFilesIntoDir(
+  srcPath: string,
+  dstPath: string,
+  trashDestDir: string
+): { hadConflict: boolean } {
+  const srcFiles = _partitionDirFiles(srcPath)
+  const dstFiles = _partitionDirFiles(dstPath)
+  let hadConflict = false
+  for (const filename of [...srcFiles.imageStems.values(), ...srcFiles.otherFiles]) {
+    const isConflict =
+      (srcFiles.imageStems.has(basename(filename, extname(filename))) &&
+        dstFiles.imageStems.has(basename(filename, extname(filename)))) ||
+      (srcFiles.otherFiles.has(filename) && dstFiles.otherFiles.has(filename))
+    if (isConflict) {
+      if (!hadConflict) mkdirSync(trashDestDir, { recursive: true })
+      copyFileSync(join(srcPath, filename), join(trashDestDir, filename))
+      unlinkSync(join(srcPath, filename))
+      hadConflict = true
+    } else {
+      copyFileSync(join(srcPath, filename), join(dstPath, filename))
+      unlinkSync(join(srcPath, filename))
+    }
+  }
+  return { hadConflict }
+}
+
+// ---------------------------------------------------------------------------
+
 export type NormalizeResult = {
   renamed: number            // single dirs renamed to match Plex canonical name
   merged: number             // stale dirs successfully merged into canonical
@@ -317,27 +350,8 @@ export async function normalizeFolders(
             continue
           }
           if (!allManual && !_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
-          const staleFiles = _partitionDirFiles(stalePath)
-          const canonicalFiles = _partitionDirFiles(canonicalPath)
-
           const trashDestDir = join(TRASH_DIR, folder.id, `${staleDir}-${runId}`)
-          let hadConflict = false
-
-          for (const filename of [...staleFiles.imageStems.values(), ...staleFiles.otherFiles]) {
-            const isConflict =
-              (staleFiles.imageStems.has(basename(filename, extname(filename))) &&
-                canonicalFiles.imageStems.has(basename(filename, extname(filename)))) ||
-              (staleFiles.otherFiles.has(filename) && canonicalFiles.otherFiles.has(filename))
-            if (isConflict) {
-              if (!hadConflict) mkdirSync(trashDestDir, { recursive: true })
-              copyFileSync(join(stalePath, filename), join(trashDestDir, filename))
-              unlinkSync(join(stalePath, filename))
-              hadConflict = true
-            } else {
-              copyFileSync(join(stalePath, filename), join(canonicalPath, filename))
-              unlinkSync(join(stalePath, filename))
-            }
-          }
+          const { hadConflict } = moveFilesIntoDir(stalePath, canonicalPath, trashDestDir)
 
           if (hadConflict) {
             conflicts++
