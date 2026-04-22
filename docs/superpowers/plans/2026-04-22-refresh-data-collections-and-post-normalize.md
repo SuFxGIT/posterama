@@ -22,13 +22,7 @@
 
 - [ ] **Write the failing test** in `lib/tmdb.test.ts`
 
-  Add this `describe` block after the existing `findBestCollectionMatch` block:
-
-  ```ts
-  import { findBestCollectionMatch, getCollectionDetails } from "@/lib/tmdb"
-  ```
-
-  Update the import line (it's already there — just add `getCollectionDetails`):
+  Update the existing import line (add `getCollectionDetails`):
 
   ```ts
   import { findBestCollectionMatch, getCollectionDetails } from "@/lib/tmdb"
@@ -285,7 +279,7 @@ Note: `lib/media-refresh.ts` has no unit test file — the existing test is manu
 
     it("calls refreshCardData for each renamed canonical title", async () => {
       const rows = [
-        { folderId: "f1", title: "It (2017)", tmdbId: 5, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+        { folderId: "f1", title: "It (2017)", tmdbId: 5, mediaType: "movie", matchSource: "manual", matchedAt: 0 },
       ]
       vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "It (2017) (Remake)": 5 })
       mockSelect([FOLDER])
@@ -354,22 +348,34 @@ Note: `lib/media-refresh.ts` has no unit test file — the existing test is manu
   refreshTitles.add(canonicalDirName)
   ```
 
-  After `if (folderChanged) refreshFolderStats(folder.id)` and before `onProgress?.(++current, total)`, add:
+  After `if (folderChanged) refreshFolderStats(folder.id)` and before `onProgress?.(++current, total)`, add the refresh loop. **Important:** there are two `refreshFolderStats` calls in the file — target the one at the **end of the per-folder `for` loop** (after the collection pass closing brace `}`), NOT the early-exit in the collection error path. The surrounding code looks like this:
 
   ```ts
-  for (const title of refreshTitles) {
-    if (signal?.aborted) break
-    try {
-      await refreshCardData(folder.id, title)
-    } catch (err) {
-      logger.warn({
-        msg: "normalize_refresh_failed",
-        folderId: folder.id,
-        title,
-        err: err instanceof Error ? err.message : String(err),
-      })
+  // BEFORE (end of for loop, after closing } of collection pass):
+      if (folderChanged) refreshFolderStats(folder.id)
+      onProgress?.(++current, total)
     }
-  }
+  ```
+
+  Replace it with:
+
+  ```ts
+      if (folderChanged) refreshFolderStats(folder.id)
+      for (const title of refreshTitles) {
+        if (signal?.aborted) break
+        try {
+          await refreshCardData(folder.id, title)
+        } catch (err) {
+          logger.warn({
+            msg: "normalize_refresh_failed",
+            folderId: folder.id,
+            title,
+            err: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+      onProgress?.(++current, total)
+    }
   ```
 
 - [ ] **Run to verify all normalize tests pass**
