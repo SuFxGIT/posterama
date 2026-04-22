@@ -2,7 +2,7 @@
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
-import { Ban, Check, CheckCircle2, ChevronsUpDown, Upload, XCircle } from "lucide-react"
+import { Ban, Check, CheckCircle2, ChevronsUpDown, ImageOff, Upload, XCircle } from "lucide-react"
 import {
   Popover,
   PopoverContent,
@@ -845,8 +845,8 @@ export function PosterEditorDialog({
             <p className="text-sm font-medium shrink-0">Preview</p>
             <div className="relative aspect-[2/3] w-full overflow-hidden rounded-none bg-muted">
               {previewUrl === null && originalImageError ? (
-                <div className="flex h-full items-center justify-center">
-                  <p className="text-xs text-muted-foreground">No poster</p>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <ImageOff className="size-5 text-muted-foreground" aria-hidden="true" />
                 </div>
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
