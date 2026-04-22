@@ -12,6 +12,7 @@ vi.mock("@/lib/db", () => ({
     select: vi.fn(),
     insert: vi.fn(),
     delete: vi.fn(),
+    update: vi.fn(),
     transaction: vi.fn(),
   },
   getAssetFolderById: vi.fn(),
@@ -42,6 +43,10 @@ vi.mock("@/lib/plex", () => ({
   fetchPlexCollectionMembers: vi.fn(),
 }))
 
+vi.mock("@/lib/plex-collection-sync", () => ({
+  replaceCollectionMembersInTx: vi.fn(),
+}))
+
 vi.mock("@/lib/api-utils", () => ({
   sanitizeTitlePath: vi.fn(),
 }))
@@ -57,7 +62,9 @@ vi.mock("@/lib/sync", () => ({
 
 import { readdirSync, existsSync, unlinkSync } from "fs"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { getMovieDetails, getTvDetails } from "@/lib/tmdb"
+import { getMovieDetails, getTvDetails, getCollectionDetails } from "@/lib/tmdb"
+import { fetchPlexCollectionMembers } from "@/lib/plex"
+import { replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath } from "@/lib/thumbnails"
 import { upsertMediaItem } from "@/lib/sync"
@@ -97,6 +104,14 @@ function mockTransaction() {
     fn({ insert: txInsert, delete: txDelete })
   })
   return insertedRows
+}
+
+function mockUpdate() {
+  const run = vi.fn()
+  const where = vi.fn().mockReturnValue({ run })
+  const set = vi.fn().mockReturnValue({ where })
+  vi.mocked(db.update).mockReturnValueOnce({ set } as any)
+  return { set, where, run }
 }
 
 beforeEach(() => {
@@ -229,5 +244,92 @@ describe("refreshCardData", () => {
     expect(err).toBeInstanceOf(Error)
     expect(err.message).toBe("INVALID_PATH")
     expect((err as Error & { status: number }).status).toBe(403)
+  })
+})
+
+describe("refreshCardData — collection branch", () => {
+  const COLLECTION_ROW = {
+    id: "col1",
+    folderId: "f1",
+    title: DECODED,
+    plexRatingKey: "plex123",
+    tmdbId: 456,
+    tmdbPosterPath: "/old.jpg",
+    matchedAt: 0,
+  }
+
+  beforeEach(() => {
+    vi.mocked(readdirSync).mockReturnValue([])
+    vi.mocked(getSettings).mockReturnValue({
+      ...SETTINGS,
+      plexUrl: "http://plex",
+      plexToken: "tok",
+    } as ReturnType<typeof getSettings>)
+  })
+
+  it("fetches members, calls replaceCollectionMembersInTx, fetches TMDB poster, returns early", async () => {
+    const members = [{ dirName: "Film A (2000)" }, { dirName: "Film B (2001)" }]
+    mockSelect(COLLECTION_ROW)
+    vi.mocked(fetchPlexCollectionMembers).mockResolvedValue(members)
+    mockTransaction()
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    mockUpdate()
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    expect(fetchPlexCollectionMembers).toHaveBeenCalledWith("http://plex", "tok", "plex123")
+    expect(replaceCollectionMembersInTx).toHaveBeenCalledWith(expect.anything(), "col1", members)
+    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123")
+    expect(db.update).toHaveBeenCalled()
+    expect(getMovieDetails).not.toHaveBeenCalled()
+    expect(getTvDetails).not.toHaveBeenCalled()
+  })
+
+  it("skips member fetch when plexRatingKey is absent", async () => {
+    mockSelect({ ...COLLECTION_ROW, plexRatingKey: null })
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    mockUpdate()
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    expect(fetchPlexCollectionMembers).not.toHaveBeenCalled()
+    expect(replaceCollectionMembersInTx).not.toHaveBeenCalled()
+    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123")
+  })
+
+  it("skips member fetch when Plex is not configured in settings", async () => {
+    vi.mocked(getSettings).mockReturnValue(SETTINGS as ReturnType<typeof getSettings>)
+    mockSelect(COLLECTION_ROW)
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    mockUpdate()
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    expect(fetchPlexCollectionMembers).not.toHaveBeenCalled()
+    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123")
+  })
+
+  it("skips TMDB fetch when tmdbId is absent", async () => {
+    const members = [{ dirName: "Film A (2000)" }]
+    mockSelect({ ...COLLECTION_ROW, tmdbId: null })
+    vi.mocked(fetchPlexCollectionMembers).mockResolvedValue(members)
+    mockTransaction()
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    expect(getCollectionDetails).not.toHaveBeenCalled()
+    expect(db.update).not.toHaveBeenCalled()
+    expect(fetchPlexCollectionMembers).toHaveBeenCalled()
+  })
+
+  it("resolves without error", async () => {
+    mockSelect(COLLECTION_ROW)
+    vi.mocked(fetchPlexCollectionMembers).mockResolvedValue([])
+    mockTransaction()
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: null })
+    mockUpdate()
+
+    await expect(refreshCardData("f1", RAW_TITLE)).resolves.toBeUndefined()
+    expect(getMovieDetails).not.toHaveBeenCalled()
   })
 })

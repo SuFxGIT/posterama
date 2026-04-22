@@ -722,7 +722,7 @@ export async function normalizeFolders(
 
     if (folderChanged) refreshFolderStats(folder.id)
     for (const title of refreshTitles) {
-      if (signal?.aborted) break
+      signal?.throwIfAborted()
       try {
         await refreshCardData(folder.id, title)
       } catch (err) {

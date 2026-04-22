@@ -1,11 +1,11 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { nanoid } from "nanoid"
-import { eq, sql } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { plexCollections, collectionMembers } from "@/lib/schema"
+import { plexCollections } from "@/lib/schema"
 import { matchCollectionSchema } from "@/lib/validators"
-import { sanitizeDirName } from "@/lib/plex-collection-sync"
+import { sanitizeDirName, replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
 import { fetchPlexCollectionMembers } from "@/lib/plex"
 import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
@@ -68,13 +68,7 @@ export async function POST(
 
       if (!row) throw new Error("upsert returned no row")
 
-      tx.delete(collectionMembers).where(eq(collectionMembers.collectionId, row.id)).run()
-
-      for (const { dirName } of members) {
-        tx.insert(collectionMembers)
-          .values({ collectionId: row.id, memberTitle: dirName })
-          .run()
-      }
+      replaceCollectionMembersInTx(tx, row.id, members)
     })
 
     logger.info({ msg: "collection_matched", folderId: id, dirTitle: parsed.data.dirTitle, plexRatingKey: parsed.data.plexRatingKey, tmdbId: parsed.data.tmdbId })

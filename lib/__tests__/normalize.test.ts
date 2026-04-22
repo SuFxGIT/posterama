@@ -1038,4 +1038,24 @@ describe("normalizeFolders — post-normalize refresh", () => {
 
     expect(refreshCardData).not.toHaveBeenCalled()
   })
+
+  it("does not propagate errors from refreshCardData", async () => {
+    const rows = [
+      { folderId: "f1", title: "Ready or Not (2018)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+      { folderId: "f1", title: "Ready or Not (2019)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+    ]
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not (2018)": 1, "Ready or Not (2019)": 1 })
+    mockSelect([FOLDER])
+    mockSelect(rows)
+    mockSelect([])
+    mockDelete()
+
+    vi.mocked(fs.existsSync).mockImplementation((p) =>
+      p === "/media/movies/Ready or Not (2018)" || p === "/media/movies/Ready or Not (2019)"
+    )
+    vi.mocked(fs.readdirSync).mockReturnValue([])
+    vi.mocked(refreshCardData).mockRejectedValue(new Error("TMDB timeout"))
+
+    await expect(normalizeFolders()).resolves.toMatchObject({ merged: 1 })
+  })
 })

@@ -3,9 +3,10 @@
 import { readdirSync, existsSync, unlinkSync } from "fs"
 import { and, eq } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { posterMatches, seasonPosterStates, plexCollections, collectionMembers } from "@/lib/schema"
+import { posterMatches, seasonPosterStates, plexCollections } from "@/lib/schema"
 import { getMovieDetails, getTvDetails, getCollectionDetails, TmdbConfigError } from "@/lib/tmdb"
 import { fetchPlexCollectionMembers } from "@/lib/plex"
+import { replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
 import { upsertMediaItem } from "@/lib/sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath, seasonFileRe } from "@/lib/thumbnails"
@@ -46,7 +47,7 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
     unlinkSync(cachePath)
   }
 
-  // 4b. Collection branch — if this title is a plexCollection, handle separately
+  // Collection branch — early exit for plexCollection titles
   const collectionRow = db
     .select()
     .from(plexCollections)
@@ -59,12 +60,7 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
     // Re-fetch members from Plex
     if (collectionRow.plexRatingKey && settings?.plexUrl && settings?.plexToken) {
       const members = await fetchPlexCollectionMembers(settings.plexUrl, settings.plexToken, collectionRow.plexRatingKey)
-      db.transaction((tx) => {
-        tx.delete(collectionMembers).where(eq(collectionMembers.collectionId, collectionRow.id)).run()
-        for (const { dirName } of members) {
-          tx.insert(collectionMembers).values({ collectionId: collectionRow.id, memberTitle: dirName }).run()
-        }
-      })
+      db.transaction((tx) => replaceCollectionMembersInTx(tx, collectionRow.id, members))
     }
 
     // Re-fetch TMDB poster path

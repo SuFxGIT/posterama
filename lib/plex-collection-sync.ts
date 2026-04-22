@@ -15,6 +15,18 @@ export function sanitizeDirName(title: string): string {
   return title.replace(/\//g, "-")
 }
 
+/** Replaces all collectionMembers rows for a collection inside an existing transaction. */
+export function replaceCollectionMembersInTx(
+  tx: Pick<typeof db, "delete" | "insert">,
+  collectionId: string,
+  members: Array<{ dirName: string }>
+): void {
+  tx.delete(collectionMembers).where(eq(collectionMembers.collectionId, collectionId)).run()
+  for (const { dirName } of members) {
+    tx.insert(collectionMembers).values({ collectionId, memberTitle: dirName }).run()
+  }
+}
+
 export async function plexCollectionSync(
   signal: AbortSignal,
   onProgress: (current: number, total: number) => void
@@ -150,14 +162,7 @@ export async function plexCollectionSync(
         if (!row) throw new Error("upsert returned no row")
         const collectionId = row.id
 
-        tx.delete(collectionMembers)
-          .where(eq(collectionMembers.collectionId, collectionId))
-          .run()
-        for (const { dirName: memberDir } of members) {
-          tx.insert(collectionMembers)
-            .values({ collectionId, memberTitle: memberDir })
-            .run()
-        }
+        replaceCollectionMembersInTx(tx, collectionId, members)
       })
 
       logger.info({
