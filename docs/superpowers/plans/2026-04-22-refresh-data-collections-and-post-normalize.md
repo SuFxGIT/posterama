@@ -12,7 +12,7 @@
 
 ### Task 1: Add `getCollectionDetails` to `lib/tmdb.ts`
 
-**Skills:** `tanstack-query` (no), none — pure library function
+**Skills:** none
 
 **Files:**
 - Modify: `lib/tmdb.ts`
@@ -253,30 +253,24 @@ Note: `lib/media-refresh.ts` has no unit test file — the existing test is manu
   import { refreshCardData } from "@/lib/media-refresh"
   ```
 
-  Add a new `describe` block after the existing `normalizeFolders — merge pass` tests:
+  Add a new `describe` block after the existing `normalizeFolders — merge pass` tests. Uses the outer `FOLDER` and `SETTINGS` constants already declared at module scope.
 
   ```ts
   describe("normalizeFolders — post-normalize refresh", () => {
-    const FOLDER = { id: "f1", path: "/media/movies", label: "Movies", plexLibraryKeys: "1" }
-
     beforeEach(() => {
       vi.mocked(fetchPlexCollections).mockResolvedValue([])
-      vi.mocked(refreshCardData).mockResolvedValue(undefined)
-    })
-
-    afterEach(() => {
-      vi.mocked(refreshCardData).mockReset()
     })
 
     it("calls refreshCardData for each merged canonical title", async () => {
       const rows = [
-        { id: "r1", folderId: "f1", title: "Ready or Not (2018)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
-        { id: "r2", folderId: "f1", title: "Ready or Not (2019)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+        { folderId: "f1", title: "Ready or Not (2018)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+        { folderId: "f1", title: "Ready or Not (2019)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
       ]
-      vi.mocked(fetchPlexTmdbMap).mockResolvedValue(new Map([[1, "Ready or Not (2019)"]]))
+      vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not (2019)": 1 })
       mockSelect([FOLDER])     // assetFolders
       mockSelect(rows)          // posterMatches
       mockSelect([])            // plexCollections
+      mockDelete()
 
       vi.mocked(fs.existsSync).mockImplementation((p) =>
         p === "/media/movies/Ready or Not (2018)" || p === "/media/movies/Ready or Not (2019)"
@@ -291,15 +285,16 @@ Note: `lib/media-refresh.ts` has no unit test file — the existing test is manu
 
     it("calls refreshCardData for each renamed canonical title", async () => {
       const rows = [
-        { id: "r1", folderId: "f1", title: "It (2017)", tmdbId: 5, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+        { folderId: "f1", title: "It (2017)", tmdbId: 5, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
       ]
-      vi.mocked(fetchPlexTmdbMap).mockResolvedValue(new Map([[5, "It (2017) (Remake)"]]))
+      vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "It (2017) (Remake)": 5 })
       mockSelect([FOLDER])
       mockSelect(rows)
       mockSelect([])
+      mockDelete()
+      mockInsert()
 
       vi.mocked(fs.existsSync).mockImplementation((p) => p === "/media/movies/It (2017)")
-      vi.mocked(fs.readdirSync).mockReturnValue([])
 
       await normalizeFolders()
 
@@ -309,14 +304,12 @@ Note: `lib/media-refresh.ts` has no unit test file — the existing test is manu
 
     it("does not call refreshCardData when nothing was normalized", async () => {
       const rows = [
-        { id: "r1", folderId: "f1", title: "Inception (2010)", tmdbId: 9, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+        { folderId: "f1", title: "Inception (2010)", tmdbId: 9, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
       ]
-      vi.mocked(fetchPlexTmdbMap).mockResolvedValue(new Map([[9, "Inception (2010)"]]))
+      vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Inception (2010)": 9 })
       mockSelect([FOLDER])
       mockSelect(rows)
       mockSelect([])
-
-      vi.mocked(fs.existsSync).mockReturnValue(true)
 
       await normalizeFolders()
 
