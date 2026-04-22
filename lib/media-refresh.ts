@@ -3,8 +3,9 @@
 import { readdirSync, existsSync, unlinkSync } from "fs"
 import { and, eq } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { posterMatches, seasonPosterStates } from "@/lib/schema"
-import { getMovieDetails, getTvDetails, TmdbConfigError } from "@/lib/tmdb"
+import { posterMatches, seasonPosterStates, plexCollections, collectionMembers } from "@/lib/schema"
+import { getMovieDetails, getTvDetails, getCollectionDetails, TmdbConfigError } from "@/lib/tmdb"
+import { fetchPlexCollectionMembers } from "@/lib/plex"
 import { upsertMediaItem } from "@/lib/sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath, seasonFileRe } from "@/lib/thumbnails"
@@ -43,6 +44,40 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
   if (existsSync(cachePath)) {
     logger.debug({ msg: "refresh_thumb_deleted", folderId, decodedTitle })
     unlinkSync(cachePath)
+  }
+
+  // 4b. Collection branch — if this title is a plexCollection, handle separately
+  const collectionRow = db
+    .select()
+    .from(plexCollections)
+    .where(and(eq(plexCollections.folderId, folderId), eq(plexCollections.title, decodedTitle)))
+    .get()
+
+  if (collectionRow) {
+    const settings = getSettings()
+
+    // Re-fetch members from Plex
+    if (collectionRow.plexRatingKey && settings?.plexUrl && settings?.plexToken) {
+      const members = await fetchPlexCollectionMembers(settings.plexUrl, settings.plexToken, collectionRow.plexRatingKey)
+      db.transaction((tx) => {
+        tx.delete(collectionMembers).where(eq(collectionMembers.collectionId, collectionRow.id)).run()
+        for (const { dirName } of members) {
+          tx.insert(collectionMembers).values({ collectionId: collectionRow.id, memberTitle: dirName }).run()
+        }
+      })
+    }
+
+    // Re-fetch TMDB poster path
+    if (collectionRow.tmdbId && settings?.tmdbApiKey) {
+      const details = await getCollectionDetails(collectionRow.tmdbId, settings.tmdbApiKey)
+      db.update(plexCollections)
+        .set({ tmdbPosterPath: details.tmdbPosterPath })
+        .where(eq(plexCollections.id, collectionRow.id))
+        .run()
+    }
+
+    logger.info({ msg: "collection_refreshed", folderId, title: decodedTitle })
+    return
   }
 
   // 5. Load match
