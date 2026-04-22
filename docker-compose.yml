@@ -17,13 +17,8 @@ services:
       ## Required: your media asset folders (poster files live here)
       - /path/to/assets:/assets:rw
     environment:
-      ## All variables below are optional — defaults shown
-      # DB_PATH: /config/posterama.db
-      # ASSETS_PATH: /assets
-      # THUMBS_PATH: /config/thumbs
-      # TRASH_PATH: /config/trash
-      # TEMPLATES_PATH: /config/templates
-      # LOG_LEVEL: info   # trace | debug | info | warn | error | fatal
+      # TZ: UTC          # IANA timezone for schedule timestamps (e.g. America/New_York, Europe/London)
+      # LOG_LEVEL: info  # trace | debug | info | warn | error | fatal
     ## Unraid: nobody:users (UID 99 / GID 100) matches volume ownership.
     ## Change to match your host user if needed (e.g. "1000:1000").
     user: "99:100"
