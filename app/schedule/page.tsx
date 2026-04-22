@@ -20,7 +20,9 @@ import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
-import { formatDistanceToNow, format } from "date-fns"
+import { formatDistanceToNow } from "date-fns"
+import { formatAbsolute } from "@/lib/format-date"
+import { useServerTimezone } from "@/hooks/use-server-timezone"
 import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { CacheStats } from "@/lib/cache"
@@ -127,11 +129,6 @@ function formatRelative(ts: number | null): string {
   return formatDistanceToNow(new Date(ts), { addSuffix: true })
 }
 
-function formatNextRun(nextRun: string | null): string {
-  if (!nextRun) return "—"
-  return format(new Date(nextRun), "EEE, MMM d, h:mm aa")
-}
-
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -161,6 +158,7 @@ function TaskSection({
   task, icon: Icon, description,
   isCancelling, onRun, onCancel, onPatch, extraControls,
 }: TaskSectionProps) {
+  const timezone = useServerTimezone()
   const [localSelectValue, setLocalSelectValue] = React.useState(() => getSelectValue(task))
   const [customCron, setCustomCron] = React.useState(task.cronExpr)
 
@@ -276,7 +274,7 @@ function TaskSection({
           )}
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Next run:</span>
-            <span className="text-xs">{formatNextRun(task.nextRun)}</span>
+            <span className="text-xs">{task.nextRun ? formatAbsolute(task.nextRun, timezone) : "—"}</span>
           </div>
         </div>
         <div className="flex-1">
