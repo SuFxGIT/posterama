@@ -8,7 +8,7 @@ vi.mock("@/lib/cache", () => ({
   cacheSet: () => {},
 }))
 
-import { findBestCollectionMatch } from "@/lib/tmdb"
+import { findBestCollectionMatch, getCollectionDetails } from "@/lib/tmdb"
 
 function mockFetch(results: { id: number; name: string; overview: string; poster_path: string | null }[]) {
   vi.stubGlobal(
@@ -54,5 +54,34 @@ describe("findBestCollectionMatch", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network error")))
     const result = await findBestCollectionMatch("Avengers Collection", "test-key")
     expect(result).toBeNull()
+  })
+})
+
+describe("getCollectionDetails", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("returns tmdbPosterPath from TMDB response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 10, poster_path: "/poster.jpg" }),
+    }))
+    const result = await getCollectionDetails(10, "test-key")
+    expect(result).toEqual({ tmdbPosterPath: "/poster.jpg" })
+  })
+
+  it("returns null tmdbPosterPath when poster_path is absent", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 10 }),
+    }))
+    const result = await getCollectionDetails(10, "test-key")
+    expect(result).toEqual({ tmdbPosterPath: null })
+  })
+
+  it("throws TmdbUpstreamError on non-OK response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }))
+    await expect(getCollectionDetails(10, "test-key")).rejects.toThrow("TMDB returned HTTP 404")
   })
 })

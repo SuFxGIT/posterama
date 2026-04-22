@@ -213,6 +213,15 @@ export async function findBestCollectionMatch(
   }
 }
 
+export async function getCollectionDetails(
+  tmdbId: number,
+  apiKey: string
+): Promise<{ tmdbPosterPath: string | null }> {
+  const data = await tmdbFetch(`/3/collection/${tmdbId}`, {}, apiKey)
+  const d = data as Record<string, unknown>
+  return { tmdbPosterPath: (d.poster_path as string | null) ?? null }
+}
+
 export async function findByImdbId(
   imdbId: string,
   mediaType: "movie" | "tv",
