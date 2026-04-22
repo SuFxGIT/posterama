@@ -22,6 +22,8 @@ vi.mock("@/lib/schema", () => ({
   posterMatches: {},
   mediaItems: {},
   seasonPosterStates: {},
+  plexCollections: {},
+  collectionMembers: {},
 }))
 
 vi.mock("@/lib/tmdb", () => ({
@@ -33,6 +35,11 @@ vi.mock("@/lib/tmdb", () => ({
   },
   getMovieDetails: vi.fn(),
   getTvDetails: vi.fn(),
+  getCollectionDetails: vi.fn(),
+}))
+
+vi.mock("@/lib/plex", () => ({
+  fetchPlexCollectionMembers: vi.fn(),
 }))
 
 vi.mock("@/lib/api-utils", () => ({
@@ -110,6 +117,7 @@ describe("refreshCardData", () => {
     vi.mocked(existsSync).mockReturnValue(true) // thumb exists
     vi.mocked(readdirSync).mockReturnValue(["poster.jpg"] as unknown as ReturnType<typeof readdirSync>)
     const match = { tmdbId: 603, mediaType: "movie", folderId: "f1", title: DECODED }
+    mockSelect(undefined) // collection lookup → not a collection
     mockSelect(match)
     const movieDetails = { tmdbId: 603, mediaType: "movie", title: "The Matrix", genres: "[]", seasons: null }
     vi.mocked(getMovieDetails).mockResolvedValue(movieDetails as Awaited<ReturnType<typeof getMovieDetails>>)
@@ -132,6 +140,7 @@ describe("refreshCardData", () => {
   it("matched TV with seasons: season_poster_states rows match TMDB list with correct hasPoster", async () => {
     vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg", "Season3.png"] as unknown as ReturnType<typeof readdirSync>)
     const match = { tmdbId: 1396, mediaType: "tv", folderId: "f1", title: DECODED }
+    mockSelect(undefined) // collection lookup → not a collection
     mockSelect(match)
     // TMDB says 4 seasons; disk has Season1 and Season3
     const tvDetails = {
@@ -161,6 +170,7 @@ describe("refreshCardData", () => {
 
   it("unmatched card: no TMDB call, no mediaItems upsert, season rows only for files that exist", async () => {
     vi.mocked(readdirSync).mockReturnValue(["Season2.jpg", "Season5.png"] as unknown as ReturnType<typeof readdirSync>)
+    mockSelect(undefined) // collection lookup → not a collection
     mockSelect(undefined) // no match
     const insertedRows = mockTransaction()
 
@@ -180,6 +190,7 @@ describe("refreshCardData", () => {
 
   it("missing poster file: completes without error, no season rows", async () => {
     vi.mocked(readdirSync).mockReturnValue(["nfo.xml"] as unknown as ReturnType<typeof readdirSync>) // no poster, no season files
+    mockSelect(undefined) // collection lookup → not a collection
     mockSelect(undefined)
     const insertedRows = mockTransaction()
 
@@ -193,6 +204,7 @@ describe("refreshCardData", () => {
       const err = Object.assign(new Error("ENOENT"), { code: "ENOENT" })
       throw err
     })
+    mockSelect(undefined) // collection lookup → not a collection
     mockSelect(undefined)
     const insertedRows = mockTransaction()
 
