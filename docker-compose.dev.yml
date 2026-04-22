@@ -18,4 +18,5 @@ services:
       - NODE_ENV=development
       - DB_PATH=/config/posterama.db
       - LOG_LEVEL=debug
+      - TZ=Asia/Kuwait
     restart: unless-stopped
