@@ -7,5 +7,5 @@ export type ServerConfig = {
 }
 
 export async function GET(): Promise<NextResponse<ServerConfig>> {
-  return NextResponse.json({ timezone: process.env.TZ ?? "UTC" })
+  return NextResponse.json({ timezone: process.env.TZ || "UTC" })
 }

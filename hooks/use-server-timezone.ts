@@ -13,5 +13,5 @@ export function useServerTimezone(): string {
     },
     staleTime: Infinity,
   })
-  return data?.timezone ?? "UTC"
+  return data?.timezone || "UTC"
 }
