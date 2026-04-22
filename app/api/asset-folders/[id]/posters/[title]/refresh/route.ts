@@ -11,6 +11,7 @@ export async function POST(
 
   try {
     await refreshCardData(id, title)
+    logger.info({ msg: "poster_refreshed", folderId: id, title })
     return new NextResponse(null, { status: 204 })
   } catch (err) {
     if (err instanceof Error) {
