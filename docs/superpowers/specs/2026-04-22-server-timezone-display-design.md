@@ -57,9 +57,11 @@ Type exported: `export type ServerConfig = { timezone: string }`.
 TanStack Query hook:
 - `queryKey: ["server-config"]`
 - `staleTime: Infinity` — fetched once per app session
-- Returns `string` — defaults to `"UTC"` while loading (prevents flash of wrong time)
+- Returns `data?.timezone ?? "UTC"` — callers always get a valid IANA timezone string; `"UTC"` is the safe fallback while loading or if the env var is unset
 
 ### `lib/format-date.ts`
+
+Pure utility — no server-only imports, safe for client and server use.
 
 ```ts
 import { formatInTimeZone } from "date-fns-tz"
@@ -69,7 +71,7 @@ export function formatAbsolute(
   timezone: string,
   pattern = "EEE, MMM d, h:mm aa"
 ): string {
-  return formatInTimeZone(new Date(date), timezone, pattern)
+  return formatInTimeZone(date, timezone, pattern)
 }
 ```
 
