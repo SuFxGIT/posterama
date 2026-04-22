@@ -49,6 +49,10 @@ vi.mock("nanoid", () => ({
   nanoid: vi.fn(() => "testrunid"),
 }))
 
+vi.mock("@/lib/media-refresh", () => ({
+  refreshCardData: vi.fn().mockResolvedValue(undefined),
+}))
+
 import * as fs from "fs"
 import { db, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
@@ -56,6 +60,7 @@ import { fetchPlexTmdbMap, fetchPlexCollections } from "@/lib/plex"
 import { refreshFolderStats } from "@/lib/folder-stats"
 import { logger } from "@/lib/logger"
 import { normalizeFolders, _normalizeTitle, _jaroWinkler, _isSafeToNormalize, _partitionDirFiles } from "@/lib/normalize"
+import { refreshCardData } from "@/lib/media-refresh"
 
 // ---------------------------------------------------------------------------
 // _normalizeTitle
@@ -971,5 +976,66 @@ describe("normalizeFolders — collection pass", () => {
     expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
       expect.objectContaining({ msg: "normalize_collection_conflict" })
     )
+  })
+})
+
+describe("normalizeFolders — post-normalize refresh", () => {
+  beforeEach(() => {
+    vi.mocked(fetchPlexCollections).mockResolvedValue([])
+  })
+
+  it("calls refreshCardData for each merged canonical title", async () => {
+    const rows = [
+      { folderId: "f1", title: "Ready or Not (2018)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+      { folderId: "f1", title: "Ready or Not (2019)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+    ]
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not (2018)": 1, "Ready or Not (2019)": 1 })
+    mockSelect([FOLDER])     // assetFolders
+    mockSelect(rows)          // posterMatches
+    mockSelect([])            // plexCollections
+    mockDelete()
+
+    vi.mocked(fs.existsSync).mockImplementation((p) =>
+      p === "/media/movies/Ready or Not (2018)" || p === "/media/movies/Ready or Not (2019)"
+    )
+    vi.mocked(fs.readdirSync).mockReturnValue([])
+
+    await normalizeFolders()
+
+    expect(refreshCardData).toHaveBeenCalledWith("f1", "Ready or Not (2019)")
+    expect(refreshCardData).toHaveBeenCalledTimes(1)
+  })
+
+  it("calls refreshCardData for each renamed canonical title", async () => {
+    const rows = [
+      { folderId: "f1", title: "It (2017)", tmdbId: 5, mediaType: "movie", matchSource: "manual", matchedAt: 0 },
+    ]
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "It (2017) (Remake)": 5 })
+    mockSelect([FOLDER])
+    mockSelect(rows)
+    mockSelect([])
+    mockDelete()
+    mockInsert()
+
+    vi.mocked(fs.existsSync).mockImplementation((p) => p === "/media/movies/It (2017)")
+
+    await normalizeFolders()
+
+    expect(refreshCardData).toHaveBeenCalledWith("f1", "It (2017) (Remake)")
+    expect(refreshCardData).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not call refreshCardData when nothing was normalized", async () => {
+    const rows = [
+      { folderId: "f1", title: "Inception (2010)", tmdbId: 9, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
+    ]
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Inception (2010)": 9 })
+    mockSelect([FOLDER])
+    mockSelect(rows)
+    mockSelect([])
+
+    await normalizeFolders()
+
+    expect(refreshCardData).not.toHaveBeenCalled()
   })
 })

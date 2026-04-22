@@ -19,6 +19,7 @@ import { sanitizeDirName } from "@/lib/plex-collection-sync"
 import { refreshFolderStats } from "@/lib/folder-stats"
 import { thumbCachePath } from "@/lib/thumbnails"
 import { logger } from "@/lib/logger"
+import { refreshCardData } from "@/lib/media-refresh"
 import { DIR_YEAR_RE } from "@/lib/utils"
 
 // ---------------------------------------------------------------------------
@@ -302,6 +303,7 @@ export async function normalizeFolders(
     }
 
     let folderChanged = false
+    const refreshTitles = new Set<string>()
 
     // MERGE PASS — groups with 2+ rows for the same tmdbId
     const sortedTmdbIds = [...groups.keys()].sort((a, b) => a - b)
@@ -388,6 +390,7 @@ export async function normalizeFolders(
             .run()
           merged++
           folderChanged = true
+          refreshTitles.add(canonicalDirName)
         } catch (err) {
           logger.error({
             msg: "normalize_disk_error",
@@ -463,6 +466,7 @@ export async function normalizeFolders(
           .run()
         renamed++
         folderChanged = true
+        refreshTitles.add(canonicalDirName)
         logger.info({
           msg: "normalize_renamed",
           detail: `Renamed successfully`,
@@ -717,6 +721,19 @@ export async function normalizeFolders(
     }
 
     if (folderChanged) refreshFolderStats(folder.id)
+    for (const title of refreshTitles) {
+      if (signal?.aborted) break
+      try {
+        await refreshCardData(folder.id, title)
+      } catch (err) {
+        logger.warn({
+          msg: "normalize_refresh_failed",
+          folderId: folder.id,
+          title,
+          err: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
     onProgress?.(++current, total)
   }
 
