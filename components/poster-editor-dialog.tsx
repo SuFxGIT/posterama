@@ -269,6 +269,7 @@ export function PosterEditorDialog({
   const [templateOpen, setTemplateOpen] = React.useState(false)
   const [selectedSeasonNumber, setSelectedSeasonNumber] = React.useState<number | null>(null)
   const [seasonImagesFilter, setSeasonImagesFilter] = React.useState(true)
+  const [originalImageError, setOriginalImageError] = React.useState(false)
 
   function selectTemplate(id: string) {
     setSelectedTemplateId(id)
@@ -326,7 +327,13 @@ export function PosterEditorDialog({
   // Reset season selection when a different title is opened
   React.useEffect(() => {
     setSelectedSeasonNumber(null)
+    setOriginalImageError(false)
   }, [dirTitle])
+
+  // Reset image error when dialog reopens
+  React.useEffect(() => {
+    if (open) setOriginalImageError(false)
+  }, [open])
 
   // Clear preview when season changes — it was generated for a different context
   React.useEffect(() => {
@@ -837,13 +844,20 @@ export function PosterEditorDialog({
           <div className="flex flex-col gap-3 w-[30%] min-w-0">
             <p className="text-sm font-medium shrink-0">Preview</p>
             <div className="relative aspect-[2/3] w-full overflow-hidden rounded-none bg-muted">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewUrl ?? originalImageUrl}
-                className="w-full h-full object-cover"
-                alt="Poster preview"
-                onLoad={() => { if (previewUrl) setPreviewLoaded(true) }}
-              />
+              {previewUrl === null && originalImageError ? (
+                <div className="flex h-full items-center justify-center">
+                  <p className="text-xs text-muted-foreground">No poster</p>
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl ?? originalImageUrl}
+                  className="w-full h-full object-cover"
+                  alt="Poster preview"
+                  onLoad={() => { if (previewUrl) setPreviewLoaded(true) }}
+                  onError={() => { if (!previewUrl) setOriginalImageError(true) }}
+                />
+              )}
               {selectedImage !== null && (
                 <div
                   className={cn(
