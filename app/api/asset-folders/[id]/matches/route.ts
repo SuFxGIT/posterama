@@ -1,10 +1,10 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { mediaItems, posterMatches } from "@/lib/schema"
+import { mediaItems, posterMatches, seasonPosterStates } from "@/lib/schema"
 import { matchPosterSchema } from "@/lib/validators"
-import { getMovieDetails, getTvDetails, TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
+import { getMovieDetails, getTvDetails, TmdbConfigError, TmdbUpstreamError, type TmdbTvDetails } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
 
@@ -18,6 +18,8 @@ type MatchResponse = {
   voteAverage: number
   posterPath: string | null
   matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null
+  numberOfSeasons: number | null
+  seasonPosterCount: number | null
 }
 
 // GET /api/asset-folders/[id]/matches
@@ -43,6 +45,7 @@ export async function GET(
         voteAverage: mediaItems.voteAverage,
         posterPath: mediaItems.posterPath,
         matchSource: posterMatches.matchSource,
+        numberOfSeasons: mediaItems.numberOfSeasons,
       })
       .from(posterMatches)
       .innerJoin(
@@ -54,6 +57,18 @@ export async function GET(
       )
       .where(eq(posterMatches.folderId, id))
       .all()
+
+    const seasonCounts = db
+      .select({
+        dirTitle: seasonPosterStates.dirTitle,
+        presentCount: sql<number>`SUM(${seasonPosterStates.hasPoster})`,
+      })
+      .from(seasonPosterStates)
+      .where(eq(seasonPosterStates.folderId, id))
+      .groupBy(seasonPosterStates.dirTitle)
+      .all()
+
+    const seasonCountMap = new Map(seasonCounts.map((r) => [r.dirTitle, r.presentCount]))
 
     const record: Record<string, MatchResponse> = {}
     for (const row of rows) {
@@ -69,6 +84,8 @@ export async function GET(
         voteAverage: row.voteAverage ?? 0,
         posterPath: row.posterPath,
         matchSource: row.matchSource ?? null,
+        numberOfSeasons: row.numberOfSeasons,
+        seasonPosterCount: seasonCountMap.get(row.dirTitle) ?? null,
       }
     }
 
@@ -143,6 +160,8 @@ export async function POST(
       voteAverage: details.voteAverage,
       posterPath: details.posterPath,
       matchSource: "manual",
+      numberOfSeasons: mediaType === "tv" ? (details as TmdbTvDetails).numberOfSeasons : null,
+      seasonPosterCount: null,
     }
 
     logger.info({ msg: "poster_matched", folderId: id, title, tmdbId, mediaType })
