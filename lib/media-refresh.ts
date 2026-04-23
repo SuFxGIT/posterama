@@ -82,7 +82,7 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
     .where(and(eq(posterMatches.folderId, folderId), eq(posterMatches.title, decodedTitle)))
     .get()
 
-  // 6. Determine season entries
+  // 6. TMDB re-fetch and season state update
 
   if (match) {
     // 7. TMDB re-fetch

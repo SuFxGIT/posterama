@@ -301,12 +301,9 @@ export async function syncFolder(
 
     for (const match of tvMatches) {
       if (!match.seasons) continue
-      try {
-        const fileList = readdirSync(join(folder.path, match.title))
-        upsertSeasonPosterStates(folderId, match.title, fileList, match.seasons)
-      } catch (err) {
-        logger.error({ msg: "season_pass_failed", folderId, title: match.title, err: err instanceof Error ? err.message : String(err) })
-      }
+      let fileList: string[] = []
+      try { fileList = readdirSync(join(folder.path, match.title)) } catch { /* dir vanished */ }
+      upsertSeasonPosterStates(folderId, match.title, fileList, match.seasons)
     }
   }
 

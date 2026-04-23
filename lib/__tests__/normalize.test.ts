@@ -989,7 +989,11 @@ describe("normalizeFolders — post-normalize refresh", () => {
       { folderId: "f1", title: "Ready or Not (2018)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
       { folderId: "f1", title: "Ready or Not (2019)", tmdbId: 1, mediaType: "movie", matchSource: "plex", matchedAt: 0 },
     ]
+<<<<<<< Updated upstream
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not (2018)": 1, "Ready or Not (2019)": 1 })
+=======
+    vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not (2019)": 1 })
+>>>>>>> Stashed changes
     mockSelect([FOLDER])     // assetFolders
     mockSelect(rows)          // posterMatches
     mockSelect([])            // plexCollections
@@ -1038,6 +1042,7 @@ describe("normalizeFolders — post-normalize refresh", () => {
 
     expect(refreshCardData).not.toHaveBeenCalled()
   })
+<<<<<<< Updated upstream
 
   it("does not propagate errors from refreshCardData", async () => {
     const rows = [
@@ -1058,4 +1063,6 @@ describe("normalizeFolders — post-normalize refresh", () => {
 
     await expect(normalizeFolders()).resolves.toMatchObject({ merged: 1 })
   })
+=======
+>>>>>>> Stashed changes
 })
