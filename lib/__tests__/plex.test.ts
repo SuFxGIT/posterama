@@ -2,7 +2,7 @@
 import { vi, describe, it, expect, beforeEach } from "vitest"
 
 vi.mock("@/lib/logger", () => ({
-  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
 import { fetchPagedItems, fetchPlexTmdbMap, fetchRecentlyAdded } from "@/lib/plex"

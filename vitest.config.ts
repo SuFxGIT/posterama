@@ -8,6 +8,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     globals: true,
+    exclude: ["**/.agents/**", "**/node_modules/**"],
     typecheck: {
       tsconfig: "./tsconfig.test.json",
     },

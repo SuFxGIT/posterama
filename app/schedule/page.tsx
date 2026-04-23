@@ -379,11 +379,11 @@ type SyncCardProps = {
 }
 
 const SYNC_DESCRIPTIONS: Record<string, string> = {
-  "library-sync":        "Match unmatched poster directories to TMDB. Skips already-matched titles.",
-  "library-resync":      "Re-match all poster directories, including already-matched titles. Slower than Quick Sync.",
-  "plex-recently-added": "Watch Plex for recently added media. Creates poster folders and auto-matches via Plex GUID.",
-  "plex-collection-sync": "Syncs Plex collections. Creates collection directories and links member movies.",
-  "normalize-folders": "Rename and merge poster directories to match Plex canonical names. Renames mismatched single entries and merges duplicates that resolve to the same TMDB ID.",
+  "library-sync":        "Match unmatched poster directories. Priority: Plex GUID → TMDB ID → IMDb ID → title search. Skips already-matched titles.",
+  "library-resync":      "Clear all non-manual matches and re-match every poster directory from scratch. Same priority chain as Quick Sync. Use after bulk folder renames or when matches are stale.",
+  "plex-recently-added": "Fetch items added to Plex since the last run. Creates missing poster folders, matches via Plex GUID, and upgrades any existing search/TMDB matches to Plex.",
+  "plex-collection-sync": "Pull all collections from Plex, create their poster folders, link member movies, and attempt TMDB enrichment. Removes DB entries for collections no longer in Plex.",
+  "normalize-folders":   "Rename poster directories to Plex canonical names and merge duplicates that resolve to the same TMDB ID. Requires Plex credentials and library keys to be configured.",
 }
 
 function SyncCard({
