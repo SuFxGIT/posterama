@@ -240,6 +240,33 @@ describe("refreshCardData", () => {
     expect(err.message).toBe("INVALID_PATH")
     expect((err as Error & { status: number }).status).toBe(403)
   })
+
+  it("bypassCache: true forwards bypassCache to getMovieDetails", async () => {
+    vi.mocked(readdirSync).mockReturnValue(["poster.jpg"] as unknown as ReturnType<typeof readdirSync>)
+    const match = { tmdbId: 603, mediaType: "movie", folderId: "f1", title: DECODED }
+    mockSelect(undefined) // collection lookup → not a collection
+    mockSelect(match)
+    const movieDetails = { tmdbId: 603, mediaType: "movie", title: "The Matrix", genres: "[]", seasons: null }
+    vi.mocked(getMovieDetails).mockResolvedValue(movieDetails as Awaited<ReturnType<typeof getMovieDetails>>)
+    mockTransaction()
+
+    await refreshCardData("f1", RAW_TITLE, true)
+
+    expect(getMovieDetails).toHaveBeenCalledWith(603, "key123", true)
+  })
+
+  it("bypassCache: true forwards bypassCache to getTvDetails", async () => {
+    vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg"] as unknown as ReturnType<typeof readdirSync>)
+    const match = { tmdbId: 1396, mediaType: "tv", folderId: "f1", title: DECODED }
+    mockSelect(undefined) // collection lookup → not a collection
+    mockSelect(match)
+    const tvDetails = { tmdbId: 1396, mediaType: "tv", title: "Breaking Bad", genres: "[]", seasons: "[]" }
+    vi.mocked(getTvDetails).mockResolvedValue(tvDetails as Awaited<ReturnType<typeof getTvDetails>>)
+
+    await refreshCardData("f1", RAW_TITLE, true)
+
+    expect(getTvDetails).toHaveBeenCalledWith(1396, "key123", true)
+  })
 })
 
 describe("refreshCardData — collection branch", () => {
@@ -326,5 +353,15 @@ describe("refreshCardData — collection branch", () => {
 
     await expect(refreshCardData("f1", RAW_TITLE)).resolves.toBeUndefined()
     expect(getMovieDetails).not.toHaveBeenCalled()
+  })
+
+  it("bypassCache: true forwards bypassCache to getCollectionDetails", async () => {
+    mockSelect(COLLECTION_ROW)
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    mockUpdate()
+
+    await refreshCardData("f1", RAW_TITLE, true)
+
+    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123", true)
   })
 })
