@@ -87,7 +87,8 @@ async function tmdbFetch(
   path: string,
   params: Record<string, string>,
   apiKey: string,
-  ttlMs: number = TTL_LONG
+  ttlMs: number = TTL_LONG,
+  bypassCache = false
 ): Promise<unknown> {
   if (!apiKey) throw new TmdbConfigError()
 
@@ -99,10 +100,12 @@ async function tmdbFetch(
       .map(([k, v]) => `${k}=${v}`)
       .join("&")
 
-  const cached = cacheGet(CACHE_NAME, cacheKey)
-  if (cached !== null) {
-    logger.debug({ msg: "tmdb_cache_hit", path })
-    return cached
+  if (!bypassCache) {
+    const cached = cacheGet(CACHE_NAME, cacheKey)
+    if (cached !== null) {
+      logger.debug({ msg: "tmdb_cache_hit", path })
+      return cached
+    }
   }
 
   const url = new URL(`${TMDB_BASE}${path}`)
@@ -215,9 +218,10 @@ export async function findBestCollectionMatch(
 
 export async function getCollectionDetails(
   tmdbId: number,
-  apiKey: string
+  apiKey: string,
+  bypassCache = false
 ): Promise<{ tmdbPosterPath: string | null }> {
-  const data = await tmdbFetch(`/3/collection/${tmdbId}`, {}, apiKey)
+  const data = await tmdbFetch(`/3/collection/${tmdbId}`, {}, apiKey, TTL_LONG, bypassCache)
   const d = data as Record<string, unknown>
   return { tmdbPosterPath: (d.poster_path as string | null) ?? null }
 }
@@ -285,12 +289,15 @@ function extractUsCertTv(contentRatings: unknown): string | null {
 
 export async function getMovieDetails(
   tmdbId: number,
-  apiKey: string
+  apiKey: string,
+  bypassCache = false
 ): Promise<TmdbMovieDetails> {
   const data = await tmdbFetch(
     `/3/movie/${tmdbId}`,
     { append_to_response: "release_dates,external_ids" },
-    apiKey
+    apiKey,
+    TTL_LONG,
+    bypassCache
   )
   const m = data as Record<string, unknown>
   return {
@@ -317,12 +324,15 @@ export async function getMovieDetails(
 
 export async function getTvDetails(
   tmdbId: number,
-  apiKey: string
+  apiKey: string,
+  bypassCache = false
 ): Promise<TmdbTvDetails> {
   const data = await tmdbFetch(
     `/3/tv/${tmdbId}`,
     { append_to_response: "content_ratings,external_ids" },
-    apiKey
+    apiKey,
+    TTL_LONG,
+    bypassCache
   )
   const t = data as Record<string, unknown>
   const runTimes = t.episode_run_time as number[] | null
