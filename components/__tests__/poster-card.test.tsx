@@ -19,13 +19,13 @@ const baseProps = {
 }
 
 describe("PosterCard — badge visibility", () => {
-  it("renders year badge when cardWidth >= 100", () => {
-    render(<PosterCard {...baseProps} cardWidth={100} year={2020} />, { wrapper })
+  it("renders year badge when cardWidth >= 200", () => {
+    render(<PosterCard {...baseProps} cardWidth={200} year={2020} />, { wrapper })
     expect(screen.getByText("2020")).toBeInTheDocument()
   })
 
-  it("hides year badge when cardWidth < 100", () => {
-    render(<PosterCard {...baseProps} cardWidth={99} year={2020} />, { wrapper })
+  it("hides year badge when cardWidth < 200", () => {
+    render(<PosterCard {...baseProps} cardWidth={199} year={2020} />, { wrapper })
     expect(screen.queryByText("2020")).not.toBeInTheDocument()
   })
 
