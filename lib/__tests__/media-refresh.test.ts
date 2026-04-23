@@ -145,7 +145,7 @@ describe("refreshCardData", () => {
     expect(thumbCachePath).toHaveBeenCalledWith("f1", DECODED)
     expect(unlinkSync).toHaveBeenCalledWith("/config/thumbs/f1_aabbccddee001122.webp")
     // TMDB fetched
-    expect(getMovieDetails).toHaveBeenCalledWith(603, "key123")
+    expect(getMovieDetails).toHaveBeenCalledWith(603, "key123", false)
     expect(getTvDetails).not.toHaveBeenCalled()
     // mediaItems upserted via shared helper
     expect(upsertMediaItem).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 603 }))
@@ -301,7 +301,7 @@ describe("refreshCardData — collection branch", () => {
 
     expect(fetchPlexCollectionMembers).toHaveBeenCalledWith("http://plex", "tok", "plex123")
     expect(replaceCollectionMembersInTx).toHaveBeenCalledWith(expect.anything(), "col1", members)
-    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123")
+    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123", false)
     expect(db.update).toHaveBeenCalled()
     expect(getMovieDetails).not.toHaveBeenCalled()
     expect(getTvDetails).not.toHaveBeenCalled()
@@ -316,7 +316,7 @@ describe("refreshCardData — collection branch", () => {
 
     expect(fetchPlexCollectionMembers).not.toHaveBeenCalled()
     expect(replaceCollectionMembersInTx).not.toHaveBeenCalled()
-    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123")
+    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123", false)
   })
 
   it("skips member fetch when Plex is not configured in settings", async () => {
@@ -328,7 +328,7 @@ describe("refreshCardData — collection branch", () => {
     await refreshCardData("f1", RAW_TITLE)
 
     expect(fetchPlexCollectionMembers).not.toHaveBeenCalled()
-    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123")
+    expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123", false)
   })
 
   it("skips TMDB fetch when tmdbId is absent", async () => {

@@ -18,7 +18,7 @@ const SEASON_RE = /^Season(\d+)\./i
 
 type SeasonEntry = { seasonNumber: number; hasPoster: boolean }
 
-export async function refreshCardData(folderId: string, rawTitle: string): Promise<void> {
+export async function refreshCardData(folderId: string, rawTitle: string, bypassCache = false): Promise<void> {
   // 1. Load folder
   const folder = getAssetFolderById(folderId)
   if (!folder) throw new Error("NOT_FOUND")
@@ -64,7 +64,7 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
 
     // Re-fetch TMDB poster path
     if (collectionRow.tmdbId && settings?.tmdbApiKey) {
-      const details = await getCollectionDetails(collectionRow.tmdbId, settings.tmdbApiKey)
+      const details = await getCollectionDetails(collectionRow.tmdbId, settings.tmdbApiKey, bypassCache)
       db.update(plexCollections)
         .set({ tmdbPosterPath: details.tmdbPosterPath })
         .where(eq(plexCollections.id, collectionRow.id))
@@ -93,10 +93,10 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
 
     // Upsert mediaItems only — never touch posterMatches
     if (match.mediaType === "movie") {
-      const movieDetails = await getMovieDetails(match.tmdbId, settings.tmdbApiKey)
+      const movieDetails = await getMovieDetails(match.tmdbId, settings.tmdbApiKey, bypassCache)
       upsertMediaItem(movieDetails)
     } else {
-      const tvDetails = await getTvDetails(match.tmdbId, settings.tmdbApiKey)
+      const tvDetails = await getTvDetails(match.tmdbId, settings.tmdbApiKey, bypassCache)
       upsertMediaItem(tvDetails)
       upsertSeasonPosterStates(folderId, decodedTitle, fileList, tvDetails.seasons ?? "[]")
     }
