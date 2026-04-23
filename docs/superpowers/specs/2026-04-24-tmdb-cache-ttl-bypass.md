@@ -40,30 +40,26 @@
 
 Update `CACHE_REGISTRY.tmdb.ttl` from `"Search 6h · Details & Find 24h"` to `"Search 24h · Details & Find 7d"` to keep the UI accurate.
 
-### 3. `cacheGet` Bypass Flag — `lib/cache.ts`
+### 3. `tmdbFetch` Bypass Flag — `lib/tmdb.ts`
 
-Add an optional `bypassCache?: boolean` parameter to `cacheGet`.
+Add `bypassCache?: boolean` parameter (default `false`) to `tmdbFetch`.
 
-- When `false` (default): existing behaviour — DB lookup, return row if not expired, count hit/miss.
-- When `true`: skip DB read entirely, count a miss, return `null`. The caller then fetches live and calls `cacheSet`, overwriting the entry with a fresh TTL.
+- When `false` (default): existing behaviour — call `cacheGet`, return cached value on hit, fetch on miss.
+- When `true`: skip calling `cacheGet` entirely, always fetch live, then call `cacheSet` to overwrite the entry with a fresh TTL.
 
-### 4. `tmdbFetch` — `lib/tmdb.ts`
+This is the correct abstraction level: `cacheGet` is a generic utility and requires no change. The bypass is a TMDB-level concern.
 
-Add `bypassCache?: boolean` parameter (default `false`). Pass it through to `cacheGet`.
+### 4. TMDB Export Functions — `lib/tmdb.ts`
 
-### 5. TMDB Export Functions — `lib/tmdb.ts`
-
-All public functions that call `tmdbFetch` gain an optional `bypassCache?: boolean` parameter (default `false`), forwarded to `tmdbFetch`:
+Only the three functions called by `refreshCardData` gain an optional `bypassCache?: boolean` parameter (default `false`), forwarded to `tmdbFetch`:
 
 - `getMovieDetails`
 - `getTvDetails`
 - `getCollectionDetails`
-- `findByImdbId`
-- `searchMovies`
-- `searchTv`
-- `searchCollections`
 
-### 6. `refreshCardData` — `lib/media-refresh.ts`
+`searchMovies`, `searchTv`, `searchCollections`, `findByImdbId`, and `findBestCollectionMatch` are **not modified** — they are not called from the refresh path and adding unused parameters would pollute the API surface.
+
+### 5. `refreshCardData` — `lib/media-refresh.ts`
 
 Add optional `bypassCache?: boolean` parameter (default `false`). Forward it to all TMDB function calls inside the function body:
 
@@ -71,7 +67,7 @@ Add optional `bypassCache?: boolean` parameter (default `false`). Forward it to 
 - `getTvDetails(..., bypassCache)`
 - `getCollectionDetails(..., bypassCache)`
 
-### 7. Call Sites
+### 6. Call Sites
 
 | Caller | `bypassCache` |
 |--------|---------------|
@@ -94,8 +90,8 @@ No changes needed — default behaviour is unchanged, so existing tests continue
 
 | File | Change |
 |------|--------|
-| `lib/tmdb.ts` | Update TTL constants; add `bypassCache` param to `tmdbFetch` and all export functions |
-| `lib/cache.ts` | Add `bypassCache` param to `cacheGet`; update registry label |
+| `lib/tmdb.ts` | Update TTL constants; add `bypassCache` param to `tmdbFetch`, `getMovieDetails`, `getTvDetails`, `getCollectionDetails` |
+| `lib/cache.ts` | Update registry label only |
 | `lib/media-refresh.ts` | Add `bypassCache` param to `refreshCardData`; forward to TMDB calls |
 | `app/api/asset-folders/[id]/posters/[title]/refresh/route.ts` | Pass `bypassCache: true` |
 | `lib/__tests__/media-refresh.test.ts` | Add bypass test case |
