@@ -60,7 +60,84 @@ git commit -m "feat: increase TMDB cache TTLs to 24h (search) and 7d (details)"
 
 ---
 
-### Task 2: Add `bypassCache` to `tmdbFetch` and the three detail functions
+### Task 2: Write failing tests for `bypassCache` forwarding in `refreshCardData`
+
+**Skills:** none
+
+**Files:**
+- Modify: `lib/__tests__/media-refresh.test.ts`
+
+- [ ] **Step 1: Add the three failing tests**
+
+Add inside the existing `describe("refreshCardData", ...)` block (after the existing movie/TV tests):
+
+```ts
+it("bypassCache: true forwards bypassCache to getMovieDetails", async () => {
+  vi.mocked(readdirSync).mockReturnValue(["poster.jpg"] as unknown as ReturnType<typeof readdirSync>)
+  const match = { tmdbId: 603, mediaType: "movie", folderId: "f1", title: DECODED }
+  mockSelect(undefined) // collection lookup → not a collection
+  mockSelect(match)
+  const movieDetails = { tmdbId: 603, mediaType: "movie", title: "The Matrix", genres: "[]", seasons: null }
+  vi.mocked(getMovieDetails).mockResolvedValue(movieDetails as Awaited<ReturnType<typeof getMovieDetails>>)
+  mockTransaction()
+
+  await refreshCardData("f1", RAW_TITLE, true)
+
+  expect(getMovieDetails).toHaveBeenCalledWith(603, "key123", true)
+})
+
+it("bypassCache: true forwards bypassCache to getTvDetails", async () => {
+  vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg"] as unknown as ReturnType<typeof readdirSync>)
+  const match = { tmdbId: 1396, mediaType: "tv", folderId: "f1", title: DECODED }
+  mockSelect(undefined) // collection lookup → not a collection
+  mockSelect(match)
+  const tvDetails = { tmdbId: 1396, mediaType: "tv", title: "Breaking Bad", genres: "[]", seasons: "[]" }
+  vi.mocked(getTvDetails).mockResolvedValue(tvDetails as Awaited<ReturnType<typeof getTvDetails>>)
+
+  await refreshCardData("f1", RAW_TITLE, true)
+
+  expect(getTvDetails).toHaveBeenCalledWith(1396, "key123", true)
+})
+```
+
+Add inside the existing `describe("refreshCardData — collection branch", ...)` block:
+
+```ts
+it("bypassCache: true forwards bypassCache to getCollectionDetails", async () => {
+  mockSelect(COLLECTION_ROW)
+  vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+  mockUpdate()
+
+  await refreshCardData("f1", RAW_TITLE, true)
+
+  expect(getCollectionDetails).toHaveBeenCalledWith(456, "key123", true)
+})
+```
+
+- [ ] **Step 2: Run the new tests to confirm they fail**
+
+```bash
+npx vitest run lib/__tests__/media-refresh.test.ts 2>&1 | grep -E "PASS|FAIL|bypassCache"
+```
+Expected: all three new tests FAIL — `refreshCardData` doesn't accept a third argument yet.
+
+- [ ] **Step 3: Confirm all existing tests still pass**
+
+```bash
+npx vitest run lib/__tests__/media-refresh.test.ts 2>&1 | tail -20
+```
+Expected: all pre-existing tests pass; only the three new tests fail.
+
+- [ ] **Step 4: Commit the failing tests**
+
+```bash
+git add lib/__tests__/media-refresh.test.ts
+git commit -m "test: add failing bypassCache forwarding tests for refreshCardData"
+```
+
+---
+
+### Task 3: Add `bypassCache` to `tmdbFetch` and the three detail functions
 
 **Skills:** none
 
@@ -221,7 +298,7 @@ git commit -m "feat: add bypassCache param to tmdbFetch and detail functions"
 
 ---
 
-### Task 3: Add `bypassCache` to `refreshCardData` and thread it to TMDB calls
+### Task 4: Add `bypassCache` to `refreshCardData` and thread it to TMDB calls
 
 **Skills:** none
 
@@ -276,14 +353,28 @@ Replace with:
       const details = await getCollectionDetails(collectionRow.tmdbId, settings.tmdbApiKey, bypassCache)
 ```
 
-- [ ] **Step 5: Run typecheck**
+- [ ] **Step 5: Run the three bypassCache tests to confirm they now pass**
+
+```bash
+npx vitest run lib/__tests__/media-refresh.test.ts 2>&1 | grep -E "PASS|FAIL|bypassCache"
+```
+Expected: all three bypassCache tests PASS.
+
+- [ ] **Step 6: Run the full media-refresh test suite**
+
+```bash
+npx vitest run lib/__tests__/media-refresh.test.ts 2>&1 | tail -20
+```
+Expected: all tests pass.
+
+- [ ] **Step 7: Run typecheck**
 
 ```bash
 npm run typecheck
 ```
 Expected: no errors.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add lib/media-refresh.ts
@@ -292,7 +383,7 @@ git commit -m "feat: thread bypassCache through refreshCardData to TMDB calls"
 
 ---
 
-### Task 4: Update the POST /refresh route to pass `bypassCache: true`
+### Task 5: Update the POST /refresh route to pass `bypassCache: true`
 
 **Skills:** none
 
@@ -318,87 +409,16 @@ npm run typecheck
 ```
 Expected: no errors.
 
-- [ ] **Step 3: Commit**
-
-```bash
-git add "app/api/asset-folders/[id]/posters/[title]/refresh/route.ts"
-git commit -m "feat: refresh route bypasses TMDB cache for live data"
-```
-
----
-
-### Task 5: Add test for `bypassCache` forwarding in `refreshCardData`
-
-**Skills:** none
-
-**Files:**
-- Modify: `lib/__tests__/media-refresh.test.ts`
-
-- [ ] **Step 1: Write the failing test**
-
-Add this test inside the existing `describe("refreshCardData", ...)` block in `lib/__tests__/media-refresh.test.ts`. Place it after the existing movie/TV tests.
-
-```ts
-it("bypassCache: true forwards bypassCache to getMovieDetails", async () => {
-  vi.mocked(readdirSync).mockReturnValue(["poster.jpg"] as unknown as ReturnType<typeof readdirSync>)
-  const match = { tmdbId: 603, mediaType: "movie", folderId: "f1", title: DECODED }
-  mockSelect(undefined) // collection lookup → not a collection
-  mockSelect(match)
-  const movieDetails = { tmdbId: 603, mediaType: "movie", title: "The Matrix", genres: "[]", seasons: null }
-  vi.mocked(getMovieDetails).mockResolvedValue(movieDetails as Awaited<ReturnType<typeof getMovieDetails>>)
-  mockTransaction()
-
-  await refreshCardData("f1", RAW_TITLE, true)
-
-  expect(getMovieDetails).toHaveBeenCalledWith(603, "key123", true)
-})
-
-it("bypassCache: true forwards bypassCache to getTvDetails", async () => {
-  vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg"] as unknown as ReturnType<typeof readdirSync>)
-  const match = { tmdbId: 1396, mediaType: "tv", folderId: "f1", title: DECODED }
-  mockSelect(undefined) // collection lookup → not a collection
-  mockSelect(match)
-  const tvDetails = { tmdbId: 1396, mediaType: "tv", title: "Breaking Bad", genres: "[]", seasons: "[]" }
-  vi.mocked(getTvDetails).mockResolvedValue(tvDetails as Awaited<ReturnType<typeof getTvDetails>>)
-
-  await refreshCardData("f1", RAW_TITLE, true)
-
-  expect(getTvDetails).toHaveBeenCalledWith(1396, "key123", true)
-})
-```
-
-- [ ] **Step 2: Run the new tests to verify they fail**
-
-```bash
-npx vitest run lib/__tests__/media-refresh.test.ts 2>&1 | grep -E "PASS|FAIL|bypassCache"
-```
-Expected: the two new tests FAIL (function called without `true`).
-
-- [ ] **Step 3: Run all media-refresh tests to confirm existing tests still pass**
-
-```bash
-npx vitest run lib/__tests__/media-refresh.test.ts 2>&1 | tail -20
-```
-Expected: all tests except the two new ones pass.
-
-- [ ] **Step 4: Implement Task 3 steps 1-4 (if not already done), then re-run tests**
-
-After Task 3 changes are in place:
-```bash
-npx vitest run lib/__tests__/media-refresh.test.ts 2>&1 | tail -20
-```
-Expected: all tests pass.
-
-- [ ] **Step 5: Run the full test suite**
+- [ ] **Step 3: Run the full test suite**
 
 ```bash
 npx vitest run 2>&1 | tail -20
 ```
 Expected: all tests pass.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
-git add lib/__tests__/media-refresh.test.ts
-git commit -m "test: verify bypassCache forwarding in refreshCardData"
+git add "app/api/asset-folders/[id]/posters/[title]/refresh/route.ts"
+git commit -m "feat: refresh route bypasses TMDB cache for live data"
 ```
