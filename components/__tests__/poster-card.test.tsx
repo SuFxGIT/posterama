@@ -18,6 +18,44 @@ const baseProps = {
   hasPoster: true,
 }
 
+describe("PosterCard — badge visibility", () => {
+  it("renders year badge when cardWidth >= 100", () => {
+    render(<PosterCard {...baseProps} cardWidth={100} year={2020} />, { wrapper })
+    expect(screen.getByText("2020")).toBeInTheDocument()
+  })
+
+  it("hides year badge when cardWidth < 100", () => {
+    render(<PosterCard {...baseProps} cardWidth={99} year={2020} />, { wrapper })
+    expect(screen.queryByText("2020")).not.toBeInTheDocument()
+  })
+
+  it("hides season badge on collection cards", () => {
+    render(
+      <PosterCard
+        {...baseProps}
+        isCollection={true}
+        numberOfSeasons={3}
+        seasonPosterCount={1}
+      />,
+      { wrapper }
+    )
+    expect(screen.queryByText("1 / 3")).not.toBeInTheDocument()
+  })
+
+  it("renders season badge on non-collection cards", () => {
+    render(
+      <PosterCard
+        {...baseProps}
+        isCollection={false}
+        numberOfSeasons={3}
+        seasonPosterCount={1}
+      />,
+      { wrapper }
+    )
+    expect(screen.getByText("1 / 3")).toBeInTheDocument()
+  })
+})
+
 describe("PosterCard — isRefreshing", () => {
   it("renders skeleton elements and hides card content when isRefreshing=true", () => {
     const { container } = render(<PosterCard {...baseProps} isRefreshing />)

@@ -31,3 +31,9 @@ export const CARD_SIZE_MIN_WIDTH: Record<CardSize, number> = {
 // Height of the metadata area below the poster image:
 // 8px (gap) + 20px (title, text-sm leading-5) + 4px (gap) + 24px (badge) = 56px
 export const CARD_META_HEIGHT = 56
+
+// Hide year badge below this card width to prevent badge-row overflow.
+// At a ~200px container with sm cards (2-col minimum), cardWidth can reach ~78px;
+// 100px is safely above that floor while staying below the sm minimum (120px),
+// so the badge shows in all normal grid sizes.
+export const YEAR_BADGE_MIN_WIDTH = 100

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { YEAR_BADGE_MIN_WIDTH } from "@/lib/posters"
 
 // How long the card must be mounted before we start fetching the image.
 // The virtualizer unmounts items that scroll out of the overscan range — if the
@@ -132,8 +133,8 @@ export function PosterCard({
         </p>
         <div className="flex items-center gap-1">
           {isCollection && <Badge variant="outline">Collection</Badge>}
-          {!isCollection && year && <Badge variant="secondary">{year}</Badge>}
-          {numberOfSeasons != null && numberOfSeasons > 0 && seasonPosterCount !== null && (
+          {!isCollection && year && cardWidth >= YEAR_BADGE_MIN_WIDTH && <Badge variant="secondary">{year}</Badge>}
+          {!isCollection && numberOfSeasons != null && numberOfSeasons > 0 && seasonPosterCount !== null && (
             <Badge variant="secondary">{seasonPosterCount} / {numberOfSeasons}</Badge>
           )}
           {isCollection ? (
