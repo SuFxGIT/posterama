@@ -30,13 +30,13 @@ migrate(db, {
 // Seed default scheduled tasks (skips if already present)
 db.insert(scheduledTasks)
   .values([
-    { id: "library-sync",          label: "Quick Sync",            enabled: 0, cronExpr: "0 3 * * *"    },
-    { id: "library-resync",        label: "Full Sync",             enabled: 0, cronExpr: "0 3 * * 0"    },
-    { id: "clear-thumbnails",      label: "Clear Thumbnail Cache", enabled: 0, cronExpr: "0 4 * * 0"    },
-    { id: "plex-recently-added",   label: "Plex Recently Added",   enabled: 0, cronExpr: "*/5 * * * *"  },
-    { id: "plex-collection-sync",  label: "Plex Collection Sync",  enabled: 0, cronExpr: "0 */6 * * *"  },
-    { id: "normalize-folders",       label: "Normalize Folders",      enabled: 0, cronExpr: "0 5 * * *"    },
-    { id: "repos-sync",              label: "Sync Template Repositories", enabled: 0, cronExpr: "0 4 * * *"  },
+    { id: "library-sync",          label: "Quick Sync",                 enabled: 1, cronExpr: "0 3 * * *"    },
+    { id: "library-resync",        label: "Full Sync",                  enabled: 0, cronExpr: "0 3 * * 0"    },
+    { id: "clear-thumbnails",      label: "Clear Thumbnail Cache",      enabled: 0, cronExpr: "0 4 * * 0"    },
+    { id: "plex-recently-added",   label: "Plex Recently Added",        enabled: 1, cronExpr: "0 * * * *"    },
+    { id: "plex-collection-sync",  label: "Plex Collection Sync",       enabled: 1, cronExpr: "0 3 * * *"    },
+    { id: "normalize-folders",     label: "Normalize Folders",          enabled: 1, cronExpr: "0 3 * * *"    },
+    { id: "repos-sync",            label: "Sync Template Repositories", enabled: 0, cronExpr: "0 4 * * *"    },
   ])
   .onConflictDoNothing()
   .run()

@@ -23,7 +23,7 @@ import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
 import { formatDistanceToNow } from "date-fns"
 import { formatAbsolute } from "@/lib/format-date"
 import { useServerTimezone } from "@/hooks/use-server-timezone"
-import { SCHEDULE_PRESETS } from "@/lib/schedule-presets"
+import { SHORT_SCHEDULE_PRESETS, LONG_SCHEDULE_PRESETS } from "@/lib/schedule-presets"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
 import type { CacheStats } from "@/lib/cache"
 
@@ -118,9 +118,12 @@ function MaintenanceSkeleton() {
 
 // ---------- helpers ----------
 
-function getSelectValue(task: ScheduledTaskResponse): string {
+function getSelectValue(
+  task: ScheduledTaskResponse,
+  presets: ReadonlyArray<{ label: string; value: string }>
+): string {
   if (!task.enabled) return "disabled"
-  const preset = SCHEDULE_PRESETS.find((p) => p.value === task.cronExpr)
+  const preset = presets.find((p) => p.value === task.cronExpr)
   return preset ? preset.value : "custom"
 }
 
@@ -147,6 +150,7 @@ type TaskSectionProps = {
   task: ScheduledTaskResponse
   icon: React.ElementType
   description: string
+  presets: ReadonlyArray<{ label: string; value: string }>
   isCancelling: boolean
   onRun: (id: string) => void
   onCancel: (id: string) => void
@@ -155,15 +159,15 @@ type TaskSectionProps = {
 }
 
 function TaskSection({
-  task, icon: Icon, description,
+  task, icon: Icon, description, presets,
   isCancelling, onRun, onCancel, onPatch, extraControls,
 }: TaskSectionProps) {
   const timezone = useServerTimezone()
-  const [localSelectValue, setLocalSelectValue] = React.useState(() => getSelectValue(task))
+  const [localSelectValue, setLocalSelectValue] = React.useState(() => getSelectValue(task, presets))
   const [customCron, setCustomCron] = React.useState(task.cronExpr)
 
   React.useEffect(() => {
-    setLocalSelectValue(getSelectValue(task))
+    setLocalSelectValue(getSelectValue(task, presets))
     setCustomCron(task.cronExpr)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.enabled, task.cronExpr])
@@ -235,7 +239,7 @@ function TaskSection({
           <SelectContent>
             <SelectGroup>
               <SelectItem value="disabled">Disabled</SelectItem>
-              {SCHEDULE_PRESETS.map((p) => (
+              {presets.map((p) => (
                 <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
               ))}
               <SelectItem value="custom">Custom</SelectItem>
@@ -398,6 +402,7 @@ function SyncCard({
         task={syncTask}
         icon={RefreshCw}
         description={SYNC_DESCRIPTIONS["library-sync"]!}
+        presets={LONG_SCHEDULE_PRESETS}
         isCancelling={isCancelling && cancelVariables === syncTask.id}
         onRun={onRun}
         onCancel={onCancel}
@@ -408,6 +413,7 @@ function SyncCard({
         task={resyncTask}
         icon={RotateCcw}
         description={SYNC_DESCRIPTIONS["library-resync"]!}
+        presets={LONG_SCHEDULE_PRESETS}
         isCancelling={isCancelling && cancelVariables === resyncTask.id}
         onRun={onRun}
         onCancel={onCancel}
@@ -452,6 +458,7 @@ function PlexCard({
         task={recentlyAddedTask}
         icon={Rss}
         description={SYNC_DESCRIPTIONS["plex-recently-added"]!}
+        presets={SHORT_SCHEDULE_PRESETS}
         isCancelling={isCancelling && cancelVariables === recentlyAddedTask.id}
         onRun={onRun}
         onCancel={onCancel}
@@ -462,6 +469,7 @@ function PlexCard({
         task={collectionSyncTask}
         icon={Library}
         description={SYNC_DESCRIPTIONS["plex-collection-sync"]!}
+        presets={LONG_SCHEDULE_PRESETS}
         isCancelling={isCancelling && cancelVariables === collectionSyncTask.id}
         onRun={onRun}
         onCancel={onCancel}
@@ -496,6 +504,7 @@ function MaintenanceCard({
         task={normalizeTask}
         icon={RefreshCw}
         description={SYNC_DESCRIPTIONS["normalize-folders"]!}
+        presets={LONG_SCHEDULE_PRESETS}
         isCancelling={isCancelling && cancelVariables === normalizeTask.id}
         onRun={onRun}
         onCancel={onCancel}
@@ -520,6 +529,7 @@ function MaintenanceCard({
         task={clearTask}
         icon={Trash2}
         description="Delete all cached WebP thumbnails. They will be regenerated automatically on next view."
+        presets={LONG_SCHEDULE_PRESETS}
         isCancelling={isCancelling && cancelVariables === clearTask.id}
         onRun={onRun}
         onCancel={onCancel}
