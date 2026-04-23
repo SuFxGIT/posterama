@@ -6,8 +6,8 @@ import { logger } from "@/lib/logger"
 
 const TMDB_BASE = "https://api.themoviedb.org"
 const CACHE_NAME = "tmdb"
-const TTL_SHORT  = 6 * 60 * 60 * 1000    // 6 h — search results
-const TTL_LONG   = 24 * 60 * 60 * 1000   // 24 h — ID lookups & details
+const TTL_SHORT  = 24 * 60 * 60 * 1000        // 24 h — search results
+const TTL_LONG   = 7 * 24 * 60 * 60 * 1000   // 7 d  — ID lookups & details
 
 export class TmdbConfigError extends Error {
   constructor() {
