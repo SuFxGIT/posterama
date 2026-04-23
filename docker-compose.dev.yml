@@ -1,4 +1,10 @@
-## docker compose -f docker-compose.dev.yml down && docker compose -f docker-compose.dev.yml up --build
+############################################################################
+##  docker-compose.dev.yml — Posterama Development Docker Compose         ##
+############################################################################
+##
+## Quick start:
+## cd /mnt/user/projects/git/posterama && docker compose -f docker-compose.dev.yml down && docker compose -f docker-compose.dev.yml up --build
+
 
 services:
   posterama:

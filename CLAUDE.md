@@ -31,6 +31,8 @@ These are absolute constraints. They are **not suggestions**. They cannot be ski
 
 2. **Always run the full `brainstorming` skill process before writing any code.** This means: explore context → ask clarifying questions → propose approaches → present design → get user approval → write spec doc → spec review loop → user approves spec → invoke `writing-plans`. Every step is mandatory. Receiving a single answer to one question does not satisfy this. There are no exceptions for "simple" tasks.
 
+3. **NEVER implement inline.** Do not write any implementation code directly in response to a user request, no matter how small or obvious the change appears. The only valid path to code is: skills → brainstorming → spec → `writing-plans` → approved plan → implementation. Skipping this because a task "seems simple" is always wrong.
+
 3. **Never write implementation code until `writing-plans` has produced an approved plan.** The brainstorming skill terminates by invoking `writing-plans`. Implementation only begins after that plan is approved.
 
 4. **Never invoke `writing-plans` or proceed to the implementation plan unless the user has explicitly said so.** After the spec is written and the user review gate is reached, stop and wait. Do not transition to planning automatically, even if the spec is approved and the next step seems obvious.
