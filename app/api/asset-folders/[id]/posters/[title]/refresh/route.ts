@@ -10,7 +10,7 @@ export async function POST(
   const { id, title } = await params
 
   try {
-    await refreshCardData(id, title)
+    await refreshCardData(id, title, true)
     logger.info({ msg: "poster_refreshed", folderId: id, title })
     return new NextResponse(null, { status: 204 })
   } catch (err) {
