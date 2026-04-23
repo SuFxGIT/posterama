@@ -58,6 +58,7 @@ vi.mock("@/lib/thumbnails", () => ({
 
 vi.mock("@/lib/sync", () => ({
   upsertMediaItem: vi.fn(),
+  upsertSeasonPosterStates: vi.fn(),
 }))
 
 import { readdirSync, existsSync, unlinkSync } from "fs"
@@ -67,7 +68,7 @@ import { fetchPlexCollectionMembers } from "@/lib/plex"
 import { replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath } from "@/lib/thumbnails"
-import { upsertMediaItem } from "@/lib/sync"
+import { upsertMediaItem, upsertSeasonPosterStates } from "@/lib/sync"
 import { refreshCardData } from "@/lib/media-refresh"
 
 const FOLDER = { id: "f1", path: "/media/Library", type: "movie" as const }
@@ -152,12 +153,11 @@ describe("refreshCardData", () => {
     expect(db.delete).not.toHaveBeenCalled()
   })
 
-  it("matched TV with seasons: season_poster_states rows match TMDB list with correct hasPoster", async () => {
+  it("matched TV with seasons: upsertSeasonPosterStates called with folderId, title, fileList, seasons", async () => {
     vi.mocked(readdirSync).mockReturnValue(["poster.jpg", "Season1.jpg", "Season3.png"] as unknown as ReturnType<typeof readdirSync>)
     const match = { tmdbId: 1396, mediaType: "tv", folderId: "f1", title: DECODED }
     mockSelect(undefined) // collection lookup → not a collection
     mockSelect(match)
-    // TMDB says 4 seasons; disk has Season1 and Season3
     const tvDetails = {
       tmdbId: 1396, mediaType: "tv", title: "Breaking Bad", genres: "[]",
       seasons: JSON.stringify([
@@ -166,20 +166,15 @@ describe("refreshCardData", () => {
       ]),
     }
     vi.mocked(getTvDetails).mockResolvedValue(tvDetails as Awaited<ReturnType<typeof getTvDetails>>)
-    const insertedRows = mockTransaction()
 
     await refreshCardData("f1", RAW_TITLE)
 
     expect(upsertMediaItem).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 1396 }))
-    expect(db.transaction).toHaveBeenCalled()
-    expect(insertedRows).toHaveLength(4)
-    expect(insertedRows).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ seasonNumber: 1, hasPoster: true }),
-        expect.objectContaining({ seasonNumber: 2, hasPoster: false }),
-        expect.objectContaining({ seasonNumber: 3, hasPoster: true }),
-        expect.objectContaining({ seasonNumber: 4, hasPoster: false }),
-      ])
+    expect(upsertSeasonPosterStates).toHaveBeenCalledWith(
+      "f1",
+      DECODED,
+      ["poster.jpg", "Season1.jpg", "Season3.png"],
+      tvDetails.seasons,
     )
   })
 

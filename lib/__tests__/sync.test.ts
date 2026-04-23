@@ -22,6 +22,7 @@ vi.mock("@/lib/schema", () => ({
   mediaItems: {},
   parsePlexKeys: vi.fn(),
   plexCollections: {},
+  seasonPosterStates: {},
 }))
 
 vi.mock("@/lib/plex", () => ({
@@ -50,12 +51,16 @@ vi.mock("@/lib/utils", () => ({
   parseDirectoryTitle: vi.fn(),
 }))
 
+vi.mock("@/lib/thumbnails", () => ({
+  seasonFileRe: vi.fn((n: number) => new RegExp(`^Season0*${n}\.`, "i")),
+}))
+
 import { readdirSync } from "fs"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
 import { parsePlexKeys } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
 import { logger } from "@/lib/logger"
-import { syncFolder, syncAllFolders } from "@/lib/sync"
+import { syncFolder, syncAllFolders, upsertSeasonPosterStates } from "@/lib/sync"
 
 const FOLDER = { id: "f1", path: "/media/movies", type: "movie", plexLibraryKeys: '["1"]' }
 const SETTINGS = { tmdbApiKey: "key123", plexUrl: "http://plex:32400", plexToken: "tok" }
@@ -75,8 +80,34 @@ function mockDelete() {
   return { where, run }
 }
 
+function mockTransaction() {
+  const insertedRows: unknown[] = []
+  vi.mocked(db.transaction).mockImplementationOnce((fn: (tx: unknown) => unknown) => {
+    const txRun = vi.fn()
+    const txInsert = vi.fn().mockImplementation(() => ({
+      values: vi.fn().mockImplementation((row) => {
+        insertedRows.push(row)
+        return { run: txRun }
+      }),
+    }))
+    const txDelete = vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({ run: txRun }),
+    })
+    fn({ insert: txInsert, delete: txDelete })
+  })
+  return insertedRows
+}
+
+function mockSelectJoin(returnValue: unknown) {
+  const all = vi.fn().mockReturnValue(returnValue)
+  const where = vi.fn().mockReturnValue({ all })
+  const innerJoin = vi.fn().mockReturnValue({ where })
+  const from = vi.fn().mockReturnValue({ innerJoin })
+  vi.mocked(db.select).mockReturnValueOnce({ from } as any)
+}
+
 beforeEach(() => {
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   vi.mocked(getSettings).mockReturnValue(SETTINGS as any)
   vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as any)
   vi.mocked(parsePlexKeys).mockReturnValue(["1"])
@@ -96,6 +127,7 @@ describe("syncFolder — orphan pruning", () => {
       { name: "Present Movie", isDirectory: () => true },
     ] as any)
     const del = mockDelete()
+    mockSelectJoin([]) // season pass: no matched TV titles (movie folder)
 
     await syncFolder("f1", false)
 
@@ -116,6 +148,7 @@ describe("syncFolder — orphan pruning", () => {
       { name: "Present Movie", isDirectory: () => true },
     ] as any)
     const del = mockDelete()
+    mockSelectJoin([]) // season pass: no matched TV titles (movie folder)
 
     await syncFolder("f1", false)
 
@@ -130,6 +163,7 @@ describe("syncFolder — orphan pruning", () => {
     mockSelect([]) // second db.select: plexCollections
     vi.mocked(readdirSync).mockReturnValue([] as any)
     const del = mockDelete()
+    mockSelectJoin([]) // season pass: no matched TV titles (movie folder)
 
     await syncFolder("f1", false)
 
@@ -157,5 +191,38 @@ describe("syncAllFolders — destructive mode", () => {
     const del = mockDelete()
     await syncAllFolders(false)
     expect(del.where).not.toHaveBeenCalled()
+  })
+})
+
+describe("upsertSeasonPosterStates", () => {
+  it("inserts one row per TMDB season with correct hasPoster based on fileList", () => {
+    const insertedRows = mockTransaction()
+    const fileList = ["Season1.jpg", "Season3.png"]
+    const seasons = JSON.stringify([
+      { season_number: 1 },
+      { season_number: 2 },
+      { season_number: 3 },
+    ])
+
+    upsertSeasonPosterStates("f1", "Breaking Bad (2008)", fileList, seasons)
+
+    expect(db.transaction).toHaveBeenCalled()
+    expect(insertedRows).toHaveLength(3)
+    expect(insertedRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ folderId: "f1", dirTitle: "Breaking Bad (2008)", seasonNumber: 1, hasPoster: true }),
+        expect.objectContaining({ seasonNumber: 2, hasPoster: false }),
+        expect.objectContaining({ seasonNumber: 3, hasPoster: true }),
+      ])
+    )
+  })
+
+  it("inserts zero rows for empty seasons JSON", () => {
+    const insertedRows = mockTransaction()
+
+    upsertSeasonPosterStates("f1", "Breaking Bad (2008)", ["Season1.jpg"], "[]")
+
+    expect(db.transaction).toHaveBeenCalled()
+    expect(insertedRows).toHaveLength(0)
   })
 })

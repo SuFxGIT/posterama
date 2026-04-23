@@ -1,11 +1,13 @@
 // lib/sync.ts
 // Server-only module — never import in Client Components.
 import { readdirSync } from "fs"
+import { join } from "path"
 import { and, eq, ne } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { assetFolders, mediaItems, posterMatches, parsePlexKeys, plexCollections } from "@/lib/schema"
+import { assetFolders, mediaItems, posterMatches, parsePlexKeys, plexCollections, seasonPosterStates } from "@/lib/schema"
 import { fetchPlexTmdbMap } from "@/lib/plex"
 import { parseDirectoryTitle } from "@/lib/utils"
+import { seasonFileRe } from "@/lib/thumbnails"
 import {
   findBestCollectionMatch,
   findByImdbId,
@@ -21,6 +23,28 @@ import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
 
 export { TmdbConfigError } from "@/lib/tmdb"
+
+export function upsertSeasonPosterStates(
+  folderId: string,
+  dirTitle: string,
+  fileList: string[],
+  seasonsJson: string
+): void {
+  const entries = (JSON.parse(seasonsJson) as { season_number: number }[]).map((s) => ({
+    seasonNumber: s.season_number,
+    hasPoster: fileList.some((f) => seasonFileRe(s.season_number).test(f)),
+  }))
+  db.transaction((tx) => {
+    tx.delete(seasonPosterStates)
+      .where(and(eq(seasonPosterStates.folderId, folderId), eq(seasonPosterStates.dirTitle, dirTitle)))
+      .run()
+    for (const entry of entries) {
+      tx.insert(seasonPosterStates)
+        .values({ folderId, dirTitle, seasonNumber: entry.seasonNumber, hasPoster: entry.hasPoster })
+        .run()
+    }
+  })
+}
 
 /**
  * Upserts a media item and its poster match in a single transaction.

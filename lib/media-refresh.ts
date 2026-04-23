@@ -7,9 +7,9 @@ import { posterMatches, seasonPosterStates, plexCollections } from "@/lib/schema
 import { getMovieDetails, getTvDetails, getCollectionDetails, TmdbConfigError } from "@/lib/tmdb"
 import { fetchPlexCollectionMembers } from "@/lib/plex"
 import { replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
-import { upsertMediaItem } from "@/lib/sync"
+import { upsertMediaItem, upsertSeasonPosterStates } from "@/lib/sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
-import { thumbCachePath, seasonFileRe } from "@/lib/thumbnails"
+import { thumbCachePath } from "@/lib/thumbnails"
 import { logger } from "@/lib/logger"
 
 export { TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
@@ -17,7 +17,6 @@ export { TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
 const SEASON_RE = /^Season(\d+)\./i
 
 type SeasonEntry = { seasonNumber: number; hasPoster: boolean }
-type TmdbSeason = { season_number: number }
 
 export async function refreshCardData(folderId: string, rawTitle: string): Promise<void> {
   // 1. Load folder
@@ -84,7 +83,6 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
     .get()
 
   // 6. Determine season entries
-  const seasonEntries: SeasonEntry[] = []
 
   if (match) {
     // 7. TMDB re-fetch
@@ -100,19 +98,13 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
     } else {
       const tvDetails = await getTvDetails(match.tmdbId, settings.tmdbApiKey)
       upsertMediaItem(tvDetails)
-      const tmdbSeasons = JSON.parse(tvDetails.seasons ?? "[]") as TmdbSeason[]
-      for (const s of tmdbSeasons) {
-        const re = seasonFileRe(s.season_number)
-        seasonEntries.push({
-          seasonNumber: s.season_number,
-          hasPoster: fileList.some((f) => re.test(f)),
-        })
-      }
+      upsertSeasonPosterStates(folderId, decodedTitle, fileList, tvDetails.seasons ?? "[]")
     }
   }
 
   // For unmatched or matched movie: only rows for season files that actually exist
   if (!match || match.mediaType === "movie") {
+    const seasonEntries: SeasonEntry[] = []
     for (const f of fileList) {
       const m = SEASON_RE.exec(f)
       if (m) {
@@ -122,31 +114,17 @@ export async function refreshCardData(folderId: string, rawTitle: string): Promi
         }
       }
     }
+    db.transaction((tx) => {
+      tx.delete(seasonPosterStates)
+        .where(and(eq(seasonPosterStates.folderId, folderId), eq(seasonPosterStates.dirTitle, decodedTitle)))
+        .run()
+      for (const entry of seasonEntries) {
+        tx.insert(seasonPosterStates)
+          .values({ folderId, dirTitle: decodedTitle, seasonNumber: entry.seasonNumber, hasPoster: entry.hasPoster })
+          .run()
+      }
+    })
   }
 
-  // 8. Upsert season_poster_states — full replace
-  db.transaction((tx) => {
-    tx
-      .delete(seasonPosterStates)
-      .where(
-        and(
-          eq(seasonPosterStates.folderId, folderId),
-          eq(seasonPosterStates.dirTitle, decodedTitle)
-        )
-      )
-      .run()
-    for (const entry of seasonEntries) {
-      tx
-        .insert(seasonPosterStates)
-        .values({
-          folderId,
-          dirTitle: decodedTitle,
-          seasonNumber: entry.seasonNumber,
-          hasPoster: entry.hasPoster,
-        })
-        .run()
-    }
-  })
-
-  logger.debug({ msg: "refresh_card_completed", folderId, decodedTitle, seasons: seasonEntries.length })
+  logger.debug({ msg: "refresh_card_completed", folderId, decodedTitle })
 }
