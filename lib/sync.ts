@@ -283,6 +283,33 @@ export async function syncFolder(
     }
   }
 
+  // TV SEASON PASS
+  // After the targets loop, we update season-level poster status for ALL matched TV shows
+  // in this folder, even if they were already synced in the past.
+  if (mediaType === "tv") {
+    const tvMatches = db.select({
+      title: posterMatches.title,
+      seasons: mediaItems.seasons,
+    })
+      .from(posterMatches)
+      .innerJoin(mediaItems, and(
+        eq(posterMatches.tmdbId, mediaItems.tmdbId),
+        eq(posterMatches.mediaType, mediaItems.mediaType)
+      ))
+      .where(eq(posterMatches.folderId, folderId))
+      .all()
+
+    for (const match of tvMatches) {
+      if (!match.seasons) continue
+      try {
+        const fileList = readdirSync(join(folder.path, match.title))
+        upsertSeasonPosterStates(folderId, match.title, fileList, match.seasons)
+      } catch (err) {
+        logger.error({ msg: "season_pass_failed", folderId, title: match.title, err: err instanceof Error ? err.message : String(err) })
+      }
+    }
+  }
+
   refreshFolderStats(folderId)
   logger.info({ msg: "sync_folder_completed", folderId, folderLabel: folder.label, targets: targets.length, matched, skipped, errors: errors.length, ms: Date.now() - syncT0 })
   return { matched, skipped, errors }

@@ -226,3 +226,50 @@ describe("upsertSeasonPosterStates", () => {
     expect(insertedRows).toHaveLength(0)
   })
 })
+
+describe("syncFolder — TV season pass", () => {
+  it("calls upsertSeasonPosterStates for all matched TV titles after the targets loop", async () => {
+    const tvFolder = { id: "f2", path: "/media/tv", type: "tv", label: "TV", plexLibraryKeys: "[]" }
+    vi.mocked(getAssetFolderById).mockReturnValueOnce(tvFolder as any)
+    vi.mocked(parsePlexKeys).mockReturnValueOnce([]) // no plex libraries — skip plexMap fetch
+
+    vi.mocked(readdirSync)
+      .mockReturnValueOnce([{ name: "Breaking Bad (2008)", isDirectory: () => true }] as any) // allTitles
+      .mockReturnValueOnce(["Season1.jpg"] as any) // fileList inside season pass loop
+
+    // existingRows — already matched (so targets = [])
+    mockSelect([{ title: "Breaking Bad (2008)", matchSource: "plex" }])
+    // plexCollections
+    mockSelect([])
+    // tvMatches: the post-loop JOIN query
+    mockSelectJoin([{ title: "Breaking Bad (2008)", seasons: JSON.stringify([{ season_number: 1 }]) }])
+
+    const insertedRows = mockTransaction()
+
+    await syncFolder("f2", false)
+
+    expect(db.transaction).toHaveBeenCalled()
+    expect(insertedRows).toHaveLength(1)
+    expect(insertedRows[0]).toMatchObject({
+      folderId: "f2",
+      dirTitle: "Breaking Bad (2008)",
+      seasonNumber: 1,
+      hasPoster: true,
+    })
+  })
+
+  it("skips titles with null seasons", async () => {
+    const tvFolder = { id: "f2", path: "/media/tv", type: "tv", label: "TV", plexLibraryKeys: "[]" }
+    vi.mocked(getAssetFolderById).mockReturnValueOnce(tvFolder as any)
+    vi.mocked(parsePlexKeys).mockReturnValueOnce([])
+    vi.mocked(readdirSync).mockReturnValueOnce([] as any) // allTitles
+
+    mockSelect([]) // existingRows
+    mockSelect([]) // plexCollections
+    mockSelectJoin([{ title: "Some Show (2020)", seasons: null }]) // tvMatches
+
+    await syncFolder("f2", false)
+
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+})
