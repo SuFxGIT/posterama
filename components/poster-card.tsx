@@ -43,6 +43,8 @@ type PosterCardProps = {
   cardWidth: number
   hasPoster: boolean
   isRefreshing?: boolean
+  numberOfSeasons?: number | null
+  seasonPosterCount?: number | null
   onDeleteFolder?: () => void
   onEditPoster?: () => void
   isMatchEligible?: boolean
@@ -56,6 +58,7 @@ export function PosterCard({
   dirTitle, displayTitle, year,
   isCollection, matchSource, plexMatched, tmdbMatched,
   thumbUrl, cardWidth, hasPoster, isRefreshing,
+  numberOfSeasons, seasonPosterCount,
   onDeleteFolder, onEditPoster,
   isMatchEligible, onInfoClick, onMatchClick, onCollectionMatchClick,
   onRefreshData,
@@ -130,6 +133,9 @@ export function PosterCard({
         <div className="flex items-center gap-1">
           {isCollection && <Badge variant="outline">Collection</Badge>}
           {!isCollection && year && <Badge variant="secondary">{year}</Badge>}
+          {numberOfSeasons != null && numberOfSeasons > 0 && seasonPosterCount !== null && (
+            <Badge variant="secondary">{seasonPosterCount} / {numberOfSeasons}</Badge>
+          )}
           {isCollection ? (
             <>
               <Tooltip>

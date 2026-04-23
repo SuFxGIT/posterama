@@ -60,6 +60,8 @@ type MatchEntry = {
   voteAverage: number
   posterPath: string | null
   matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null
+  numberOfSeasons: number | null
+  seasonPosterCount: number | null
 }
 
 async function fetchMatches(folderId: string): Promise<Record<string, MatchEntry>> {
@@ -290,6 +292,8 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     cardWidth={cardWidth}
                     hasPoster={poster.hasPoster}
                     isRefreshing={loadingTitles.has(poster.dirTitle)}
+                    numberOfSeasons={matches[poster.dirTitle]?.numberOfSeasons ?? null}
+                    seasonPosterCount={matches[poster.dirTitle]?.seasonPosterCount ?? null}
                     onDeleteFolder={() => setPendingDelete(poster.dirTitle)}
                     isMatchEligible={!poster.isCollection && (poster.isMatched || parseDirectoryTitle(poster.dirTitle).strategy !== "none")}
                     onInfoClick={() => setInfoDialogTitle(poster.dirTitle)}
