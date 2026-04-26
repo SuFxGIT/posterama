@@ -31,11 +31,11 @@ If a library key is assigned to at least one `collection`-type folder, skip that
 
 Add alongside the existing `sanitizeDirName` and `replaceCollectionMembersInTx` exports at the top of `lib/plex-collection-sync.ts`.
 
-Returns `Map<string, AssetFolder>` — key → the first collection-type folder that claims it (ordered by folder `id` for determinism). This supports both:
+Returns `Map<string, AssetFolder>` — key → the first collection-type folder that claims it (first in DB query result order). This supports both:
 - `has(key)` — claiming check used in `plexCollectionSync`
 - `get(key)` — destination folder lookup needed by the future normalize migration
 
-`AssetFolder` is imported from `@/lib/schema`. `parsePlexKeys` accepts `string | null`, so no null guard is needed.
+`AssetFolder` is the type exported from `@/lib/schema`. It is not currently imported in `plex-collection-sync.ts` — add it to the existing schema import line. `parsePlexKeys` accepts `string | null`, so no null guard is needed.
 
 ```ts
 export function getClaimedLibraryKeys(folders: AssetFolder[]): Map<string, AssetFolder> {
@@ -58,7 +58,7 @@ export function getClaimedLibraryKeys(folders: AssetFolder[]): Map<string, Asset
 const claimedByCollectionFolder = getClaimedLibraryKeys(folders)
 ```
 
-**Change 2 — per-key skip:** inside the `for (const key of libraryKeys)` loop (within the first `for (const folder of folders)` loop), immediately after the `if (libraryKeys.length === 0) continue` guard:
+**Change 2 — per-key skip:** as the first statement inside the `for (const key of libraryKeys)` loop body, immediately after `if (signal.aborted) break`:
 
 ```ts
 if (folder.type !== "collection" && claimedByCollectionFolder.has(key)) continue
