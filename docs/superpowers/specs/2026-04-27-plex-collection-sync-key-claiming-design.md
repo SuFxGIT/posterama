@@ -27,60 +27,9 @@ If a library key is assigned to at least one `collection`-type folder, skip that
 
 ## Design
 
-### Claimed Keys Pre-Filter
+### New Exported Helper — `getClaimedLibraryKeys`
 
-**Insertion point 1 — claimed-key set:** immediately after the `folders` declaration (the line `const folders = db.select()...filter(...)`) and before the `PendingItem` type and `pending` array. `parsePlexKeys` is safe to call without a null guard here because `folders` is already filtered to entries with truthy `plexLibraryKeys`:
-
-```ts
-const claimedByCollectionFolder = new Set<string>(
-  folders
-    .filter((f) => f.type === "collection")
-    .flatMap((f) => parsePlexKeys(f.plexLibraryKeys))
-)
-```
-
-**Insertion point 2 — per-key skip:** inside the `for (const key of libraryKeys)` loop within the fetch loop (the first `for (const folder of folders)` loop), immediately after the `if (libraryKeys.length === 0) continue` guard and before the existing `fetchPlexCollections` call:
-
-```ts
-for (const key of libraryKeys) {
-  if (folder.type !== "collection" && claimedByCollectionFolder.has(key)) continue
-  // ... existing fetch logic unchanged
-}
-```
-
-Collection-type folders process all their assigned keys normally — no filtering applied to them.
-
-### Behavior by Combination
-
-| Collection folder has key | Movie/TV folder has key | Result |
-|---|---|---|
-| No | Yes | Not claimed → movie/TV folder processes it (existing behavior) |
-| Yes | No | Claimed; collection folder processes it |
-| Yes | Yes | Claimed; movie/TV folder skips it; collection folder processes it |
-| Two collection folders, same key | No | Neither filtered; both process it (each creates dirs under their own `path`) |
-| Two collection folders, same key | Yes | Movie/TV folder skips it; both collection folders process it |
-
-The two-collection-folder case is intentional — a user who assigns the same library key to two collection-type folders expects both to receive collections.
-
----
-
-## Edge Cases
-
-- **Empty `parsePlexKeys` result:** unchanged — folders with no valid keys already skip via `if (libraryKeys.length === 0) continue`.
-- **Stale cleanup:** `syncedFolders` only contains folders whose fetches fully succeeded. The stale-cleanup loop uses `syncedFolders` as-is — no change needed, because skipped keys are never added to `pending`, so no stale rows are created for them.
-
----
-
-## Files Changed
-
-| File | Change |
-|---|---|
-| `lib/plex-collection-sync.ts` | Export `getClaimedLibraryKeys` helper; use it to build the pre-filter set; add per-key skip inside fetch loop |
-
-### Exported Helper
-
-Extract the set-building logic as a named export so the upcoming normalize
-collection-migration feature can reuse it without duplication:
+Add alongside the existing `sanitizeDirName` and `replaceCollectionMembersInTx` exports at the top of `lib/plex-collection-sync.ts`. `parsePlexKeys` accepts `string | null`, so no null guard is needed here.
 
 ```ts
 export function getClaimedLibraryKeys(
@@ -94,13 +43,46 @@ export function getClaimedLibraryKeys(
 }
 ```
 
-Place it alongside the existing `sanitizeDirName` and `replaceCollectionMembersInTx` exports
-at the top of the file. Inside `plexCollectionSync`, replace the inline set construction
-with a call to this helper:
+### Changes inside `plexCollectionSync`
+
+**Change 1 — build claimed-key set:** immediately after the `folders` declaration and before the `PendingItem` type definition:
 
 ```ts
 const claimedByCollectionFolder = getClaimedLibraryKeys(folders)
 ```
+
+**Change 2 — per-key skip:** inside the `for (const key of libraryKeys)` loop (within the first `for (const folder of folders)` loop), immediately after the `if (libraryKeys.length === 0) continue` guard:
+
+```ts
+if (folder.type !== "collection" && claimedByCollectionFolder.has(key)) continue
+```
+
+Collection-type folders process all their assigned keys normally — the guard condition excludes them.
+
+### Behavior by Combination
+
+| Collection folder has key | Movie/TV folder has key | Result |
+|---|---|---|
+| No | Yes | Not claimed → movie/TV folder processes it (existing behavior) |
+| Yes | No | Claimed; collection folder processes it |
+| Yes | Yes | Claimed; movie/TV folder skips that key; collection folder processes it |
+| Two collection folders, same key | No | Neither filtered; both process it independently |
+| Two collection folders, same key | Yes | Movie/TV folder skips that key; both collection folders process it |
+
+---
+
+## Edge Cases
+
+- **`parsePlexKeys` returns empty array:** already handled — `if (libraryKeys.length === 0) continue` fires before the key loop.
+- **Stale cleanup:** `syncedFolders` tracks folders whose fetches fully succeeded. Skipped keys are never added to `pending`, so no stale rows are introduced. No change to the stale-cleanup loop.
+
+---
+
+## Files Changed
+
+| File | Change |
+|---|---|
+| `lib/plex-collection-sync.ts` | Add exported `getClaimedLibraryKeys` helper; call it in `plexCollectionSync`; add per-key skip guard |
 
 ---
 
