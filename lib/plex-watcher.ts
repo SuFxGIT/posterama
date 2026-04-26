@@ -57,6 +57,7 @@ export async function plexRecentlyAddedSync(
     if (signal.aborted) break
     const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
     if (libraryKeys.length === 0) continue
+    if (folder.type === "collection") continue
 
     for (const key of libraryKeys) {
       if (signal.aborted) break
@@ -126,7 +127,7 @@ export async function plexRecentlyAddedSync(
         continue
       }
 
-      const mediaType = folder.type as "movie" | "tv"
+      const mediaType = folder.type
       const details =
         mediaType === "movie"
           ? await getMovieDetails(tmdbId, apiKey)

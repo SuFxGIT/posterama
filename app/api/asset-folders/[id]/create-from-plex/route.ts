@@ -21,6 +21,9 @@ export async function POST(
     if (!folder) {
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
+    if (folder.type === "collection") {
+      return NextResponse.json({ error: "Not supported for collection folders" }, { status: 400 })
+    }
 
     const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
     if (libraryKeys.length === 0) {

@@ -255,6 +255,10 @@ export async function normalizeFolders(
 
   for (const folder of folders) {
     signal?.throwIfAborted()
+    if (folder.type === "collection") {
+      onProgress?.(++current, total)
+      continue
+    }
 
     const rows = db
       .select()
@@ -270,7 +274,7 @@ export async function normalizeFolders(
       continue
     }
 
-    const folderType = folder.type as "movie" | "tv"
+    const folderType = folder.type
     const baseUrl = settings.plexUrl.replace(/\/+$/, "")
 
     let plexMap: Record<string, number>

@@ -120,12 +120,13 @@ export async function syncFolder(
 ): Promise<FolderSyncResult> {
   const folder = getAssetFolderById(folderId)
   if (!folder) throw new Error(`Folder not found: ${folderId}`)
+  if (folder.type === "collection") return { matched: 0, skipped: 0, errors: [] }
 
   const settings = getSettings()
   const apiKey = settings?.tmdbApiKey ?? ""
   if (!apiKey) throw new TmdbConfigError()
 
-  const mediaType = folder.type as "movie" | "tv"
+  const mediaType = folder.type
 
   // Collect all subdirectory names from disk
   const allTitles = readdirSync(folder.path, { withFileTypes: true })
