@@ -78,7 +78,7 @@ export async function GET(
             const match = matchMap.get(e.name)
             const isPlexCollection = collectionSet.has(e.name)
             const parsed = parseDirectoryTitle(e.name)
-            const isCollection = isPlexCollection || parsed.strategy === "none"
+            const isCollection = folder.type === "collection" || isPlexCollection || parsed.strategy === "none"
             let displayTitle: string
             let year: number | null
             let isMatched: boolean
