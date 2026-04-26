@@ -124,7 +124,7 @@ describe("getClaimedLibraryKeys", () => {
 npx vitest run lib/__tests__/plex-collection-sync.test.ts
 ```
 
-Expected: test file fails to load — `Error: Failed to resolve import "@/lib/plex-collection-sync"` or similar. No tests run.
+Expected: test file fails — `SyntaxError: The requested module '…/plex-collection-sync.ts' does not provide an export named 'getClaimedLibraryKeys'`. No tests run.
 
 ---
 
