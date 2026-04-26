@@ -26,7 +26,7 @@
 **Files:**
 - Create: `lib/__tests__/plex-collection-sync.test.ts`
 
-`getClaimedLibraryKeys` is a pure function — no mocks needed. Import it directly once it exists. Write the tests first (TDD: they will fail until Task 2 implements the helper).
+Write the tests first (TDD: they will fail until Task 2 implements the helper). The module-level mocks are required — `plex-collection-sync.ts` imports `@/lib/db` at load time, which opens a SQLite connection.
 
 - [ ] **Step 1: Create the test file**
 
@@ -124,7 +124,7 @@ describe("getClaimedLibraryKeys", () => {
 npx vitest run lib/__tests__/plex-collection-sync.test.ts
 ```
 
-Expected: all tests fail with "does not provide an export named 'getClaimedLibraryKeys'" or similar.
+Expected: test file fails to load — `Error: Failed to resolve import "@/lib/plex-collection-sync"` or similar. No tests run.
 
 ---
 
@@ -142,10 +142,9 @@ The current import line in `lib/plex-collection-sync.ts` is:
 import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from "@/lib/schema"
 ```
 
-Change it to:
+Change it to (inline `type` — single import statement, idiomatic TypeScript):
 ```ts
-import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from "@/lib/schema"
-import type { AssetFolder } from "@/lib/schema"
+import { assetFolders, plexCollections, collectionMembers, parsePlexKeys, type AssetFolder } from "@/lib/schema"
 ```
 
 - [ ] **Step 2: Add the `getClaimedLibraryKeys` export**
@@ -187,7 +186,7 @@ Locate the line:
   const folders = db.select().from(assetFolders).all().filter((f) => f.plexLibraryKeys)
 ```
 
-Insert immediately after it (before the `// Pass 1` comment and `PendingItem` type):
+Insert immediately after it (before the comment `// Pass 1: collect all pending collections; track folders with fully successful fetches`):
 ```ts
   const claimedByCollectionFolder = getClaimedLibraryKeys(folders)
 ```

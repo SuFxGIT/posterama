@@ -37,7 +37,7 @@ import { getClaimedLibraryKeys } from "@/lib/plex-collection-sync"
 ```
 
 Returns `Map<string, AssetFolder>` — key → the first collection-type folder that claims it
-(deterministic: first by folder `id`). Use `.get(key)` to resolve the destination folder
+(first in DB query result order — insertion order). Use `.get(key)` to resolve the destination folder
 for each collection dir being migrated.
 
 ## Prerequisites
