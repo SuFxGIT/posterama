@@ -29,7 +29,7 @@ If a library key is assigned to at least one `collection`-type folder, skip that
 
 ### Claimed Keys Pre-Filter
 
-After the existing `folders` array is built (all folders with `plexLibraryKeys`), derive a `Set<string>` of every library key that appears in at least one `collection`-type folder — no extra DB query:
+**Insertion point 1 — claimed-key set:** immediately after the `folders` declaration (the line `const folders = db.select()...filter(...)`) and before the `PendingItem` type and `pending` array. `parsePlexKeys` is safe to call without a null guard here because `folders` is already filtered to entries with truthy `plexLibraryKeys`:
 
 ```ts
 const claimedByCollectionFolder = new Set<string>(
@@ -39,12 +39,12 @@ const claimedByCollectionFolder = new Set<string>(
 )
 ```
 
-In Pass 1, when iterating a non-collection folder's keys, skip any key present in the claimed set:
+**Insertion point 2 — per-key skip:** inside the `for (const key of libraryKeys)` loop within the fetch loop (the first `for (const folder of folders)` loop), immediately after the `if (libraryKeys.length === 0) continue` guard and before the existing `fetchPlexCollections` call:
 
 ```ts
 for (const key of libraryKeys) {
   if (folder.type !== "collection" && claimedByCollectionFolder.has(key)) continue
-  // ... existing fetch logic
+  // ... existing fetch logic unchanged
 }
 ```
 
