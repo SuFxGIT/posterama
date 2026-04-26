@@ -4,7 +4,7 @@ import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizz
 export const assetFolders = sqliteTable("asset_folders", {
   id: text("id").primaryKey(),
   label: text("label").notNull(),
-  type: text("type", { enum: ["movie", "tv"] }).notNull(),
+  type: text("type", { enum: ["movie", "tv", "collection"] }).notNull(),
   path: text("path").notNull().unique(),
   plexLibraryKeys: text("plex_library_keys"),
   createdAt: integer("created_at").notNull().default(sql`(unixepoch() * 1000)`),
