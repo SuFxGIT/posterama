@@ -36,8 +36,9 @@ the key-claiming feature). Import it directly — do not re-implement.
 import { getClaimedLibraryKeys } from "@/lib/plex-collection-sync"
 ```
 
-It returns a `Set<string>` of every library key assigned to at least one `collection`-type
-folder. Use it to determine the destination folder for each migrated collection dir.
+Returns `Map<string, AssetFolder>` — key → the first collection-type folder that claims it
+(deterministic: first by folder `id`). Use `.get(key)` to resolve the destination folder
+for each collection dir being migrated.
 
 ## Prerequisites
 

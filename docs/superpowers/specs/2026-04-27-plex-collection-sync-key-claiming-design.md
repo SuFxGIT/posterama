@@ -29,23 +29,30 @@ If a library key is assigned to at least one `collection`-type folder, skip that
 
 ### New Exported Helper — `getClaimedLibraryKeys`
 
-Add alongside the existing `sanitizeDirName` and `replaceCollectionMembersInTx` exports at the top of `lib/plex-collection-sync.ts`. `parsePlexKeys` accepts `string | null`, so no null guard is needed here.
+Add alongside the existing `sanitizeDirName` and `replaceCollectionMembersInTx` exports at the top of `lib/plex-collection-sync.ts`.
+
+Returns `Map<string, AssetFolder>` — key → the first collection-type folder that claims it (ordered by folder `id` for determinism). This supports both:
+- `has(key)` — claiming check used in `plexCollectionSync`
+- `get(key)` — destination folder lookup needed by the future normalize migration
+
+`AssetFolder` is imported from `@/lib/schema`. `parsePlexKeys` accepts `string | null`, so no null guard is needed.
 
 ```ts
-export function getClaimedLibraryKeys(
-  folders: Array<{ type: string; plexLibraryKeys: string | null }>
-): Set<string> {
-  return new Set(
-    folders
-      .filter((f) => f.type === "collection")
-      .flatMap((f) => parsePlexKeys(f.plexLibraryKeys))
-  )
+export function getClaimedLibraryKeys(folders: AssetFolder[]): Map<string, AssetFolder> {
+  const map = new Map<string, AssetFolder>()
+  for (const folder of folders) {
+    if (folder.type !== "collection") continue
+    for (const key of parsePlexKeys(folder.plexLibraryKeys)) {
+      if (!map.has(key)) map.set(key, folder)
+    }
+  }
+  return map
 }
 ```
 
 ### Changes inside `plexCollectionSync`
 
-**Change 1 — build claimed-key set:** immediately after the `folders` declaration and before the `PendingItem` type definition:
+**Change 1 — build claimed-key map:** immediately after the `folders` declaration and before the `PendingItem` type definition:
 
 ```ts
 const claimedByCollectionFolder = getClaimedLibraryKeys(folders)
