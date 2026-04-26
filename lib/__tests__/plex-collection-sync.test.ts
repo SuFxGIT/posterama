@@ -1,4 +1,3 @@
-// lib/__tests__/plex-collection-sync.test.ts
 // @vitest-environment node
 import { vi, describe, it, expect } from "vitest"
 
@@ -15,6 +14,15 @@ vi.mock("@/lib/logger", () => ({
 
 vi.mock("@/lib/folder-stats", () => ({
   refreshFolderStats: vi.fn(),
+}))
+
+vi.mock("@/lib/plex", () => ({
+  fetchPlexCollections: vi.fn(),
+  fetchPlexCollectionMembers: vi.fn(),
+}))
+
+vi.mock("@/lib/tmdb", () => ({
+  findBestCollectionMatch: vi.fn(),
 }))
 
 import { getClaimedLibraryKeys } from "@/lib/plex-collection-sync"
@@ -78,8 +86,8 @@ describe("getClaimedLibraryKeys", () => {
 
   it("handles malformed JSON in plexLibraryKeys gracefully", () => {
     const col = folder({ id: "c1", type: "collection", plexLibraryKeys: "not-json" })
-    expect(() => getClaimedLibraryKeys([col])).not.toThrow()
-    const result = getClaimedLibraryKeys([col])
+    let result!: Map<string, AssetFolder>
+    expect(() => { result = getClaimedLibraryKeys([col]) }).not.toThrow()
     expect(result.size).toBe(0)
   })
 })
