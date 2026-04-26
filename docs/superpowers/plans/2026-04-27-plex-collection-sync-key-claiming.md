@@ -33,7 +33,23 @@
 ```ts
 // lib/__tests__/plex-collection-sync.test.ts
 // @vitest-environment node
-import { describe, it, expect } from "vitest"
+import { vi, describe, it, expect } from "vitest"
+
+// plex-collection-sync.ts imports @/lib/db at module load, which opens a SQLite
+// connection. Mock it before any imports to prevent the connection attempt.
+vi.mock("@/lib/db", () => ({
+  db: { select: vi.fn(), delete: vi.fn(), insert: vi.fn(), transaction: vi.fn() },
+  getSettings: vi.fn(),
+}))
+
+vi.mock("@/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}))
+
+vi.mock("@/lib/folder-stats", () => ({
+  refreshFolderStats: vi.fn(),
+}))
+
 import { getClaimedLibraryKeys } from "@/lib/plex-collection-sync"
 import type { AssetFolder } from "@/lib/schema"
 
@@ -108,7 +124,7 @@ describe("getClaimedLibraryKeys", () => {
 npx vitest run lib/__tests__/plex-collection-sync.test.ts
 ```
 
-Expected: test file fails to load — `Error: Failed to resolve import "@/lib/plex-collection-sync"` or similar. No tests run.
+Expected: all tests fail with "does not provide an export named 'getClaimedLibraryKeys'" or similar.
 
 ---
 
@@ -126,9 +142,10 @@ The current import line in `lib/plex-collection-sync.ts` is:
 import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from "@/lib/schema"
 ```
 
-Change it to (inline `type` — single import statement, idiomatic TypeScript):
+Change it to:
 ```ts
-import { assetFolders, plexCollections, collectionMembers, parsePlexKeys, type AssetFolder } from "@/lib/schema"
+import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from "@/lib/schema"
+import type { AssetFolder } from "@/lib/schema"
 ```
 
 - [ ] **Step 2: Add the `getClaimedLibraryKeys` export**
@@ -170,7 +187,7 @@ Locate the line:
   const folders = db.select().from(assetFolders).all().filter((f) => f.plexLibraryKeys)
 ```
 
-Insert immediately after it (before the comment `// Pass 1: collect all pending collections; track folders with fully successful fetches`):
+Insert immediately after it (before the `// Pass 1` comment and `PendingItem` type):
 ```ts
   const claimedByCollectionFolder = getClaimedLibraryKeys(folders)
 ```
