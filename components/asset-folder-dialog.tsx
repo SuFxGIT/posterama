@@ -4,7 +4,7 @@ import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Film, Tv, Check, ChevronsUpDown, FolderPlus, X } from "lucide-react"
+import { Film, Tv, LibraryBig, Check, ChevronsUpDown, FolderPlus, X } from "lucide-react"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
@@ -69,7 +69,7 @@ type AssetFolderDialogProps = (AddMode | EditMode) & {
 const addSchema = createAssetFolderSchema
 const editSchema = updateAssetFolderSchema.extend({
   label: z.string().min(1, "Label is required"),
-  type: z.enum(["movie", "tv"]),
+  type: z.enum(["movie", "tv", "collection"]),
   plexLibraryKeys: z.array(z.string()).optional(),
 })
 
@@ -226,8 +226,10 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
 
   // Only show libraries that match the current folder type.
   // Plex uses "movie" for movie libraries and "show" for TV libraries.
-  const plexTypeFilter = typeValue === "tv" ? "show" : "movie"
-  const filteredLibraries = plexLibraries.filter((l) => l.type === plexTypeFilter)
+  const filteredLibraries =
+    typeValue === "collection"
+      ? plexLibraries
+      : plexLibraries.filter((l) => l.type === (typeValue === "tv" ? "show" : "movie"))
   const [createNow, setCreateNow] = React.useState(false)
   const [newFolderMode, setNewFolderMode] = React.useState(false)
   const [newFolderName, setNewFolderName] = React.useState("")
@@ -264,7 +266,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                 type="single"
                 value={typeValue}
                 onValueChange={(val) => {
-                  if (val) form.setValue("type", val as "movie" | "tv")
+                  if (val) form.setValue("type", val as "movie" | "tv" | "collection")
                 }}
                 aria-label="Type"
                 className="justify-start"
@@ -276,6 +278,10 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                 <ToggleGroupItem value="tv" aria-label="TV Show">
                   <Tv aria-hidden="true" />
                   TV Show
+                </ToggleGroupItem>
+                <ToggleGroupItem value="collection" aria-label="Collection">
+                  <LibraryBig aria-hidden="true" />
+                  Collection
                 </ToggleGroupItem>
               </ToggleGroup>
             </Field>
