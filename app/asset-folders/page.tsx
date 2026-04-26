@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { FolderOpen, FolderX, FolderPlus, Loader2, MoreHorizontal, Plus, Pencil, Trash2, Film, Tv } from "lucide-react"
+import { FolderOpen, FolderX, FolderPlus, Loader2, MoreHorizontal, Plus, Pencil, Trash2, Film, Tv, LibraryBig } from "lucide-react"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -192,6 +192,8 @@ export default function AssetFoldersPage() {
                   <CardTitle className="flex items-center gap-2">
                     {folder.type === "movie" ? (
                       <Film className="size-4" aria-hidden="true" />
+                    ) : folder.type === "collection" ? (
+                      <LibraryBig className="size-4" aria-hidden="true" />
                     ) : (
                       <Tv className="size-4" aria-hidden="true" />
                     )}
@@ -247,7 +249,7 @@ export default function AssetFoldersPage() {
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs text-muted-foreground truncate">{folder.path}</p>
                       <Badge variant="secondary" className="shrink-0">
-                        {folder.type === "movie" ? "Movie" : "TV Show"}
+                        {folder.type === "movie" ? "Movie" : folder.type === "collection" ? "Collection" : "TV Show"}
                       </Badge>
                     </div>
                     <StatsGrid

@@ -51,7 +51,7 @@ export type MatchDialogProps = {
   onOpenChange: (open: boolean) => void
   dirTitle: string
   folderId: string
-  folderType: "movie" | "tv"
+  folderType: "movie" | "tv" | "collection"
   parsedTitle: ParsedTitle
   currentMatch: MatchResult | null
 }

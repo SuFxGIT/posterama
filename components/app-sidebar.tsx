@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LibraryBig, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -130,7 +130,7 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {folders.map((folder) => {
-                const Icon = folder.type === "movie" ? Film : Tv
+                const Icon = folder.type === "movie" ? Film : folder.type === "collection" ? LibraryBig : Tv
                 const href = `/asset-folders/${folder.id}`
                 return (
                   <SidebarMenuItem key={folder.id}>

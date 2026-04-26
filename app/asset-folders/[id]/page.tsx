@@ -1,6 +1,6 @@
 import { cache } from "react"
 import type { Metadata } from "next"
-import { Film, Tv } from "lucide-react"
+import { Film, Tv, LibraryBig } from "lucide-react"
 import { notFound } from "next/navigation"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -31,7 +31,7 @@ export default async function FolderDetailPage({
 
   if (!folder) notFound()
 
-  const Icon = folder.type === "movie" ? Film : Tv
+  const Icon = folder.type === "movie" ? Film : folder.type === "collection" ? LibraryBig : Tv
 
   return (
     <div className="flex h-full flex-col">
@@ -41,7 +41,7 @@ export default async function FolderDetailPage({
         <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
         <h1 className="text-sm font-medium">{folder.label}</h1>
         <Badge variant="secondary" className="ml-1">
-          {folder.type === "movie" ? "Movie" : "TV Show"}
+          {folder.type === "movie" ? "Movie" : folder.type === "collection" ? "Collection" : "TV Show"}
         </Badge>
       </header>
 

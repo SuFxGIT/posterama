@@ -33,7 +33,7 @@ import type { CardSize } from "@/lib/posters"
 
 type PosterGridProps = {
   folderId: string
-  folderType: "movie" | "tv"
+  folderType: "movie" | "tv" | "collection"
 }
 
 async function fetchPosters(folderId: string, signal: AbortSignal): Promise<PosterItem[]> {
