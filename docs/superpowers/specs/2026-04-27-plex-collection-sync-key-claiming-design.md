@@ -75,7 +75,32 @@ The two-collection-folder case is intentional — a user who assigns the same li
 
 | File | Change |
 |---|---|
-| `lib/plex-collection-sync.ts` | Add claimed-key pre-filter; add per-key skip inside Pass 1 loop |
+| `lib/plex-collection-sync.ts` | Export `getClaimedLibraryKeys` helper; use it to build the pre-filter set; add per-key skip inside fetch loop |
+
+### Exported Helper
+
+Extract the set-building logic as a named export so the upcoming normalize
+collection-migration feature can reuse it without duplication:
+
+```ts
+export function getClaimedLibraryKeys(
+  folders: Array<{ type: string; plexLibraryKeys: string | null }>
+): Set<string> {
+  return new Set(
+    folders
+      .filter((f) => f.type === "collection")
+      .flatMap((f) => parsePlexKeys(f.plexLibraryKeys))
+  )
+}
+```
+
+Place it alongside the existing `sanitizeDirName` and `replaceCollectionMembersInTx` exports
+at the top of the file. Inside `plexCollectionSync`, replace the inline set construction
+with a call to this helper:
+
+```ts
+const claimedByCollectionFolder = getClaimedLibraryKeys(folders)
+```
 
 ---
 
