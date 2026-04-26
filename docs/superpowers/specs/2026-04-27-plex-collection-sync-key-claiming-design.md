@@ -29,12 +29,12 @@ If a library key is assigned to at least one `collection`-type folder, skip that
 
 ### Claimed Keys Pre-Filter
 
-Before Pass 1 begins, compute a `Set<string>` of every library key that appears in at least one `collection`-type folder:
+After the existing `folders` array is built (all folders with `plexLibraryKeys`), derive a `Set<string>` of every library key that appears in at least one `collection`-type folder — no extra DB query:
 
 ```ts
 const claimedByCollectionFolder = new Set<string>(
-  db.select().from(assetFolders).all()
-    .filter((f) => f.type === "collection" && f.plexLibraryKeys)
+  folders
+    .filter((f) => f.type === "collection")
     .flatMap((f) => parsePlexKeys(f.plexLibraryKeys))
 )
 ```
@@ -67,8 +67,7 @@ The two-collection-folder case is intentional — a user who assigns the same li
 ## Edge Cases
 
 - **Empty `parsePlexKeys` result:** unchanged — folders with no valid keys already skip via `if (libraryKeys.length === 0) continue`.
-- **Stale cleanup (Pass 3):** `syncedFolders` only contains folders whose fetches fully succeeded. The stale-cleanup loop uses `syncedFolders` as-is — no change needed, because skipped keys are simply never added to `pending`, so no stale rows are created for them.
-- **DB query cost:** the pre-filter query runs once at the top of `plexCollectionSync`, before any async Plex calls. It's a full in-memory scan of `assetFolders` (typically < 50 rows) — negligible.
+- **Stale cleanup:** `syncedFolders` only contains folders whose fetches fully succeeded. The stale-cleanup loop uses `syncedFolders` as-is — no change needed, because skipped keys are never added to `pending`, so no stale rows are created for them.
 
 ---
 
