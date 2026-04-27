@@ -349,8 +349,8 @@ export function PosterInfoDialog({
                 </div>
                 <ScrollArea className="max-h-64">
                   <ul className="flex flex-col gap-1">
-                    {data!.collection!.members.map((m, i) => (
-                      <li key={i} className="flex items-center gap-2 text-xs">
+                    {data!.collection!.members.map((m) => (
+                      <li key={m.title} className="flex items-center gap-2 text-xs">
                         {m.inPlex
                           ? <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
                           : <XCircle className="size-3.5 text-destructive shrink-0" />}

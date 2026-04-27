@@ -64,7 +64,7 @@ export async function GET(request: Request) {
       .map((r) => ({ tmdbId: r.memberTmdbId, mediaType: r.memberMediaType }))
   }
 
-  // 4. Fire all fetches in parallel
+  // 3. Fire all fetches in parallel
   async function fetchCollection(): Promise<TmdbImagesResponse | null> {
     if (tmdbId == null) return null
     try {
@@ -112,7 +112,7 @@ export async function GET(request: Request) {
     ...itemsToFetch.map(fetchMember),
   ])
 
-  // 5. Assemble — collection first, members second within each group
+  // 4. Assemble — collection first, members second within each group
   const collPosters  = collectionResult?.posters   ?? []
   const collBackdrops = collectionResult?.backdrops ?? []
   const memberPosters  = memberResults.flatMap((r) => r?.posters   ?? [])
