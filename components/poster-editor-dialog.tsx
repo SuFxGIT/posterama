@@ -637,6 +637,11 @@ export function PosterEditorDialog({
                                   {t.error ?? t.description}
                                 </span>
                               )}
+                              {t.id.startsWith("local/") ? (
+                                <Badge variant="default">Local</Badge>
+                              ) : (
+                                <Badge variant="secondary">{t.id.split("/").slice(1, 3).join("/")}</Badge>
+                              )}
                             </div>
                           </CommandItem>
                         ))}
