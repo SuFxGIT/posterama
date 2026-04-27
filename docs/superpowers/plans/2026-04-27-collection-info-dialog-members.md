@@ -174,7 +174,7 @@ export async function fetchPlexCollectionMembers(
 }
 ```
 
-Remove the `basename` and `dirname` imports from the top of `lib/plex.ts` if nothing else in that file uses them. Check by searching the file for `basename` and `dirname` — if no other calls exist, remove the import line `import { basename, dirname } from "path"` and the `dirNameFromFile` helper function below it.
+Do **NOT** remove the `basename`/`dirname` import or the `dirNameFromFile` helper — they are still used by other functions in the file (`fetchPagedItems`, `fetchPlexMovieItems`, `fetchPlexTvItems`). Only the `fetchPlexCollectionMembers` function changes.
 
 - [ ] **Step 2: Update `replaceCollectionMembersInTx` in `lib/plex-collection-sync.ts`**
 
@@ -436,7 +436,7 @@ Find the section that builds the `response` object (around line 70). Just before
 // Enrich collection with name, overview, and members
 let collectionName: string | null = null
 let collectionOverview: string | null = null
-let collectionMembers_: { title: string; year: number | null; inPlex: boolean }[] = []
+let processedMembers: { title: string; year: number | null; inPlex: boolean }[] = []
 
 if (collectionRow) {
   const memberRows = db
@@ -463,7 +463,7 @@ if (collectionRow) {
   if (tmdbDetails) {
     // With TMDB: emit all TMDB parts with inPlex flag, sorted by year asc
     const plexIds = new Set(memberRows.map((m) => m.memberTmdbId).filter((id): id is number => id !== null))
-    collectionMembers_ = tmdbDetails.parts
+    processedMembers = tmdbDetails.parts
       .map((p) => ({ title: p.title, year: p.year, inPlex: plexIds.has(p.id) }))
       .sort((a, b) => {
         if (a.year === null && b.year === null) return 0
@@ -473,7 +473,7 @@ if (collectionRow) {
       })
   } else {
     // Plex-only: all members present, sorted alphabetically
-    collectionMembers_ = memberRows
+    processedMembers = memberRows
       .map((m) => ({ title: m.memberTitle, year: null, inPlex: true }))
       .sort((a, b) => a.title.localeCompare(b.title))
   }
@@ -499,7 +499,7 @@ collection: collectionRow
       tmdbId: collectionRow.tmdbId ?? null,
       name: collectionName,
       overview: collectionOverview,
-      members: collectionMembers_,
+      members: processedMembers,
     }
   : null,
 ```
@@ -531,19 +531,23 @@ Load skills:
 **Files:**
 - Modify: `components/poster-info-dialog.tsx`
 
-- [ ] **Step 1: Update `PosterInfoResponse` type**
+- [ ] **Step 1: Add `collection` field to `PosterInfoResponse` type**
 
-Find the `collection` field in the `PosterInfoResponse` type (currently `collection: { id: string; tmdbId: number | null } | null`). Replace it with:
+The `PosterInfoResponse` type currently has no `collection` field. Add it at the end of the type, just before the closing `}`:
 
 ```ts
-collection: {
-  id: string
-  tmdbId: number | null
-  name: string | null
-  overview: string | null
-  members: { title: string; year: number | null; inPlex: boolean }[]
-} | null
+  syncedAt: number | null
+  collection: {
+    id: string
+    tmdbId: number | null
+    name: string | null
+    overview: string | null
+    members: { title: string; year: number | null; inPlex: boolean }[]
+  } | null
+}
 ```
+
+Note: replace only the closing `syncedAt: number | null` + `}` lines — add `collection` after `syncedAt`.
 
 - [ ] **Step 2: Add `ScrollArea` to imports**
 
@@ -710,6 +714,9 @@ Then find the current step 2 (memberRows query) and step 3 (posterMatches join).
 // 2. Determine which member items to fetch images for
 type MemberItem = { tmdbId: number; mediaType: string }
 let itemsToFetch: MemberItem[] = []
+
+// NOTE: MemberItem is declared here (before the if/else) so it is in scope
+// for the fetchMember function defined later in the same function body.
 
 if (tmdbId != null) {
   // TMDB matched — use full TMDB parts list (always movies)
