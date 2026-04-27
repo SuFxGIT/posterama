@@ -596,7 +596,7 @@ export function PosterEditorDialog({
                 <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
                   <Command>
                     <CommandInput placeholder="Search templates..." />
-                    <CommandList>
+                    <CommandList className="max-h-64" onWheel={(e) => e.stopPropagation()}>
                       <CommandEmpty>No templates found.</CommandEmpty>
                       <CommandGroup>
                         <CommandItem
@@ -612,7 +612,8 @@ export function PosterEditorDialog({
                         {templates.map((t) => (
                           <CommandItem
                             key={t.id}
-                            value={t.name}
+                            value={t.id}
+                            keywords={[t.name]}
                             disabled={!!t.error}
                             data-checked={selectedTemplateId === t.id}
                             onSelect={() => {
