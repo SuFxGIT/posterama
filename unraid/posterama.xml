@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Posterama</Name>
+  <Repository>ghcr.io/alsharad/posterama:latest</Repository>
+  <Registry>https://ghcr.io/alsharad/posterama</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Alsharad/posterama/issues</Support>
+  <Project>https://github.com/Alsharad/posterama</Project>
+  <Overview>Self-hosted media poster browser. Register asset folders (movie/TV), scan them for poster files, generate cached WebP thumbnails, and browse your collection in a virtualised poster grid.</Overview>
+  <Category>MediaApp:Other</Category>
+  <WebUI>http://[IP]:[PORT:5174]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/Alsharad/posterama/main/public/icon.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/Alsharad/posterama/main/unraid/posterama.xml</TemplateURL>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <Description>Self-hosted media poster browser. Register asset folders (movie/TV), scan them for poster files, generate cached WebP thumbnails, and browse your collection in a virtualised poster grid.</Description>
+
+  <Config Name="WebUI Port" Target="5174" Default="5174" Mode="tcp" Description="Port for the Posterama web interface." Type="Port" Display="always" Required="true" Mask="false">5174</Config>
+
+  <Config Name="Config Path" Target="/config" Default="/mnt/user/appdata/posterama" Mode="rw" Description="Persistent data: database, thumbnails, templates, and trash." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/posterama</Config>
+
+  <Config Name="Assets Path" Target="/assets" Default="/mnt/user" Mode="rw" Description="Root directory containing your media asset folders (poster files live here). You can register subfolders from within the app." Type="Path" Display="always" Required="true" Mask="false">/mnt/user</Config>
+
+  <Config Name="Timezone" Target="TZ" Default="UTC" Mode="" Description="IANA timezone for schedule timestamps. Examples: America/New_York, Europe/London, Australia/Sydney." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
+
+  <Config Name="Log Level" Target="LOG_LEVEL" Default="info" Mode="" Description="Logging verbosity: trace | debug | info | warn | error | fatal." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
+</Container>
