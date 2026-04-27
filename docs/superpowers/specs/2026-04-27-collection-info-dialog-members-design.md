@@ -24,8 +24,8 @@ When the info dialog is opened for a collection-type card:
 2. Show a member list: Plex members with a present/absent indicator, plus any TMDB parts not in Plex shown as missing
 3. Suppress the spurious "No TMDB match" message when the collection has a TMDB match
 
-When TMDB is not matched, show Plex members only (no missing — total unknown).  
-When no members exist, omit the members section.
+When TMDB is not matched, show Plex members only (all ✓ — no TMDB parts to compare against).  
+When there is no TMDB match and no Plex members exist, omit the members section.
 
 ---
 
@@ -38,7 +38,7 @@ When no members exist, omit the members section.
 - Update all three callers of `replaceCollectionMembersInTx`
 - Extend `getCollectionDetails` in `lib/tmdb.ts` to return `name`, `overview`, and `parts[]` (with each part's TMDB `id`)
 - Extend the info API response with `collection.name`, `collection.overview`, `collection.members[]`
-- Fix the "No TMDB match" false positive for TMDB-matched collections
+- Suppress "No TMDB match" for all collection-type cards (collections never match via `posterMatches`)
 - Render the members section in `components/poster-info-dialog.tsx`
 - Update the `media-refresh.test.ts` fixture shape
 
@@ -59,39 +59,47 @@ When no members exist, omit the members section.
 
 ### `lib/schema.ts` — extend `collectionMembers`
 
-Add a nullable `memberTmdbId` column:
+Add two nullable columns:
 
 ```ts
 collectionMembers = sqliteTable("collection_members", {
-  collectionId: text("collection_id").notNull().references(...),
-  memberTitle:  text("member_title").notNull(),   // clean Plex title (was dir name)
-  memberTmdbId: integer("member_tmdb_id"),        // NEW — nullable
+  collectionId:    text("collection_id").notNull().references(...),
+  memberTitle:     text("member_title").notNull(),        // clean Plex title (was dir name)
+  memberTmdbId:    integer("member_tmdb_id"),             // NEW — nullable
+  memberMediaType: text("member_media_type"),             // NEW — "movie" | "tv" | null
 }, ...)
 ```
 
-Add a Drizzle migration SQL file: `ALTER TABLE collection_members ADD COLUMN member_tmdb_id INTEGER;`
+Add a new Drizzle migration file following the existing naming convention (`drizzle/migrations/000N_<slug>.sql`). Content:
+```sql
+ALTER TABLE collection_members ADD COLUMN member_tmdb_id INTEGER;
+ALTER TABLE collection_members ADD COLUMN member_media_type TEXT;
+```
 
 ---
 
 ### `lib/plex.ts` — fix `fetchPlexCollectionMembers`
 
-Change return type from `Array<{ dirName: string }>` to `Array<{ title: string; tmdbId: number | null }>`.
+Change return type from `Array<{ dirName: string }>` to `Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }>`.
+
+Add `type?: string` to `PlexMetadata` — Plex returns this field on each metadata item (`"movie"`, `"show"`, `"episode"`, etc.).
 
 Add `includeGuids=1` to the request URL params so Plex returns `Guid[]` on each item.
 
 Extract per-item:
 - `title`: `item.title ?? ""`
 - `tmdbId`: `parseTmdbGuid(item.Guid?.map(g => g.id) ?? [])` — `parseTmdbGuid` is already exported from this file
+- `mediaType`: `item.type === "movie" ? "movie" : item.type === "show" ? "tv" : null`
 
-Remove the `basename(dirname(file))` logic entirely (no longer used).
+Remove the `basename(dirname(file))` logic entirely. The `Media` field on `PlexMetadata` is no longer accessed in this function — remove it from the type if nothing else uses it, otherwise leave the type alone.
 
 ---
 
 ### `lib/plex-collection-sync.ts` — update `replaceCollectionMembersInTx`
 
-Change the `members` parameter type from `Array<{ dirName: string }>` to `Array<{ title: string; tmdbId: number | null }>`.
+Change the `members` parameter type from `Array<{ dirName: string }>` to `Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }>`.
 
-Update the insert to store `memberTitle: title` and `memberTmdbId: tmdbId`.
+Update the insert to store `memberTitle: title`, `memberTmdbId: tmdbId`, and `memberMediaType: mediaType`.
 
 ---
 
@@ -128,22 +136,30 @@ No new fetch — same endpoint, same cache TTL.
 
 ### `app/api/asset-folders/[id]/posters/[title]/info/route.ts`
 
+Add to imports:
+- `getSettings` added to the existing `@/lib/db` import
+- `collectionMembers` added to the existing `@/lib/schema` import
+- `getCollectionDetails` imported from `@/lib/tmdb`
+
 When `collectionRow` is present:
 
 1. Query `collectionMembers WHERE collectionId = collectionRow.id` → `members: { memberTitle, memberTmdbId }[]`
 2. Call `getSettings()` to get `apiKey = settings?.tmdbApiKey ?? ""`
-3. If `collectionRow.tmdbId` set and `apiKey` non-empty → call `getCollectionDetails(tmdbId, apiKey)` → `{ name, overview, parts }`
-4. Build member list:
-   - **With TMDB:** For each part `{ id, title, year }`, check `members.some(m => m.memberTmdbId === part.id)`. Emit `{ title: part.title, year, inPlex }`. Sort by year ascending (nulls last).
-   - **Without TMDB:** `members.map(m => ({ title: m.memberTitle, year: null, inPlex: true }))`. Sort alphabetically.
-5. Response adds to the `collection` object:
+3. If `collectionRow.tmdbId` set and `apiKey` non-empty → call `getCollectionDetails(tmdbId, apiKey)` inside a try/catch. On success: `tmdbDetails = { name, overview, parts }`. On failure: `logger.warn(...)`, `tmdbDetails = null`.
+4. Compute name and overview with Plex fallback:
+   - `name = tmdbDetails?.name ?? collectionRow.title`
+   - `overview = tmdbDetails?.overview ?? collectionRow.summary ?? null`
+5. Build member list:
+   - **With TMDB:** For each part `{ id, title, year }`, check `members.some(m => m.memberTmdbId === part.id)`. Emit `{ title: part.title, year, inPlex }`. Sort by year ascending (nulls last). This covers both Scenario 1 (Plex+TMDB — some ✓, some ✗) and Scenario 3 (TMDB-only — all ✗, `inPlex: false`).
+   - **Without TMDB (Plex-only):** `members.map(m => ({ title: m.memberTitle, year: null, inPlex: true }))`. Sort alphabetically.
+6. Response adds to the `collection` object:
 
 ```ts
 collection: {
   id: string
   tmdbId: number | null
-  name: string | null
-  overview: string | null
+  name: string | null        // TMDB name ?? Plex title
+  overview: string | null    // TMDB overview ?? Plex summary ?? null
   members: { title: string; year: number | null; inPlex: boolean }[]
 } | null
 ```
@@ -154,7 +170,7 @@ collection: {
 
 ### `lib/__tests__/media-refresh.test.ts`
 
-The test mocks `fetchPlexCollectionMembers` and asserts the mock value is passed to `replaceCollectionMembersInTx`. Update the `members` fixture shape from `{ dirName: string }[]` to `{ title: string; tmdbId: number | null }[]`.
+The test mocks `fetchPlexCollectionMembers` and asserts the mock value is passed to `replaceCollectionMembersInTx`. Update the `members` fixture shape from `{ dirName: string }[]` to `{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }[]`.
 
 ---
 
@@ -183,17 +199,21 @@ Updated: `data.media?.title ?? data.collection?.name ?? data.dirTitle ?? dirTitl
 #### "No TMDB match" suppression
 
 Current condition shows `"No TMDB match"` when `!data.match`.  
-Updated: also suppress when `data.collection?.tmdbId` is set.
+Updated: suppress for **all** collection cards — collections have their own display and never go through `posterMatches`.
 
 ```ts
-{!data.match && !data.collection?.tmdbId && (
+{!data.match && !data.collection && (
   <p className="text-sm text-muted-foreground mb-3">No TMDB match</p>
 )}
 ```
 
 #### Overview for collections
 
-When `data.collection?.overview` is set and `data.media` is null, render the overview in the metadata column in the same style as `data.media.overview`.
+When `data.collection?.overview` is set and `data.media` is null, render:
+```tsx
+<p className="text-xs leading-relaxed mb-2">{data.collection.overview}</p>
+```
+This matches the existing `data.media.overview` rendering at line 247 of the file.
 
 #### Members section
 
@@ -212,11 +232,12 @@ Collection Members         [N in Plex]      ← if Plex-only
 
 - `<Separator className="my-4" />` before section
 - Header row: `"Collection Members"` label (same style as `"Season Posters"`) + count on the right
-- Count: `"N / M in Plex"` when `tmdbId` is set, `"N in Plex"` otherwise
+- Count: `"N / M in Plex"` when `tmdbId` is set (N = members where `inPlex: true`, M = total `members.length`), `"N in Plex"` otherwise (N = total `members.length`)
 - Member list wrapped in `<ScrollArea className="max-h-64">` — caps height for large collections (MCU, Disney, etc.) without blowing out the dialog. Add `ScrollArea` to the imports from `@/components/ui/scroll-area`.
-- `<ul>` inside ScrollArea, each item: icon + title + year
-  - Present: `CheckCircle2` with `text-green-500`, normal text weight
-  - Missing: `XCircle` with `text-destructive`, `text-muted-foreground` text
+- `<ul>` inside ScrollArea, each item: icon + label
+  - Label: `{title}{year ? ` (${year})` : ""}`
+  - Present (`inPlex: true`): `CheckCircle2` icon with `text-green-500`, normal text
+  - Missing (`inPlex: false`): `XCircle` icon with `text-destructive`, label with `text-muted-foreground`
 - No carousel, no thumbnails, no virtualization (text-only rows are cheap)
 
 #### No other changes
@@ -227,27 +248,60 @@ No layout, spacing, or cosmetic changes outside the above.
 
 ## `app/api/tmdb/collection-images/route.ts` — fix member resolution
 
-The editor image picker already fetches member images via this route. It currently resolves member TMDB IDs by joining `collectionMembers.memberTitle` against `posterMatches.title` (the same broken dir-name lookup). After the schema fix, `memberTmdbId` is stored directly — remove the `posterMatches` join entirely.
+The editor image picker already fetches member images via this route. It currently resolves member TMDB IDs by joining `collectionMembers.memberTitle` against `posterMatches.title` (the same broken dir-name lookup). Remove the `posterMatches` join entirely.
 
-Current step 3:
+Add `getCollectionDetails` to the existing `@/lib/tmdb` import. Remove the `posterMatches`, `and`, and `inArray` imports if no longer used elsewhere in the file.
+
+Replace the current steps 2–3 with a two-path approach: **TMDB parts are the primary source whenever `tmdbId` is set; Plex member IDs are the fallback when there is no TMDB match.**
+
+Change the `collectionRow` destructure from `const { folderId, tmdbId } = collectionRow` to `const tmdbId = collectionRow.tmdbId` — `folderId` is no longer used after this refactor.
+
 ```ts
-// Resolve member tmdbIds via posterMatches (same folderId)
-const memberTitles = memberRows.map((r) => r.memberTitle)
-const matches = db.select().from(posterMatches)
-  .where(and(eq(posterMatches.folderId, folderId), inArray(posterMatches.title, memberTitles)))
-  ...
+// 2. Determine which member items to fetch images for
+type MemberItem = { tmdbId: number; mediaType: string }
+let itemsToFetch: MemberItem[] = []
+
+if (tmdbId != null) {
+  // TMDB matched — use full TMDB parts list (always movies)
+  // Covers Scenario 1 (Plex+TMDB) and Scenario 3 (TMDB-only)
+  try {
+    const details = await getCollectionDetails(tmdbId, apiKey)
+    itemsToFetch = details.parts.map((p) => ({ tmdbId: p.id, mediaType: "movie" }))
+  } catch (err) {
+    logger.warn({ msg: "collection_images_parts_fetch_failed", collectionId, err: err instanceof Error ? err.message : String(err) })
+    // itemsToFetch remains [] — collection-level images still fetched
+  }
+} else {
+  // Plex-only — fall back to stored memberTmdbId / memberMediaType
+  const memberRows = db
+    .select()
+    .from(collectionMembers)
+    .where(eq(collectionMembers.collectionId, collectionId))
+    .all()
+  itemsToFetch = memberRows
+    .filter((r): r is typeof r & { memberTmdbId: number; memberMediaType: string } =>
+      r.memberTmdbId !== null && r.memberMediaType !== null
+    )
+    .map((r) => ({ tmdbId: r.memberTmdbId, mediaType: r.memberMediaType }))
+}
 ```
 
-Replaced with:
+The `fetchMember` function signature becomes `({ tmdbId, mediaType }: { tmdbId: number; mediaType: string })`:
 ```ts
-const memberTmdbIds = memberRows
-  .map((r) => r.memberTmdbId)
-  .filter((id): id is number => id !== null)
+const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/images?api_key=${apiKey}${langParam}`
 ```
+Update the `logger.debug` call to log `tmdbId` and `mediaType` instead of `memberTitle`.
 
-Then pass `memberTmdbIds` directly into `fetchMember` — no `MemberMatch` type needed, no folderId join, no `posterMatches` import. The `fetchMember` function signature simplifies to `(tmdbId: number)`.
+The `Promise.all` becomes:
+```ts
+const [collectionResult, ...memberResults] = await Promise.all([
+  fetchCollection(),
+  ...itemsToFetch.map(fetchMember),
+])
+```
+This matches the pattern in `tv-images/route.ts` (`Promise.all([fetchShow(), ...seasonNumbers.map(fetchSeason)])`).
 
-This is the same pattern as `tv-images/route.ts` which fetches season images using season numbers from the DB directly via `Promise.all([fetchShow(), ...seasonNumbers.map(fetchSeason)])`.
+`getCollectionDetails` already caches via `tmdbFetch`, so the call is cheap when TMDB has been queried recently.
 
 ---
 
@@ -256,7 +310,7 @@ This is the same pattern as `tv-images/route.ts` which fetches season images usi
 | File | Change |
 |------|--------|
 | `lib/schema.ts` | Add `memberTmdbId` column to `collectionMembers` |
-| `drizzle/migrations/*.sql` | `ALTER TABLE collection_members ADD COLUMN member_tmdb_id INTEGER` |
+| `drizzle/migrations/000N_<slug>.sql` | Add `member_tmdb_id INTEGER` and `member_media_type TEXT` columns |
 | `lib/plex.ts` | Fix `fetchPlexCollectionMembers` — return `title` + `tmdbId`, add `includeGuids=1` |
 | `lib/plex-collection-sync.ts` | Update `replaceCollectionMembersInTx` parameter type and insert |
 | `lib/media-refresh.ts` | Caller — type updates only, no logic change |
@@ -273,10 +327,12 @@ This is the same pattern as `tv-images/route.ts` which fetches season images usi
 
 | Case | Behaviour |
 |------|-----------|
-| Collection has no TMDB match | Show Plex members only, all `inPlex: true`, count reads `"N in Plex"` |
-| Collection has TMDB match but `getCollectionDetails` fails | Log warning with `logger.warn`, fall back to Plex-only members |
-| Collection has no Plex members yet | `members: []` → section hidden |
+| Collection has no TMDB match | Info: show Plex members, all `inPlex: true`, count "N in Plex"; editor: member images from Plex `memberTmdbId` |
+| Collection has TMDB match but `getCollectionDetails` fails | Info: `logger.warn`, `tmdbDetails = null`, fall back to Plex-only members (name/overview from Plex); editor: `logger.warn`, `itemsToFetch = []`, collection-level images still fetched |
+| Collection has no Plex members (TMDB-only, `plexRatingKey: null`) | Info: TMDB name/overview, members section shows all TMDB parts with ✗, count "0 / N in Plex"; editor: collection images + all TMDB parts fetched on demand |
+| Plex+TMDB matched, Plex has partial members | Info: full TMDB parts list with ✓/✗; editor: full TMDB parts images (not limited to matched Plex members) |
 | TMDB part has no `release_date` | `year: null`, sorted last |
-| Plex member has no TMDB GUID in Plex | `memberTmdbId: null` stored; that member won't match any TMDB part |
+| Plex member has no TMDB GUID in Plex | `memberTmdbId: null` stored; excluded from Plex-only image fallback |
+| Plex member has no Plex `type` field | `memberMediaType: null` stored; excluded from Plex-only image fallback |
 | `apiKey` missing or empty | `getCollectionDetails` not called; Plex-only path |
 | Existing `collectionMembers` rows from before migration | `memberTmdbId` will be null; next sync/refresh rewrites them correctly |

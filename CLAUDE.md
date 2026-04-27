@@ -25,6 +25,8 @@ Posterama is a self-hosted media poster browser. Users register asset folders (m
 
 When answering questions about what the code does (e.g. "does X create files?", "does Y call Z?"), **always read the actual file before answering**. Search thoroughly — both sync (`mkdirSync`, `writeFileSync`) and async (`mkdir`, `writeFile`) variants, named imports, aliased imports. Never answer from memory or a single failed search. A confident wrong answer is worse than saying "let me check".
 
+**Always follow the full call chain.** When checking whether a feature exists, trace every layer: component → query → API route → lib. Stopping at the component and not finding a reference does not mean the feature doesn't exist — it may live one or two levels deeper. Example failure mode: concluding "member images are not fetched" after searching `poster-editor-dialog.tsx`, without checking the API route (`collection-images/route.ts`) that the component's query calls. Never claim a feature is absent until the entire call chain has been read.
+
 ---
 
 ## ⛔ HARD RULES — NON-NEGOTIABLE, NO EXCEPTIONS
