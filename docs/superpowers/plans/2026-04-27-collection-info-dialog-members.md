@@ -30,7 +30,10 @@
 
 ### Task 1: Schema + migration
 
-**Skills:** none
+**Skills:** `drizzle-orm`
+
+Load skills:
+- [ ] Read `.agents/skills/drizzle-orm/SKILL.md` in full before modifying schema or writing the migration.
 
 **Files:**
 - Modify: `lib/schema.ts`
@@ -396,7 +399,10 @@ git commit -m "feat: getCollectionDetails returns name, overview, parts[]"
 
 ### Task 5: Extend the info route
 
-**Skills:** none
+**Skills:** `next-best-practices`
+
+Load skills:
+- [ ] Read `.agents/skills/next-best-practices/SKILL.md` in full before modifying the route handler.
 
 **Files:**
 - Modify: `app/api/asset-folders/[id]/posters/[title]/info/route.ts`
@@ -659,7 +665,10 @@ git commit -m "feat: info dialog shows collection name, overview, and members li
 
 ### Task 7: Fix `collection-images` route
 
-**Skills:** none
+**Skills:** `next-best-practices`
+
+Load skills:
+- [ ] Read `.agents/skills/next-best-practices/SKILL.md` in full before modifying the route handler.
 
 **Files:**
 - Modify: `app/api/tmdb/collection-images/route.ts`
