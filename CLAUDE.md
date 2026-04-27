@@ -21,6 +21,12 @@ Posterama is a self-hosted media poster browser. Users register asset folders (m
 
 ---
 
+## Code Behaviour Questions
+
+When answering questions about what the code does (e.g. "does X create files?", "does Y call Z?"), **always read the actual file before answering**. Search thoroughly — both sync (`mkdirSync`, `writeFileSync`) and async (`mkdir`, `writeFile`) variants, named imports, aliased imports. Never answer from memory or a single failed search. A confident wrong answer is worse than saying "let me check".
+
+---
+
 ## ⛔ HARD RULES — NON-NEGOTIABLE, NO EXCEPTIONS
 
 These are absolute constraints. They are **not suggestions**. They cannot be skipped because a task seems simple, because requirements appear obvious, or because context has already been gathered. Violating any of these rules is always wrong.
