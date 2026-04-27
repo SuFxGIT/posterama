@@ -84,4 +84,32 @@ describe("getCollectionDetails", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }))
     await expect(getCollectionDetails(10, "test-key")).rejects.toThrow("TMDB returned HTTP 404")
   })
+
+  it("returns name, overview, and parts with year parsing", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: 10,
+        poster_path: "/collection.jpg",
+        name: "Avengers Collection",
+        overview: "A collection of Avengers films.",
+        parts: [
+          { id: 24428, title: "The Avengers", release_date: "2012-05-04" },
+          { id: 99861, title: "Avengers: Age of Ultron", release_date: "2015-05-01" },
+          { id: 99862, title: "No Date Film", release_date: "" },
+        ],
+      }),
+    }))
+    const result = await getCollectionDetails(10, "test-key")
+    expect(result).toEqual({
+      tmdbPosterPath: "/collection.jpg",
+      name: "Avengers Collection",
+      overview: "A collection of Avengers films.",
+      parts: [
+        { id: 24428, title: "The Avengers", year: 2012 },
+        { id: 99861, title: "Avengers: Age of Ultron", year: 2015 },
+        { id: 99862, title: "No Date Film", year: null },
+      ],
+    })
+  })
 })

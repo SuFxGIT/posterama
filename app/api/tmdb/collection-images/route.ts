@@ -36,11 +36,9 @@ export async function GET(request: Request) {
   const tmdbId = collectionRow.tmdbId
 
   // 2. Determine which member items to fetch images for
-  type MemberItem = { tmdbId: number; mediaType: string }
+  type MemberItem = { tmdbId: number; mediaType: "movie" | "tv" }
+  // itemsToFetch is declared before both branches so both can assign it.
   let itemsToFetch: MemberItem[] = []
-
-  // NOTE: MemberItem is declared here (before the if/else) so it is in scope
-  // for the fetchMember function defined later in the same function body.
 
   if (tmdbId != null) {
     // TMDB matched — use full TMDB parts list (always movies)
