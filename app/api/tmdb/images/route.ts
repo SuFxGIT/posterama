@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { getSettings } from "@/lib/db"
 import { logger } from "@/lib/logger"
-import { mapImage, sortByVoteDesc } from "@/lib/tmdb-images"
+import { mapImages, sortByVoteDesc } from "@/lib/tmdb-images"
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -47,8 +47,8 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    posters: sortByVoteDesc((data.posters ?? []).map((r) => mapImage(r))),
-    backdrops: sortByVoteDesc((data.backdrops ?? []).map((r) => mapImage(r))),
-    logos: sortByVoteDesc((data.logos ?? []).map((r) => mapImage(r))),
+    posters: sortByVoteDesc(mapImages(data.posters ?? [])),
+    backdrops: sortByVoteDesc(mapImages(data.backdrops ?? [])),
+    logos: sortByVoteDesc(mapImages(data.logos ?? [])),
   })
 }

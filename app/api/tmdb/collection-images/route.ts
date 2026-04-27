@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { collectionMembers, plexCollections } from "@/lib/schema"
-import { mapImage, sortByVoteDesc, type TmdbImagesResponse } from "@/lib/tmdb-images"
+import { mapImages, sortByVoteDesc, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { getCollectionDetails } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
@@ -76,8 +76,8 @@ export async function GET(request: Request) {
         backdrops?: Record<string, unknown>[]
       }
       return {
-        posters: (data.posters ?? []).map((r) => mapImage(r, null)),
-        backdrops: (data.backdrops ?? []).map((r) => mapImage(r, null)),
+        posters:   mapImages(data.posters   ?? [], null),
+        backdrops: mapImages(data.backdrops ?? [], null),
         logos: [],
       }
     } catch (err) {
@@ -97,9 +97,9 @@ export async function GET(request: Request) {
         logos?: Record<string, unknown>[]
       }
       return {
-        posters: (data.posters ?? []).map((r) => mapImage(r, null)),
-        backdrops: (data.backdrops ?? []).map((r) => mapImage(r, null)),
-        logos: (data.logos ?? []).map((r) => mapImage(r, null)),
+        posters:   mapImages(data.posters   ?? [], null),
+        backdrops: mapImages(data.backdrops ?? [], null),
+        logos:     mapImages(data.logos     ?? [], null),
       }
     } catch (err) {
       logger.warn({ msg: "collection_images_member_fetch_failed", tmdbId, mediaType, err: err instanceof Error ? err.message : String(err) })

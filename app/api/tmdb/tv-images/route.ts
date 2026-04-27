@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { and, eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { mediaItems } from "@/lib/schema"
-import { mapImage, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
+import { mapImages, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { logger } from "@/lib/logger"
 
 export async function GET(request: Request) {
@@ -57,9 +57,9 @@ export async function GET(request: Request) {
         logos?: Record<string, unknown>[]
       }
       return {
-        posters:   (data.posters   ?? []).map((r) => mapImage(r, null)),
-        backdrops: (data.backdrops ?? []).map((r) => mapImage(r, null)),
-        logos:     (data.logos     ?? []).map((r) => mapImage(r, null)),
+        posters:   mapImages(data.posters   ?? [], null),
+        backdrops: mapImages(data.backdrops ?? [], null),
+        logos:     mapImages(data.logos     ?? [], null),
       }
     } catch (err) {
       logger.warn({ msg: "tv_show_images_fetch_failed", tmdbId, err: err instanceof Error ? err.message : String(err) })
@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       const res = await fetch(url)
       if (!res.ok) throw new Error(`status ${res.status}`)
       const data = (await res.json()) as { posters?: Record<string, unknown>[] }
-      return (data.posters ?? []).map((r) => mapImage(r, seasonNumber))
+      return mapImages(data.posters ?? [], seasonNumber)
     } catch (err) {
       logger.debug({ msg: "tv_season_images_fetch_failed", tmdbId, seasonNumber, err: err instanceof Error ? err.message : String(err) })
       return []
