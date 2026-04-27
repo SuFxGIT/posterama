@@ -30,7 +30,7 @@ export async function POST(
     const sanitizedTitle = sanitizeDirName(parsed.data.dirTitle)
 
     // Fetch members before DB transaction (async network call must be outside synchronous transaction)
-    let members: { dirName: string }[] = []
+    let members: { title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }[] = []
     if (parsed.data.plexRatingKey) {
       const settings = getSettings()
       if (!settings?.plexUrl || !settings?.plexToken) {

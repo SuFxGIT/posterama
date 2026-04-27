@@ -290,7 +290,7 @@ describe("refreshCardData — collection branch", () => {
   })
 
   it("fetches members, calls replaceCollectionMembersInTx, fetches TMDB poster, returns early", async () => {
-    const members = [{ dirName: "Film A (2000)" }, { dirName: "Film B (2001)" }]
+    const members = [{ title: "Film A", tmdbId: 1, mediaType: "movie" as const }, { title: "Film B", tmdbId: 2, mediaType: "movie" as const }]
     mockSelect(COLLECTION_ROW)
     vi.mocked(fetchPlexCollectionMembers).mockResolvedValue(members)
     mockTransaction()
@@ -332,7 +332,7 @@ describe("refreshCardData — collection branch", () => {
   })
 
   it("skips TMDB fetch when tmdbId is absent", async () => {
-    const members = [{ dirName: "Film A (2000)" }]
+    const members = [{ title: "Film A", tmdbId: 1, mediaType: "movie" as const }]
     mockSelect({ ...COLLECTION_ROW, tmdbId: null })
     vi.mocked(fetchPlexCollectionMembers).mockResolvedValue(members)
     mockTransaction()

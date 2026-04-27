@@ -12,6 +12,7 @@ type PlexMetadata = {
   addedAt?: number
   grandparentRatingKey?: string
   Guid?: PlexGuid[]
+  type?: string
   Media?: Array<{ Part?: Array<{ file?: string }> }>
 }
 
@@ -254,18 +255,20 @@ export async function fetchPlexCollections(
 
 /**
  * Fetches the member items of a Plex collection, paginated.
- * Returns the directory name of each member movie derived from its file path.
+ * Returns title, TMDB ID, and media type for each member.
+ * Requires includeGuids=1 so Plex returns Guid[] per item.
  */
 export async function fetchPlexCollectionMembers(
   baseUrl: string,
   token: string,
   ratingKey: string
-): Promise<Array<{ dirName: string }>> {
-  const results: Array<{ dirName: string }> = []
+): Promise<Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }>> {
+  const results: Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }> = []
   let offset = 0
 
   while (true) {
     const url = new URL(`${baseUrl}/library/metadata/${ratingKey}/children`)
+    url.searchParams.set("includeGuids", "1")
     url.searchParams.set("X-Plex-Container-Start", String(offset))
     url.searchParams.set("X-Plex-Container-Size", String(PAGE_SIZE))
 
@@ -285,9 +288,11 @@ export async function fetchPlexCollectionMembers(
     const metadata = data.MediaContainer.Metadata ?? []
 
     for (const item of metadata) {
-      const file = item.Media?.[0]?.Part?.[0]?.file
-      if (!file) continue
-      results.push({ dirName: basename(dirname(file)) })
+      const title = item.title ?? ""
+      const tmdbId = parseTmdbGuid(item.Guid?.map((g) => g.id) ?? [])
+      const mediaType: "movie" | "tv" | null =
+        item.type === "movie" ? "movie" : item.type === "show" ? "tv" : null
+      results.push({ title, tmdbId, mediaType })
     }
 
     if (metadata.length < PAGE_SIZE) break

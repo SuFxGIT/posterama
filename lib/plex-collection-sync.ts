@@ -19,11 +19,13 @@ export function sanitizeDirName(title: string): string {
 export function replaceCollectionMembersInTx(
   tx: Pick<typeof db, "delete" | "insert">,
   collectionId: string,
-  members: Array<{ dirName: string }>
+  members: Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }>
 ): void {
   tx.delete(collectionMembers).where(eq(collectionMembers.collectionId, collectionId)).run()
-  for (const { dirName } of members) {
-    tx.insert(collectionMembers).values({ collectionId, memberTitle: dirName }).run()
+  for (const { title, tmdbId, mediaType } of members) {
+    tx.insert(collectionMembers)
+      .values({ collectionId, memberTitle: title, memberTmdbId: tmdbId, memberMediaType: mediaType })
+      .run()
   }
 }
 
