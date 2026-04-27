@@ -6,6 +6,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends imagemagick git ca-certificates && rm -rf /var/lib/apt/lists/*
 
+# Allow git to operate on volume-mounted directories regardless of UID mismatch.
+RUN git config --system --add safe.directory '*'
+
 COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm install
