@@ -288,7 +288,8 @@ export async function fetchPlexCollectionMembers(
     const metadata = data.MediaContainer.Metadata ?? []
 
     for (const item of metadata) {
-      const title = item.title ?? ""
+      const title = item.title
+      if (!title) continue
       const tmdbId = parseTmdbGuid(item.Guid?.map((g) => g.id) ?? [])
       const mediaType: "movie" | "tv" | null =
         item.type === "movie" ? "movie" : item.type === "show" ? "tv" : null
