@@ -38,3 +38,13 @@ export function mapImage(
 export function sortByVoteDesc<T extends { voteAverage: number }>(images: T[]): T[] {
   return [...images].sort((a, b) => b.voteAverage - a.voteAverage)
 }
+
+/** Maps a raw TMDB image record array, filtering out SVG entries before mapping. */
+export function mapImages(
+  records: Record<string, unknown>[],
+  seasonNumber: number | null = null
+): TmdbImage[] {
+  return records
+    .filter(r => !String(r.file_path ?? "").toLowerCase().endsWith(".svg"))
+    .map(r => mapImage(r, seasonNumber))
+}

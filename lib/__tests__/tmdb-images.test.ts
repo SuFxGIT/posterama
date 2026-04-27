@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest"
-import { mapImage, sortByVoteDesc } from "@/lib/tmdb-images"
+import { mapImage, sortByVoteDesc, mapImages } from "@/lib/tmdb-images"
 
 describe("mapImage", () => {
   it("maps all fields with seasonNumber null by default", () => {
@@ -61,5 +61,47 @@ describe("sortByVoteDesc", () => {
 
   it("returns empty array unchanged", () => {
     expect(sortByVoteDesc([])).toEqual([])
+  })
+})
+
+describe("mapImages", () => {
+  const base = {
+    iso_639_1: "en",
+    aspect_ratio: 0.667,
+    width: 500,
+    height: 750,
+    vote_average: 7.5,
+  }
+
+  it("maps non-SVG records normally", () => {
+    const records = [{ ...base, file_path: "/abc.jpg" }]
+    const result = mapImages(records)
+    expect(result).toHaveLength(1)
+    expect(result[0].filePath).toBe("/abc.jpg")
+  })
+
+  it("filters out .svg records", () => {
+    const records = [
+      { ...base, file_path: "/logo.svg" },
+      { ...base, file_path: "/poster.jpg" },
+    ]
+    const result = mapImages(records)
+    expect(result).toHaveLength(1)
+    expect(result[0].filePath).toBe("/poster.jpg")
+  })
+
+  it("filters out .SVG records (case-insensitive)", () => {
+    const records = [{ ...base, file_path: "/logo.SVG" }]
+    expect(mapImages(records)).toHaveLength(0)
+  })
+
+  it("passes seasonNumber through to mapped images", () => {
+    const records = [{ ...base, file_path: "/poster.jpg" }]
+    const result = mapImages(records, 2)
+    expect(result[0].seasonNumber).toBe(2)
+  })
+
+  it("returns empty array for empty input", () => {
+    expect(mapImages([])).toEqual([])
   })
 })
