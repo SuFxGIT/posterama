@@ -76,6 +76,7 @@ describe("getClaimedLibraryKeys", () => {
     const col1 = folder({ id: "c1", type: "collection", plexLibraryKeys: '["1"]' })
     const col2 = folder({ id: "c2", type: "collection", plexLibraryKeys: '["1"]' })
     const result = getClaimedLibraryKeys([col1, col2])
+    expect(result.size).toBe(1)
     expect(result.get("1")).toBe(col1)
   })
 

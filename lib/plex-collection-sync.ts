@@ -32,8 +32,8 @@ export function replaceCollectionMembersInTx(
  * Keys assigned to a collection-type folder are "claimed" — non-collection folders
  * should skip them so collection dirs are only created under the dedicated folder.
  *
- * The map value (the claiming folder) is exposed for callers that need to look up
- * the destination folder by key (e.g. the planned normalize-collection migration).
+ * The map value (the claiming folder) is exposed so callers can look up the
+ * destination folder by key, not just test for membership.
  */
 export function getClaimedLibraryKeys(folders: AssetFolder[]): Map<string, AssetFolder> {
   const map = new Map<string, AssetFolder>()
