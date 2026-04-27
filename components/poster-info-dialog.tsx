@@ -25,6 +25,7 @@ import {
   CarouselPrevious,
 } from "@/components/ui/carousel"
 import { useDialogAutoRefresh } from "@/hooks/use-dialog-auto-refresh"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 type PosterInfoResponse = {
   dirTitle: string
@@ -58,6 +59,13 @@ type PosterInfoResponse = {
   } | null
   seasons: { seasonNumber: number; name: string | null; hasPoster: boolean }[]
   syncedAt: number | null
+  collection: {
+    id: string
+    tmdbId: number | null
+    name: string | null
+    overview: string | null
+    members: { title: string; year: number | null; inPlex: boolean }[]
+  } | null
 }
 
 type PosterInfoDialogProps = {
@@ -123,7 +131,7 @@ export function PosterInfoDialog({
         <DialogHeader className="p-4 sm:p-5 shrink-0">
           <div className="flex items-start gap-2">
             <DialogTitle className="flex-1 leading-snug text-balance">
-              {data?.media?.title ?? data?.dirTitle ?? dirTitle}
+              {data?.media?.title ?? data?.collection?.name ?? data?.dirTitle ?? dirTitle}
               {data?.media?.year ? (
                 <span className="text-muted-foreground font-normal ml-1.5">
                   {data.media.year}
@@ -197,7 +205,7 @@ export function PosterInfoDialog({
 
               {/* Metadata column */}
               <div className="flex-1 min-w-0">
-                {!data.match && (
+                {!data.match && !data.collection && (
                   <p className="text-sm text-muted-foreground mb-3">No TMDB match</p>
                 )}
 
@@ -255,6 +263,10 @@ export function PosterInfoDialog({
                 )}
               </div>
             </div>
+          )}
+
+          {!data?.media && data?.collection?.overview && (
+            <p className="text-xs leading-relaxed mb-2">{data.collection.overview}</p>
           )}
 
           {/* Season carousel — inside scroll area, TV only */}
@@ -319,6 +331,36 @@ export function PosterInfoDialog({
                   <CarouselPrevious className="-left-3" />
                   <CarouselNext className="-right-3" />
                 </Carousel>
+              </div>
+            </>
+          )}
+
+          {(data?.collection?.members.length ?? 0) > 0 && (
+            <>
+              <Separator className="my-4" />
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-xs font-medium">Collection Members</p>
+                  <span className="text-xs text-muted-foreground">
+                    {data!.collection!.tmdbId != null
+                      ? `${data!.collection!.members.filter((m) => m.inPlex).length} / ${data!.collection!.members.length} in Plex`
+                      : `${data!.collection!.members.length} in Plex`}
+                  </span>
+                </div>
+                <ScrollArea className="max-h-64">
+                  <ul className="flex flex-col gap-1">
+                    {data!.collection!.members.map((m, i) => (
+                      <li key={i} className="flex items-center gap-2 text-xs">
+                        {m.inPlex
+                          ? <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
+                          : <XCircle className="size-3.5 text-destructive shrink-0" />}
+                        <span className={m.inPlex ? "" : "text-muted-foreground"}>
+                          {m.title}{m.year ? ` (${m.year})` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollArea>
               </div>
             </>
           )}
