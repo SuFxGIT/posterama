@@ -38,6 +38,10 @@ RUN apt-get update && \
       ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
+# Allow git to operate on volume-mounted directories regardless of UID mismatch.
+# safe.directory=* is correct for a container that only clones trusted repos.
+RUN git config --system --add safe.directory '*'
+
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=5174 \
