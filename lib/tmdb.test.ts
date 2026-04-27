@@ -68,7 +68,7 @@ describe("getCollectionDetails", () => {
       json: async () => ({ id: 10, poster_path: "/poster.jpg" }),
     }))
     const result = await getCollectionDetails(10, "test-key")
-    expect(result).toEqual({ tmdbPosterPath: "/poster.jpg" })
+    expect(result).toEqual({ tmdbPosterPath: "/poster.jpg", name: null, overview: null, parts: [] })
   })
 
   it("returns null tmdbPosterPath when poster_path is absent", async () => {
@@ -77,7 +77,7 @@ describe("getCollectionDetails", () => {
       json: async () => ({ id: 10 }),
     }))
     const result = await getCollectionDetails(10, "test-key")
-    expect(result).toEqual({ tmdbPosterPath: null })
+    expect(result).toEqual({ tmdbPosterPath: null, name: null, overview: null, parts: [] })
   })
 
   it("throws TmdbUpstreamError on non-OK response", async () => {
