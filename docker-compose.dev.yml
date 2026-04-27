@@ -18,8 +18,8 @@ services:
       - .:/app
       - posterama_node_modules:/app/node_modules
       - posterama_next_cache:/app/.next
-      - /mnt/user/projects/git/posterama/config_temp_for-testing:/config
-      - /mnt/user/data/other/syncthing/asset_folder:/assets:rw
+      - /mnt/user/appdata/posterama:/config
+      - /mnt/user/assets:/assets:rw
     environment:
       - NODE_ENV=development
       - DB_PATH=/config/posterama.db
