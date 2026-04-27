@@ -1,10 +1,11 @@
 // app/api/tmdb/collection-images/route.ts
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { and, eq, inArray } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
-import { collectionMembers, plexCollections, posterMatches } from "@/lib/schema"
+import { collectionMembers, plexCollections } from "@/lib/schema"
 import { mapImage, sortByVoteDesc, type TmdbImagesResponse } from "@/lib/tmdb-images"
+import { getCollectionDetails } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
 export async function GET(request: Request) {
@@ -32,32 +33,37 @@ export async function GET(request: Request) {
   if (!collectionRow) {
     return NextResponse.json({ error: "Collection not found" }, { status: 404 })
   }
-  const { folderId, tmdbId } = collectionRow
+  const tmdbId = collectionRow.tmdbId
 
-  // 2. Look up all members
-  const memberRows = db
-    .select()
-    .from(collectionMembers)
-    .where(eq(collectionMembers.collectionId, collectionId))
-    .all()
+  // 2. Determine which member items to fetch images for
+  type MemberItem = { tmdbId: number; mediaType: string }
+  let itemsToFetch: MemberItem[] = []
 
-  // 3. Resolve member tmdbIds via posterMatches (same folderId)
-  type MemberMatch = { tmdbId: number; mediaType: string; memberTitle: string }
-  const memberMatches: MemberMatch[] = []
-  if (memberRows.length > 0) {
-    const memberTitles = memberRows.map((r) => r.memberTitle)
-    const matches = db
-      .select()
-      .from(posterMatches)
-      .where(and(eq(posterMatches.folderId, folderId), inArray(posterMatches.title, memberTitles)))
-      .all()
-    const matchMap = new Map(matches.map((m) => [m.title, m]))
-    for (const { memberTitle } of memberRows) {
-      const match = matchMap.get(memberTitle)
-      if (match) {
-        memberMatches.push({ tmdbId: match.tmdbId, mediaType: match.mediaType, memberTitle })
-      }
+  // NOTE: MemberItem is declared here (before the if/else) so it is in scope
+  // for the fetchMember function defined later in the same function body.
+
+  if (tmdbId != null) {
+    // TMDB matched — use full TMDB parts list (always movies)
+    // Covers both Plex+TMDB and TMDB-only scenarios
+    try {
+      const details = await getCollectionDetails(tmdbId, apiKey)
+      itemsToFetch = details.parts.map((p) => ({ tmdbId: p.id, mediaType: "movie" }))
+    } catch (err) {
+      logger.warn({ msg: "collection_images_parts_fetch_failed", collectionId, err: err instanceof Error ? err.message : String(err) })
+      // itemsToFetch remains [] — collection-level images still fetched below
     }
+  } else {
+    // Plex-only — fall back to stored memberTmdbId / memberMediaType
+    const memberRows = db
+      .select()
+      .from(collectionMembers)
+      .where(eq(collectionMembers.collectionId, collectionId))
+      .all()
+    itemsToFetch = memberRows
+      .filter((r): r is typeof r & { memberTmdbId: number; memberMediaType: "movie" | "tv" } =>
+        r.memberTmdbId !== null && (r.memberMediaType === "movie" || r.memberMediaType === "tv")
+      )
+      .map((r) => ({ tmdbId: r.memberTmdbId, mediaType: r.memberMediaType }))
   }
 
   // 4. Fire all fetches in parallel
@@ -82,9 +88,9 @@ export async function GET(request: Request) {
     }
   }
 
-  async function fetchMember(m: MemberMatch): Promise<TmdbImagesResponse | null> {
+  async function fetchMember({ tmdbId, mediaType }: MemberItem): Promise<TmdbImagesResponse | null> {
     try {
-      const url = `https://api.themoviedb.org/3/${m.mediaType}/${m.tmdbId}/images?api_key=${apiKey}${langParam}`
+      const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/images?api_key=${apiKey}${langParam}`
       const res = await fetch(url)
       if (!res.ok) throw new Error(`status ${res.status}`)
       const data = (await res.json()) as {
@@ -98,14 +104,14 @@ export async function GET(request: Request) {
         logos: (data.logos ?? []).map((r) => mapImage(r, null)),
       }
     } catch (err) {
-      logger.debug({ msg: "collection_member_images_fetch_failed", collectionId, memberTitle: m.memberTitle, err: err instanceof Error ? err.message : String(err) })
+      logger.warn({ msg: "collection_images_member_fetch_failed", tmdbId, mediaType, err: err instanceof Error ? err.message : String(err) })
       return null
     }
   }
 
   const [collectionResult, ...memberResults] = await Promise.all([
     fetchCollection(),
-    ...memberMatches.map(fetchMember),
+    ...itemsToFetch.map(fetchMember),
   ])
 
   // 5. Assemble — collection first, members second within each group
