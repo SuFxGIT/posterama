@@ -4,7 +4,7 @@ import { join } from "path"
 import { eq, and, notInArray } from "drizzle-orm"
 import { nanoid } from "nanoid"
 import { db, getSettings } from "@/lib/db"
-import { assetFolders, plexCollections, collectionMembers, parsePlexKeys } from "@/lib/schema"
+import { assetFolders, plexCollections, collectionMembers, parsePlexKeys, type AssetFolder } from "@/lib/schema"
 import { fetchPlexCollections, fetchPlexCollectionMembers } from "@/lib/plex"
 import { findBestCollectionMatch } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
@@ -27,6 +27,24 @@ export function replaceCollectionMembersInTx(
   }
 }
 
+/**
+ * Returns a map of Plex library key → the first collection-type folder that claims it.
+ * Keys assigned to a collection-type folder are "claimed" — non-collection folders
+ * should skip them so collection dirs are only created under the dedicated folder.
+ *
+ * Supports both `.has(key)` (claiming check) and `.get(key)` (destination lookup).
+ */
+export function getClaimedLibraryKeys(folders: AssetFolder[]): Map<string, AssetFolder> {
+  const map = new Map<string, AssetFolder>()
+  for (const folder of folders) {
+    if (folder.type !== "collection") continue
+    for (const key of parsePlexKeys(folder.plexLibraryKeys)) {
+      if (!map.has(key)) map.set(key, folder)
+    }
+  }
+  return map
+}
+
 export async function plexCollectionSync(
   signal: AbortSignal,
   onProgress: (current: number, total: number) => void
@@ -42,6 +60,7 @@ export async function plexCollectionSync(
   const { plexToken } = settings
 
   const folders = db.select().from(assetFolders).all().filter((f) => f.plexLibraryKeys)
+  const claimedByCollectionFolder = getClaimedLibraryKeys(folders)
 
   // Pass 1: collect all pending collections; track folders with fully successful fetches
   type PendingItem = {
@@ -61,6 +80,7 @@ export async function plexCollectionSync(
     let allFetched = true
     for (const key of libraryKeys) {
       if (signal.aborted) break
+      if (folder.type !== "collection" && claimedByCollectionFolder.has(key)) continue
       logger.debug({ msg: "plex_collection_sync_fetching", folderId: folder.id, libraryKey: key })
       try {
         const items = await fetchPlexCollections(plexUrl, plexToken, key)
