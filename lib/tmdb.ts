@@ -220,10 +220,32 @@ export async function getCollectionDetails(
   tmdbId: number,
   apiKey: string,
   bypassCache = false
-): Promise<{ tmdbPosterPath: string | null }> {
+): Promise<{
+  tmdbPosterPath: string | null
+  name: string | null
+  overview: string | null
+  parts: { id: number; title: string; year: number | null }[]
+}> {
   const data = await tmdbFetch(`/3/collection/${tmdbId}`, {}, apiKey, TTL_LONG, bypassCache)
   const d = data as Record<string, unknown>
-  return { tmdbPosterPath: (d.poster_path as string | null) ?? null }
+  const rawParts = (d.parts as Record<string, unknown>[] | undefined) ?? []
+  const parts = rawParts.map((p) => {
+    const releaseDate = p.release_date as string | undefined
+    const year = releaseDate && releaseDate.length >= 4
+      ? parseInt(releaseDate.slice(0, 4), 10) || null
+      : null
+    return {
+      id: p.id as number,
+      title: (p.title as string) ?? "",
+      year,
+    }
+  })
+  return {
+    tmdbPosterPath: (d.poster_path as string | null) ?? null,
+    name: (d.name as string | null) ?? null,
+    overview: (d.overview as string | null) ?? null,
+    parts,
+  }
 }
 
 export async function findByImdbId(

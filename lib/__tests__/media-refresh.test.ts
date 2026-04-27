@@ -294,7 +294,7 @@ describe("refreshCardData — collection branch", () => {
     mockSelect(COLLECTION_ROW)
     vi.mocked(fetchPlexCollectionMembers).mockResolvedValue(members)
     mockTransaction()
-    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg", name: "Test Collection", overview: "An overview.", parts: [] })
     mockUpdate()
 
     await refreshCardData("f1", RAW_TITLE)
@@ -309,7 +309,7 @@ describe("refreshCardData — collection branch", () => {
 
   it("skips member fetch when plexRatingKey is absent", async () => {
     mockSelect({ ...COLLECTION_ROW, plexRatingKey: null })
-    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg", name: "Test Collection", overview: "An overview.", parts: [] })
     mockUpdate()
 
     await refreshCardData("f1", RAW_TITLE)
@@ -322,7 +322,7 @@ describe("refreshCardData — collection branch", () => {
   it("skips member fetch when Plex is not configured in settings", async () => {
     vi.mocked(getSettings).mockReturnValue(SETTINGS as ReturnType<typeof getSettings>)
     mockSelect(COLLECTION_ROW)
-    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg", name: "Test Collection", overview: "An overview.", parts: [] })
     mockUpdate()
 
     await refreshCardData("f1", RAW_TITLE)
@@ -348,7 +348,7 @@ describe("refreshCardData — collection branch", () => {
     mockSelect(COLLECTION_ROW)
     vi.mocked(fetchPlexCollectionMembers).mockResolvedValue([])
     mockTransaction()
-    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: null })
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: null, name: null, overview: null, parts: [] })
     mockUpdate()
 
     await expect(refreshCardData("f1", RAW_TITLE)).resolves.toBeUndefined()
@@ -357,7 +357,7 @@ describe("refreshCardData — collection branch", () => {
 
   it("bypassCache: true forwards bypassCache to getCollectionDetails", async () => {
     mockSelect(COLLECTION_ROW)
-    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg" })
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg", name: "Test Collection", overview: "An overview.", parts: [] })
     mockUpdate()
 
     await refreshCardData("f1", RAW_TITLE, true)
