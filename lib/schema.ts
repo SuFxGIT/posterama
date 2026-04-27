@@ -115,7 +115,7 @@ export const collectionMembers = sqliteTable(
       .references(() => plexCollections.id, { onDelete: "cascade" }),
     memberTitle:     text("member_title").notNull(),
     memberTmdbId:    integer("member_tmdb_id"),
-    memberMediaType: text("member_media_type"),
+    memberMediaType: text("member_media_type", { enum: ["movie", "tv"] }),
   },
   (t) => [primaryKey({ columns: [t.collectionId, t.memberTitle] })]
 )
