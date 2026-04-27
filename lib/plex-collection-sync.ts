@@ -32,6 +32,8 @@ export function replaceCollectionMembersInTx(
  * Keys assigned to a collection-type folder are "claimed" — non-collection folders
  * should skip them so collection dirs are only created under the dedicated folder.
  *
+ * The map value (the claiming folder) is exposed for callers that need to look up
+ * the destination folder by key (e.g. the planned normalize-collection migration).
  */
 export function getClaimedLibraryKeys(folders: AssetFolder[]): Map<string, AssetFolder> {
   const map = new Map<string, AssetFolder>()
@@ -81,6 +83,8 @@ export async function plexCollectionSync(
       if (signal.aborted) break
       if (folder.type !== "collection" && claimedByCollectionFolder.has(key)) {
         logger.debug({ msg: "plex_collection_sync_key_skipped_claimed", folderId: folder.id, libraryKey: key })
+        // Skipping a key is not a fetch failure — allFetched stays true so the
+        // stale-cleanup pass removes any legacy collection rows for this folder.
         continue
       }
       logger.debug({ msg: "plex_collection_sync_fetching", folderId: folder.id, libraryKey: key })

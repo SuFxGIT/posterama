@@ -46,6 +46,10 @@ function folder(overrides: Partial<AssetFolder> & { id: string }): AssetFolder {
 }
 
 describe("getClaimedLibraryKeys", () => {
+  it("returns empty map for empty input", () => {
+    expect(getClaimedLibraryKeys([])).toEqual(new Map())
+  })
+
   it("returns empty map when no folders have plexLibraryKeys", () => {
     const result = getClaimedLibraryKeys([
       folder({ id: "f1", type: "collection", plexLibraryKeys: null }),
