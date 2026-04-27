@@ -13,16 +13,7 @@ export default function FolderDetailLoading() {
         <Skeleton className="ml-1 h-5 w-16 rounded-full" />
       </header>
 
-      <main id="main-content" className="flex-1 min-h-0 overflow-auto p-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {Array.from({ length: 18 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-1.5">
-              <Skeleton className="w-full" style={{ aspectRatio: "2/3" }} />
-              <Skeleton className="h-3 w-3/4" />
-            </div>
-          ))}
-        </div>
-      </main>
+      <main id="main-content" className="flex-1 min-h-0 overflow-hidden" />
     </div>
   )
 }
