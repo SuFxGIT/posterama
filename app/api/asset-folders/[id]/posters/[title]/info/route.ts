@@ -1,8 +1,9 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { and, asc, eq } from "drizzle-orm"
-import { db, getAssetFolderById } from "@/lib/db"
-import { mediaItems, plexCollections, posterMatches, seasonPosterStates } from "@/lib/schema"
+import { db, getAssetFolderById, getSettings } from "@/lib/db"
+import { collectionMembers, mediaItems, plexCollections, posterMatches, seasonPosterStates } from "@/lib/schema"
+import { getCollectionDetails } from "@/lib/tmdb"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 
@@ -65,6 +66,52 @@ export async function GET(
       }
     }
 
+    // Enrich collection with name, overview, and members
+    let collectionName: string | null = null
+    let collectionOverview: string | null = null
+    let processedMembers: { title: string; year: number | null; inPlex: boolean }[] = []
+
+    if (collectionRow) {
+      const memberRows = db
+        .select()
+        .from(collectionMembers)
+        .where(eq(collectionMembers.collectionId, collectionRow.id))
+        .all()
+
+      const settings = getSettings()
+      const apiKey = settings?.tmdbApiKey ?? ""
+
+      let tmdbDetails: Awaited<ReturnType<typeof getCollectionDetails>> | null = null
+      if (collectionRow.tmdbId != null && apiKey) {
+        try {
+          tmdbDetails = await getCollectionDetails(collectionRow.tmdbId, apiKey)
+        } catch (err) {
+          logger.warn({ msg: "collection_info_details_failed", collectionId: collectionRow.id, err: err instanceof Error ? err.message : String(err) })
+        }
+      }
+
+      collectionName = tmdbDetails?.name ?? collectionRow.title
+      collectionOverview = tmdbDetails?.overview ?? collectionRow.summary ?? null
+
+      if (tmdbDetails) {
+        // With TMDB: emit all TMDB parts with inPlex flag, sorted by year asc
+        const plexIds = new Set(memberRows.map((m) => m.memberTmdbId).filter((id): id is number => id !== null))
+        processedMembers = tmdbDetails.parts
+          .map((p) => ({ title: p.title, year: p.year, inPlex: plexIds.has(p.id) }))
+          .sort((a, b) => {
+            if (a.year === null && b.year === null) return 0
+            if (a.year === null) return 1
+            if (b.year === null) return -1
+            return a.year - b.year
+          })
+      } else {
+        // Plex-only: all members present, sorted alphabetically
+        processedMembers = memberRows
+          .map((m) => ({ title: m.memberTitle, year: null, inPlex: true }))
+          .sort((a, b) => a.title.localeCompare(b.title))
+      }
+    }
+
     const response = {
       dirTitle: decodedTitle,
       folderLabel: folder.label,
@@ -110,7 +157,13 @@ export async function GET(
       })),
       syncedAt: mediaRow?.syncedAt ?? null,
       collection: collectionRow
-        ? { id: collectionRow.id, tmdbId: collectionRow.tmdbId ?? null }
+        ? {
+            id: collectionRow.id,
+            tmdbId: collectionRow.tmdbId ?? null,
+            name: collectionName,
+            overview: collectionOverview,
+            members: processedMembers,
+          }
         : null,
     }
 
