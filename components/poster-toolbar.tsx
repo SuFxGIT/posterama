@@ -4,7 +4,7 @@ import * as React from "react"
 import {
   Search, ChevronDown,
   ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
-  CircleCheck, CircleX, Library, X,
+  Link, Unlink, Library, X,
   Image as ImageIcon, ImageOff,
   Grid3x3, LayoutGrid, Columns2,
 } from "lucide-react"
@@ -115,8 +115,8 @@ export function PosterToolbar({
         aria-label="Filter by match status"
         disabled={disabled}
       >
-        <ToggleGroupItem value="matched" aria-label="Matched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><CircleCheck /></span></TooltipTrigger><TooltipContent>Matched</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="unmatched" aria-label="Unmatched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><CircleX /></span></TooltipTrigger><TooltipContent>Unmatched</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="matched" aria-label="Matched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Link /></span></TooltipTrigger><TooltipContent>Matched</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="unmatched" aria-label="Unmatched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Unlink /></span></TooltipTrigger><TooltipContent>Unmatched</TooltipContent></Tooltip></ToggleGroupItem>
       </ToggleGroup>
 
       {/* Poster state filter */}
