@@ -91,7 +91,9 @@ export async function syncTemplateRepo(repo: TemplateRepo): Promise<void> {
       const git = simpleGit()
       await git.clone(repo.url, repoDir, ["--depth", "1"])
     } else {
-      const git = simpleGit(repoDir)
+      // Pass safe.directory so git accepts the repo even when the directory
+      // owner differs from the running process (common with volume mounts in Docker).
+      const git = simpleGit({ baseDir: repoDir, config: [`safe.directory=${repoDir}`] })
       // Fetch first, then hard-reset to origin so any local edits are discarded.
       // This ensures synced files always reflect the remote exactly.
       await git.fetch(["--depth", "1"])
