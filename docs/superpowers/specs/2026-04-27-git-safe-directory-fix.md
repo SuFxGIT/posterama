@@ -10,7 +10,7 @@ Git 2.35.2+ raises `fatal: detected dubious ownership` when the process UID
 does not match the owner UID of the repository directory. In both the dev and
 prod Docker images the `/config` volume is mounted from the host, so the host
 user's UID commonly differs from the container process UID (root in dev, UID 99
-in prod). Every `simpleGit` pull call fails with this error.
+in prod). Every `simpleGit` pull on a pre-existing volume-mounted repo fails with this error. Clone is unaffected because git creates the directory and immediately owns it.
 
 ---
 
@@ -32,9 +32,12 @@ only git operations are against trusted repos cloned by the app itself.
 RUN git config --system --add safe.directory '*'
 ```
 
-- **`Dockerfile`** (prod, runner stage): add after the `apt-get` install step
-  that installs git, before `COPY`.
-- **`Dockerfile.dev`**: add after the `apt-get` install step.
+- **`Dockerfile`** (prod, runner stage): add immediately after the `apt-get`
+  install step that installs git, **before** the `USER 99` directive.
+  `git config --system` writes to `/etc/gitconfig` and requires root — it must
+  run while the image is still building as root.
+- **`Dockerfile.dev`**: add after the `apt-get` install step. The dev image has
+  no `USER` directive so it runs as root throughout.
 
 ---
 
