@@ -113,7 +113,9 @@ export const collectionMembers = sqliteTable(
     collectionId: text("collection_id")
       .notNull()
       .references(() => plexCollections.id, { onDelete: "cascade" }),
-    memberTitle: text("member_title").notNull(),
+    memberTitle:     text("member_title").notNull(),
+    memberTmdbId:    integer("member_tmdb_id"),
+    memberMediaType: text("member_media_type"),
   },
   (t) => [primaryKey({ columns: [t.collectionId, t.memberTitle] })]
 )
