@@ -16,7 +16,8 @@ Posterama is a self-hosted media poster browser. Users register asset folders (m
 | Forms | react-hook-form + zod + @hookform/resolvers |
 | ORM | drizzle-orm + better-sqlite3 |
 | Virtualisation | @tanstack/react-virtual |
-| Image processing | sharp |
+| Thumbnail generation | sharp (WebP cache) |
+| Poster compositing | ImageMagick CLI (`execFile`) |
 | IDs | nanoid |
 
 ---

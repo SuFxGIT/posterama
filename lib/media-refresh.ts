@@ -10,11 +10,10 @@ import { replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
 import { upsertMediaItem, upsertSeasonPosterStates } from "@/lib/sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath } from "@/lib/thumbnails"
+import { SEASON_FILE_RE } from "@/lib/posters"
 import { logger } from "@/lib/logger"
 
 export { TmdbConfigError, TmdbUpstreamError } from "@/lib/tmdb"
-
-const SEASON_RE = /^Season(\d+)\./i
 
 type SeasonEntry = { seasonNumber: number; hasPoster: boolean }
 
@@ -106,7 +105,7 @@ export async function refreshCardData(folderId: string, rawTitle: string, bypass
   if (!match || match.mediaType === "movie") {
     const seasonEntries: SeasonEntry[] = []
     for (const f of fileList) {
-      const m = SEASON_RE.exec(f)
+      const m = SEASON_FILE_RE.exec(f)
       if (m) {
         const n = Number(m[1])
         if (!seasonEntries.some((e) => e.seasonNumber === n)) {

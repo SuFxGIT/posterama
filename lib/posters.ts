@@ -13,6 +13,10 @@ export type PosterItem = {
 // Covers Plex (poster.jpg), Jellyfin/Emby (poster.png), and WebP variants.
 export const POSTER_FILENAMES = ["poster.jpg", "poster.jpeg", "poster.png", "poster.webp"] as const
 
+// Matches season poster filenames (e.g. Season01.webp, Season1.jpg).
+// Capture group 1 is the season number string (may be zero-padded).
+export const SEASON_FILE_RE = /^Season(\d+)\./i
+
 export const THUMB_W = 200
 export const THUMB_H = 300 // 2:3 poster ratio
 export const THUMB_QUALITY = 70 // WebP quality (equivalent to ~50 JPEG)

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { readdirSync, existsSync, rmSync } from "fs"
 import { join } from "path"
 import { getAssetFolderById } from "@/lib/db"
-import { POSTER_FILENAMES } from "@/lib/posters"
+import { POSTER_FILENAMES, SEASON_FILE_RE } from "@/lib/posters"
 import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
 
@@ -22,7 +22,17 @@ export async function POST(
     const entries = readdirSync(folder.path, { withFileTypes: true })
     const emptyDirs = entries
       .filter((e) => e.isDirectory())
-      .filter((e) => !POSTER_FILENAMES.some((name) => existsSync(join(folder.path, e.name, name))))
+      .filter((e) => {
+        const dirPath = join(folder.path, e.name)
+        if (POSTER_FILENAMES.some((name) => existsSync(join(dirPath, name)))) return false
+        try {
+          const files = readdirSync(dirPath)
+          if (files.some((f) => SEASON_FILE_RE.test(f))) return false
+        } catch {
+          return false
+        }
+        return true
+      })
 
     for (const e of emptyDirs) {
       rmSync(join(folder.path, e.name), { recursive: true, force: true })
