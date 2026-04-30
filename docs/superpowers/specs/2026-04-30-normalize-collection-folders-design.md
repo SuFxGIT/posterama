@@ -78,12 +78,8 @@ After the edit the loop body becomes:
 ```
 
 **Key constraints for the implementer:**
-- Delete only the 3-line `collection` type guard at step 2 of the current code. Do not restructure anything else that isn't listed above.
-- `baseUrl` must be outside the `if` block — the collection pass uses it (`fetchPlexCollections(baseUrl, ...)`).
-- `folderChanged` and `refreshTitles` must be outside the `if` block — the collection pass writes to both.
-- `folderType` stays inside the `if` block — only `fetchPlexTmdbMap` uses it.
-- The `continue` inside the `fetchPlexTmdbMap` catch block is inside `if (folder.type !== "collection")`, so it still exits the outer `for (const folder of folders)` loop correctly — JavaScript `continue` exits the nearest enclosing loop, not the `if` block.
-- The collection pass block itself (currently ~lines 495–725) is **not modified at all**. Do not touch it.
+- Only restructure what is listed above. The collection pass block (~lines 495–725) is not modified at all.
+- The `continue` inside the `fetchPlexTmdbMap` catch block is inside `if (folder.type !== "collection")` but still exits the outer `for` loop correctly — `continue` applies to the nearest enclosing loop, not the `if`.
 
 ### No other files change
 
@@ -141,7 +137,20 @@ The test verifies the three key behaviours in one shot:
 2. The collection pass runs and renames the stale dir to canonical.
 3. `refreshFolderStats` and `refreshCardData` are triggered after the change.
 
-Note: there is no `mockSelect([])` for `posterMatches` — the query is inside the `if (folder.type !== "collection")` block and never executes. The `mockSelect` call count must match exactly or existing mock infrastructure will misalign. Confirm by checking `mockSelect` call order in neighbouring tests before adding.
+**`mockSelect` call count must be exact** — `db.select` is mocked with `mockReturnValueOnce` so call order matters.
+
+**Required updates to existing tests** — after the fix, `getSettings()`/`parsePlexKeys`/Plex-config-check move before the `posterMatches` query. For movie folders with no Plex config, `continue` now fires before `posterMatches` is queried. The two tests in `"normalizeFolders — no Plex config"` each have a stale `mockSelect([])` for `posterMatches` — remove those calls:
+
+```ts
+// before (both no-Plex tests)
+mockSelect([FOLDER])  // assetFolders
+mockSelect([])        // posterMatches  ← DELETE this line
+
+// after
+mockSelect([FOLDER])  // assetFolders only
+```
+
+For the new collection-type folder test: no `posterMatches` mock is needed (query never runs). `plexCollections` is the 2nd `mockSelect` call.
 
 ---
 
