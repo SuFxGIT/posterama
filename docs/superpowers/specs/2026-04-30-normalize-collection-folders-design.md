@@ -30,76 +30,60 @@ Remove the early `continue` guard for collection-type folders and wrap only the 
 
 ### Structural change to `lib/normalize.ts`
 
-**Before:**
-```ts
-for (const folder of folders) {
-  signal?.throwIfAborted()
-  if (folder.type === "collection") {      // ← REMOVE
-    onProgress?.(++current, total)          //
-    continue                                //
-  }                                         //
+The current loop body order is:
 
-  const rows = db.select()...posterMatches  // movie/TV only
-  const settings = getSettings()
-  const libraryKeys = parsePlexKeys(...)
-  if (!settings?.plexUrl || ...) { continue }
-
-  const folderType = folder.type
-  const baseUrl = ...
-  // fetchPlexTmdbMap ...
-  // tmdbToDir / groups
-  let folderChanged = false                 // ← currently declared here
-  const refreshTitles = new Set<string>()  // ← currently declared here
-
-  // MERGE PASS
-  // RENAME PASS
-  // COLLECTION PASS
-  if (folderChanged) refreshFolderStats(...)
-  for (const title of refreshTitles) { ... }
-  onProgress?.(++current, total)
-}
+```
+1.  signal?.throwIfAborted()
+2.  if (folder.type === "collection") { continue }   ← DELETE THIS BLOCK
+3.  const rows = db.select().from(posterMatches)...  ← move inside guard below
+4.  const settings = getSettings()
+5.  const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
+6.  if (!settings?.plexUrl || ...) { continue }
+7.  const folderType = folder.type                   ← move inside guard below
+8.  const baseUrl = settings.plexUrl.replace(...)    ← hoist to before guard
+9.  fetchPlexTmdbMap(...)                            ← move inside guard below
+10. tmdbToDir, groups setup                          ← move inside guard below
+11. let folderChanged = false                        ← hoist to before guard
+12. const refreshTitles = new Set<string>()          ← hoist to before guard
+13. MERGE PASS                                       ← move inside guard below
+14. RENAME PASS                                      ← move inside guard below
+15. COLLECTION PASS                                  ← stays outside guard
+16. if (folderChanged) refreshFolderStats(...)       ← stays outside guard
+17. for (title of refreshTitles) refreshCardData()   ← stays outside guard
+18. onProgress?.(++current, total)                   ← stays outside guard
 ```
 
-**After:**
-```ts
-for (const folder of folders) {
-  signal?.throwIfAborted()
+After the edit the loop body becomes:
 
-  const settings = getSettings()
-  const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
-  if (!settings?.plexUrl || !settings.plexToken || libraryKeys.length === 0) {
-    logger.info({ msg: "normalize_skipped_no_plex", ... })
-    onProgress?.(++current, total)
-    continue
-  }
-
-  const baseUrl = settings.plexUrl.replace(/\/+$/, "")  // ← hoisted here (used by both movie/TV and collection passes)
-  let folderChanged = false                              // ← hoisted here
-  const refreshTitles = new Set<string>()               // ← hoisted here
-
-  if (folder.type !== "collection") {
-    const rows = db.select()...posterMatches
-    const folderType = folder.type  // only needed as fetchPlexTmdbMap argument
-    // fetchPlexTmdbMap(baseUrl, ...) (with its own continue on failure)
-    // tmdbToDir / groups
-    // MERGE PASS
-    // RENAME PASS
-  }
-
-  // COLLECTION PASS — runs for all folder types
-  if (folderChanged) refreshFolderStats(...)
-  for (const title of refreshTitles) { ... }
-  onProgress?.(++current, total)
-}
+```
+1.  signal?.throwIfAborted()
+2.  const settings = getSettings()
+3.  const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
+4.  if (!settings?.plexUrl || !settings.plexToken || libraryKeys.length === 0) { continue }
+5.  const baseUrl = settings.plexUrl.replace(/\/+$/, "")
+6.  let folderChanged = false
+7.  const refreshTitles = new Set<string>()
+8.  if (folder.type !== "collection") {
+9.    const rows = db.select().from(posterMatches)...
+10.   const folderType = folder.type
+11.   // fetchPlexTmdbMap — its catch block still does skipped++; onProgress; continue (outer loop)
+12.   // tmdbToDir, groups setup
+13.   // MERGE PASS
+14.   // RENAME PASS
+15. }
+16. COLLECTION PASS (unchanged)
+17. if (folderChanged) refreshFolderStats(...)
+18. for (title of refreshTitles) refreshCardData()
+19. onProgress?.(++current, total)
 ```
 
-**Key details:**
-- `baseUrl` (`settings.plexUrl` stripped of trailing slash) is used by **both** the movie/TV block (`fetchPlexTmdbMap`) and the collection pass (`fetchPlexCollections`). It must be declared **outside** the `if (folder.type !== "collection")` block.
-- `folderType` is only used as an argument to `fetchPlexTmdbMap`, so it stays inside the `if` block.
-- The `posterMatches` rows query is only needed by merge/rename, so it moves inside the `if (folder.type !== "collection")` block.
-- The `getSettings()` and `parsePlexKeys` calls stay at the top of the loop body and run for all folder types.
-- The inner `continue` inside the `fetchPlexTmdbMap` catch block is inside `if (folder.type !== "collection")`, so it correctly continues the outer `for (const folder of folders)` loop for movie/TV folders only. Collection folders never reach that code path.
-- `folderChanged` and `refreshTitles` are hoisted out of the `if` block so the collection pass and the tail can still write to them.
+**Key constraints for the implementer:**
+- Delete only the 3-line `collection` type guard at step 2 of the current code. Do not restructure anything else that isn't listed above.
+- `baseUrl` must be outside the `if` block — the collection pass uses it (`fetchPlexCollections(baseUrl, ...)`).
+- `folderChanged` and `refreshTitles` must be outside the `if` block — the collection pass writes to both.
+- `folderType` stays inside the `if` block — only `fetchPlexTmdbMap` uses it.
+- The `continue` inside the `fetchPlexTmdbMap` catch block is inside `if (folder.type !== "collection")`, so it still exits the outer `for (const folder of folders)` loop correctly — JavaScript `continue` exits the nearest enclosing loop, not the `if` block.
+- The collection pass block itself (currently ~lines 495–725) is **not modified at all**. Do not touch it.
 
 ### No other files change
 
@@ -117,13 +101,47 @@ All of these work identically for collection-type folders.
 
 **File:** `lib/__tests__/normalize.test.ts`
 
-One new test block: `folder.type === "collection"` — collection pass runs, movie/TV passes are skipped.
+Add one new `describe` block immediately after the existing `"normalizeFolders — collection pass"` block.
 
-Assertions:
-1. `fetchPlexTmdbMap` is **never called**.
-2. The collection pass runs — a collection dir with a stale name gets renamed to the Plex canonical title (disk rename + DB update).
-3. `refreshFolderStats` is called after the change.
-4. `refreshCardData` is called with the canonical title.
+```ts
+describe("normalizeFolders — collection-type folder", () => {
+  const COLLECTION_FOLDER = { id: "cf1", path: "/media/collections", type: "collection", plexLibraryKeys: '["1"]' }
+
+  it("skips fetchPlexTmdbMap and runs only the collection pass", async () => {
+    mockSelect([COLLECTION_FOLDER])
+    // No posterMatches mockSelect — the query is never reached for collection folders
+    mockSelect([{ id: "c1", folderId: "cf1", title: "MCU Films", plexRatingKey: "rk1" }])  // plexCollections
+
+    vi.mocked(fetchPlexCollections).mockResolvedValue([
+      { title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" }
+    ])
+
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p) === "/media/collections/MCU Films") return true
+      return false
+    })
+    mockUpdate()
+
+    const result = await normalizeFolders()
+
+    expect(fetchPlexTmdbMap).not.toHaveBeenCalled()
+    expect(fs.renameSync).toHaveBeenCalledWith(
+      "/media/collections/MCU Films",
+      "/media/collections/Marvel Cinematic Universe"
+    )
+    expect(result.collectionRenamed).toBe(1)
+    expect(refreshFolderStats).toHaveBeenCalledWith("cf1")
+    expect(refreshCardData).toHaveBeenCalledWith("cf1", "Marvel Cinematic Universe")
+  })
+})
+```
+
+The test verifies the three key behaviours in one shot:
+1. `fetchPlexTmdbMap` is never called (movie/TV block skipped).
+2. The collection pass runs and renames the stale dir to canonical.
+3. `refreshFolderStats` and `refreshCardData` are triggered after the change.
+
+Note: there is no `mockSelect([])` for `posterMatches` — the query is inside the `if (folder.type !== "collection")` block and never executes. The `mockSelect` call count must match exactly or existing mock infrastructure will misalign. Confirm by checking `mockSelect` call order in neighbouring tests before adding.
 
 ---
 
