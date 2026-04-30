@@ -73,14 +73,14 @@ for (const folder of folders) {
     continue
   }
 
-  let folderChanged = false                 // ← hoisted here
-  const refreshTitles = new Set<string>()  // ← hoisted here
+  const baseUrl = settings.plexUrl.replace(/\/+$/, "")  // ← hoisted here (used by both movie/TV and collection passes)
+  let folderChanged = false                              // ← hoisted here
+  const refreshTitles = new Set<string>()               // ← hoisted here
 
   if (folder.type !== "collection") {
     const rows = db.select()...posterMatches
-    const folderType = folder.type
-    const baseUrl = ...
-    // fetchPlexTmdbMap (with its own continue on failure)
+    const folderType = folder.type  // only needed as fetchPlexTmdbMap argument
+    // fetchPlexTmdbMap(baseUrl, ...) (with its own continue on failure)
     // tmdbToDir / groups
     // MERGE PASS
     // RENAME PASS
@@ -94,8 +94,10 @@ for (const folder of folders) {
 ```
 
 **Key details:**
+- `baseUrl` (`settings.plexUrl` stripped of trailing slash) is used by **both** the movie/TV block (`fetchPlexTmdbMap`) and the collection pass (`fetchPlexCollections`). It must be declared **outside** the `if (folder.type !== "collection")` block.
+- `folderType` is only used as an argument to `fetchPlexTmdbMap`, so it stays inside the `if` block.
 - The `posterMatches` rows query is only needed by merge/rename, so it moves inside the `if (folder.type !== "collection")` block.
-- The `getSettings()` and `parsePlexKeys` calls are currently inside the loop body but outside the collection-type skip. They stay in the same relative position — just now run for all folder types.
+- The `getSettings()` and `parsePlexKeys` calls stay at the top of the loop body and run for all folder types.
 - The inner `continue` inside the `fetchPlexTmdbMap` catch block is inside `if (folder.type !== "collection")`, so it correctly continues the outer `for (const folder of folders)` loop for movie/TV folders only. Collection folders never reach that code path.
 - `folderChanged` and `refreshTitles` are hoisted out of the `if` block so the collection pass and the tail can still write to them.
 
