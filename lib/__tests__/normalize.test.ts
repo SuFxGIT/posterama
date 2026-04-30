@@ -1087,4 +1087,53 @@ describe("normalizeFolders — collection-type folder", () => {
     expect(refreshFolderStats).toHaveBeenCalledWith("cf1")
     expect(refreshCardData).toHaveBeenCalledWith("cf1", "Marvel Cinematic Universe")
   })
+
+  it("single-entry merge: calls refreshCardData with canonical title", async () => {
+    mockSelect([COLLECTION_FOLDER])           // db.select call #1: assetFolders
+    mockSelect([{ id: "c1", folderId: "cf1", title: "Old MCU", plexRatingKey: "rk1" }])  // db.select call #2: plexCollections
+
+    vi.mocked(fetchPlexCollections).mockResolvedValue([
+      { title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" },
+    ])
+
+    // Both currentPath and canonicalPath exist → merge branch
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      const s = String(p)
+      return s === "/media/collections/Old MCU" || s === "/media/collections/Marvel Cinematic Universe"
+    })
+    vi.mocked(fs.readdirSync).mockReturnValue([] as any)  // empty after move → rmSync branch
+    mockUpdate()
+
+    const result = await normalizeFolders()
+
+    expect(result.collectionMerged).toBe(1)
+    expect(refreshCardData).toHaveBeenCalledWith("cf1", "Marvel Cinematic Universe")
+  })
+
+  it("multi-entry merge: calls refreshCardData once with canonical title", async () => {
+    mockSelect([COLLECTION_FOLDER])           // db.select call #1: assetFolders
+    mockSelect([                              // db.select call #2: plexCollections — two rows, same ratingKey
+      { id: "c1", folderId: "cf1", title: "MCU",       plexRatingKey: "rk1" },
+      { id: "c2", folderId: "cf1", title: "MCU Films",  plexRatingKey: "rk1" },
+    ])
+
+    vi.mocked(fetchPlexCollections).mockResolvedValue([
+      { title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" },
+    ])
+
+    // canonical does NOT exist (triggers mkdirSync); stale paths exist
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      const s = String(p)
+      return s === "/media/collections/MCU" || s === "/media/collections/MCU Films"
+    })
+    vi.mocked(fs.readdirSync).mockReturnValue([] as any)  // empty after move → rmSync branch
+    mockInsert()    // insert canonical row (db.insert call inside multi-entry group)
+    mockDelete()    // delete stale rows (two iterations, mockReturnValue covers both)
+
+    const result = await normalizeFolders()
+
+    expect(result.collectionMerged).toBe(2)
+    expect(refreshCardData).toHaveBeenCalledTimes(1)
+    expect(refreshCardData).toHaveBeenCalledWith("cf1", "Marvel Cinematic Universe")
+  })
 })

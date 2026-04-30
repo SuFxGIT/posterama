@@ -607,6 +607,7 @@ export async function normalizeFolders(
                   .run()
                 collectionMerged++
                 folderChanged = true
+                refreshTitles.add(canonicalTitle)
                 logger.info({
                   msg: "normalize_collection_merged",
                   detail: "Stale collection merged into canonical",
@@ -700,6 +701,7 @@ export async function normalizeFolders(
                 .run()
               collectionMerged++
               folderChanged = true
+              refreshTitles.add(canonicalTitle)
               logger.info({
                 msg: "normalize_collection_merged",
                 detail: "Stale collection merged into canonical",
