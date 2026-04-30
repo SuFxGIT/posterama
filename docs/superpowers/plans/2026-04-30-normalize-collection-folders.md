@@ -21,40 +21,16 @@
 
 ---
 
-### Task 1: Fix the two broken no-Plex tests
+### Task 1: Write the failing test
 
-After the `normalize.ts` change in Task 2, `getSettings()`/`parsePlexKeys`/Plex-config-check will run before the `posterMatches` query. The two "no Plex config" tests each have a stale `mockSelect([])` for `posterMatches` that will break.
-
-Write the test fixes first so they are red before the implementation and green after — proper TDD order.
+Add the new collection-type folder test so it is red before the implementation.
 
 **Files:**
 - Modify: `lib/__tests__/normalize.test.ts`
 
-- [ ] **Step 1: Remove the stale `posterMatches` mock from both no-Plex tests**
+- [ ] **Step 1: Add the collection-type folder test at end of file**
 
-In `lib/__tests__/normalize.test.ts`, find the `"normalizeFolders — no Plex config"` describe block (around line 266). Remove the `mockSelect([])` line from both tests:
-
-```ts
-// "skips folder when plexUrl is missing"
-// before:
-mockSelect([FOLDER])          // db.select call #1: assetFolders
-mockSelect([])                // db.select call #2: posterMatches  ← DELETE
-
-// after:
-mockSelect([FOLDER])          // db.select call #1: assetFolders
-
-// "skips folder when libraryKeys is empty"
-// before:
-mockSelect([FOLDER])          // db.select call #1: assetFolders
-mockSelect([])                // db.select call #2: posterMatches  ← DELETE
-
-// after:
-mockSelect([FOLDER])          // db.select call #1: assetFolders
-```
-
-- [ ] **Step 2: Add the new collection-type folder test**
-
-Immediately after the closing `})` of the `"normalizeFolders — collection pass"` describe block (around line 990), add:
+Append immediately after the closing `})` on the last line of `lib/__tests__/normalize.test.ts` (currently line 1061):
 
 ```ts
 describe("normalizeFolders — collection-type folder", () => {
@@ -89,13 +65,13 @@ describe("normalizeFolders — collection-type folder", () => {
 })
 ```
 
-- [ ] **Step 3: Run the tests — confirm they fail**
+- [ ] **Step 2: Run the tests — confirm the new test fails**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npx vitest run lib/__tests__/normalize.test.ts
 ```
 
-Expected: the 2 no-Plex tests pass (they're already correct before the impl change since `posterMatches` mock removal doesn't affect current code path), but the new collection-type test **fails** because the `collection` skip guard still exists.
+Expected: all existing tests pass; the new collection-type test **fails** with something like `Expected: "Marvel Cinematic Universe" / Received: never called` because the current `collection` skip guard prevents the collection pass from running.
 
 ---
 
@@ -103,6 +79,7 @@ Expected: the 2 no-Plex tests pass (they're already correct before the impl chan
 
 **Files:**
 - Modify: `lib/normalize.ts`
+- Modify: `lib/__tests__/normalize.test.ts`
 
 - [ ] **Step 1: Read the current loop body to get exact line numbers**
 
@@ -119,7 +96,7 @@ Read lines 256–315 of `lib/normalize.ts` to confirm current positions of:
 
 - [ ] **Step 2: Delete the 3-line collection skip guard**
 
-Remove exactly these lines (the early continue for collection folders):
+Remove exactly these lines:
 
 ```ts
     if (folder.type === "collection") {
@@ -128,9 +105,9 @@ Remove exactly these lines (the early continue for collection folders):
     }
 ```
 
-- [ ] **Step 3: Move `const rows` and hoist `baseUrl`, `folderChanged`, `refreshTitles`**
+- [ ] **Step 3: Restructure the loop body**
 
-The current order after the `signal?.throwIfAborted()` line is:
+The current order after `signal?.throwIfAborted()` is:
 
 ```ts
     const rows = db
@@ -149,8 +126,10 @@ The current order after the `signal?.throwIfAborted()` line is:
 
     const folderType = folder.type
     const baseUrl = settings.plexUrl.replace(/\/+$/, "")
+
     // ... fetchPlexTmdbMap try/catch ...
     // ... tmdbToDir / groups setup ...
+
     let folderChanged = false
     const refreshTitles = new Set<string>()
 
@@ -159,7 +138,7 @@ The current order after the `signal?.throwIfAborted()` line is:
     // COLLECTION PASS ...
 ```
 
-Replace it with:
+Replace the section from `const rows` through `const refreshTitles` (do not touch the passes themselves) with:
 
 ```ts
     const settings = getSettings()
@@ -183,18 +162,30 @@ Replace it with:
 
       const folderType = folder.type
 
-      // ... fetchPlexTmdbMap try/catch (unchanged) ...
-      // ... tmdbToDir / groups setup (unchanged) ...
-      // MERGE PASS (unchanged) ...
-      // RENAME PASS (unchanged) ...
+      // fetchPlexTmdbMap try/catch (unchanged)
+      // tmdbToDir / groups setup (unchanged)
+      // MERGE PASS (unchanged)
+      // RENAME PASS (unchanged)
     }
 
-    // COLLECTION PASS (unchanged — starts here) ...
+    // COLLECTION PASS (unchanged — starts here)
 ```
 
-In other words: move `settings`/`libraryKeys`/Plex-guard above `rows`; hoist `baseUrl`, `folderChanged`, `refreshTitles` above the new `if` block; move `rows` + `folderType` + everything through the end of the rename pass inside `if (folder.type !== "collection") { ... }`. Do NOT touch any code inside the collection pass block.
+In other words: move `settings`/`libraryKeys`/Plex-guard above `rows`; hoist `baseUrl`, `folderChanged`, `refreshTitles` above a new `if (folder.type !== "collection")` block; move `rows`, `folderType`, the `fetchPlexTmdbMap` try/catch, `tmdbToDir`/`groups` setup, the merge pass, and the rename pass — all of it — inside that `if` block. Everything from the collection pass onwards is untouched.
 
-- [ ] **Step 4: Run the tests — all should pass**
+- [ ] **Step 4: Remove the stale `posterMatches` mocks from the two no-Plex tests**
+
+In `lib/__tests__/normalize.test.ts`, find the `"normalizeFolders — no Plex config"` describe block. After the restructure, `getSettings()`/`parsePlexKeys`/Plex-config-check run before the `posterMatches` query, so a movie folder with no Plex config hits `continue` before that query ever runs. Remove the stale `mockSelect([])` from both tests:
+
+```ts
+// "skips folder when plexUrl is missing" — remove this line:
+mockSelect([])                // db.select call #2: posterMatches
+
+// "skips folder when libraryKeys is empty" — remove this line:
+mockSelect([])                // db.select call #2: posterMatches
+```
+
+- [ ] **Step 5: Run the tests — all should pass**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npx vitest run lib/__tests__/normalize.test.ts
@@ -202,7 +193,7 @@ cd /mnt/user/projects/git/posterama && npx vitest run lib/__tests__/normalize.te
 
 Expected: all tests pass, including the new collection-type folder test.
 
-- [ ] **Step 5: Run full test suite**
+- [ ] **Step 6: Run full test suite**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npx vitest run
@@ -210,7 +201,7 @@ cd /mnt/user/projects/git/posterama && npx vitest run
 
 Expected: all tests pass.
 
-- [ ] **Step 6: Typecheck**
+- [ ] **Step 7: Typecheck**
 
 ```bash
 cd /mnt/user/projects/git/posterama && npm run typecheck
@@ -218,7 +209,7 @@ cd /mnt/user/projects/git/posterama && npm run typecheck
 
 Expected: no errors.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 cd /mnt/user/projects/git/posterama && git add lib/normalize.ts lib/__tests__/normalize.test.ts && git commit -m "feat: normalize collection-type folders via collection pass"
