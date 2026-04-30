@@ -33,7 +33,7 @@
       const s = String(p)
       return s === "/media/collections/Old MCU" || s === "/media/collections/Marvel Cinematic Universe"
     })
-    vi.mocked(fs.readdirSync).mockReturnValue([])  // empty after move → rmSync branch
+    vi.mocked(fs.readdirSync).mockReturnValue([] as any)  // empty after move → rmSync branch
     mockUpdate()
 
     const result = await normalizeFolders()
@@ -58,7 +58,7 @@
       const s = String(p)
       return s === "/media/collections/MCU" || s === "/media/collections/MCU Films"
     })
-    vi.mocked(fs.readdirSync).mockReturnValue([])  // empty after move → rmSync branch
+    vi.mocked(fs.readdirSync).mockReturnValue([] as any)  // empty after move → rmSync branch
     mockInsert()    // insert canonical row (db.insert call inside multi-entry group)
     mockDelete()    // delete stale rows (two iterations, mockReturnValue covers both)
 
@@ -76,7 +76,7 @@
 cd /mnt/user/projects/git/posterama && npx vitest run lib/__tests__/normalize.test.ts 2>&1 | tail -20
 ```
 
-Expected: the two new tests FAIL (collectionMerged assertions pass or fail; refreshCardData assertion fails because the call is never made). All other tests still pass.
+Expected: 2 tests fail with `AssertionError: expected "refreshCardData" to be called with arguments: [ 'cf1', 'Marvel Cinematic Universe' ]` (refreshCardData is never called — that is the bug being fixed). `result.collectionMerged` assertions pass. All 256 existing tests still pass.
 
 ---
 
