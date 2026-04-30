@@ -266,7 +266,6 @@ beforeEach(() => {
 describe("normalizeFolders — no Plex config", () => {
   it("skips folder when plexUrl is missing", async () => {
     mockSelect([FOLDER])          // db.select call #1: assetFolders
-    mockSelect([])                // db.select call #2: posterMatches
     vi.mocked(getSettings).mockReturnValue({ plexUrl: "", plexToken: "tok" } as any)
 
     const result = await normalizeFolders()
@@ -276,7 +275,6 @@ describe("normalizeFolders — no Plex config", () => {
 
   it("skips folder when libraryKeys is empty", async () => {
     mockSelect([FOLDER])          // db.select call #1: assetFolders
-    mockSelect([])                // db.select call #2: posterMatches
     vi.mocked(parsePlexKeys).mockReturnValue([])
 
     const result = await normalizeFolders()
@@ -1057,5 +1055,36 @@ describe("normalizeFolders — post-normalize refresh", () => {
     vi.mocked(refreshCardData).mockRejectedValue(new Error("TMDB timeout"))
 
     await expect(normalizeFolders()).resolves.toMatchObject({ merged: 1 })
+  })
+})
+
+describe("normalizeFolders — collection-type folder", () => {
+  const COLLECTION_FOLDER = { id: "cf1", path: "/media/collections", type: "collection", plexLibraryKeys: '["1"]' }
+
+  it("skips fetchPlexTmdbMap and runs only the collection pass", async () => {
+    mockSelect([COLLECTION_FOLDER])           // db.select call #1: assetFolders
+    // No posterMatches mockSelect — query is inside if (folder.type !== "collection") and never runs
+    mockSelect([{ id: "c1", folderId: "cf1", title: "MCU Films", plexRatingKey: "rk1" }])  // db.select call #2: plexCollections
+
+    vi.mocked(fetchPlexCollections).mockResolvedValue([
+      { title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" },
+    ])
+
+    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+      if (String(p) === "/media/collections/MCU Films") return true
+      return false
+    })
+    mockUpdate()
+
+    const result = await normalizeFolders()
+
+    expect(fetchPlexTmdbMap).not.toHaveBeenCalled()
+    expect(fs.renameSync).toHaveBeenCalledWith(
+      "/media/collections/MCU Films",
+      "/media/collections/Marvel Cinematic Universe"
+    )
+    expect(result.collectionRenamed).toBe(1)
+    expect(refreshFolderStats).toHaveBeenCalledWith("cf1")
+    expect(refreshCardData).toHaveBeenCalledWith("cf1", "Marvel Cinematic Universe")
   })
 })

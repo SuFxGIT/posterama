@@ -255,17 +255,6 @@ export async function normalizeFolders(
 
   for (const folder of folders) {
     signal?.throwIfAborted()
-    if (folder.type === "collection") {
-      onProgress?.(++current, total)
-      continue
-    }
-
-    const rows = db
-      .select()
-      .from(posterMatches)
-      .where(eq(posterMatches.folderId, folder.id))
-      .all()
-
     const settings = getSettings()
     const libraryKeys = parsePlexKeys(folder.plexLibraryKeys)
     if (!settings?.plexUrl || !settings.plexToken || libraryKeys.length === 0) {
@@ -274,221 +263,229 @@ export async function normalizeFolders(
       continue
     }
 
-    const folderType = folder.type
     const baseUrl = settings.plexUrl.replace(/\/+$/, "")
-
-    let plexMap: Record<string, number>
-    try {
-      plexMap = await fetchPlexTmdbMap(baseUrl, settings.plexToken, libraryKeys, folderType)
-    } catch (err) {
-      logger.error({
-        msg: "normalize_plex_map_failed",
-        detail: `Failed to fetch Plex tmdbId map`,
-        folderId: folder.id,
-        err: err instanceof Error ? err.message : String(err),
-      })
-      skipped++
-      onProgress?.(++current, total)
-      continue
-    }
-
-    // Invert: tmdbId → canonicalDirName
-    const tmdbToDir = new Map<number, string>()
-    for (const [dirName, tmdbId] of Object.entries(plexMap)) {
-      tmdbToDir.set(tmdbId, dirName)
-    }
-
-    // Group rows by tmdbId
-    const groups = new Map<number, typeof rows>()
-    for (const row of rows) {
-      const group = groups.get(row.tmdbId) ?? []
-      group.push(row)
-      groups.set(row.tmdbId, group)
-    }
-
     let folderChanged = false
     const refreshTitles = new Set<string>()
 
-    // MERGE PASS — groups with 2+ rows for the same tmdbId
-    const sortedTmdbIds = [...groups.keys()].sort((a, b) => a - b)
-    for (const tmdbId of sortedTmdbIds) {
-      const group = groups.get(tmdbId)!
-      if (group.length < 2) continue
+    if (folder.type !== "collection") {
+      const rows = db
+        .select()
+        .from(posterMatches)
+        .where(eq(posterMatches.folderId, folder.id))
+        .all()
 
-      const canonicalDirName = tmdbToDir.get(tmdbId)
-      if (!canonicalDirName) {
-        skipped += group.length - 1  // all stale dirs would be skipped
-        logger.info({ msg: "normalize_skipped_not_in_plex", detail: `tmdbId not found in Plex library`, folderId: folder.id, tmdbId, dirs: group.map((r) => r.title) })
+      const folderType = folder.type
+
+      let plexMap: Record<string, number>
+      try {
+        plexMap = await fetchPlexTmdbMap(baseUrl, settings.plexToken, libraryKeys, folderType)
+      } catch (err) {
+        logger.error({
+          msg: "normalize_plex_map_failed",
+          detail: `Failed to fetch Plex tmdbId map`,
+          folderId: folder.id,
+          err: err instanceof Error ? err.message : String(err),
+        })
+        skipped++
+        onProgress?.(++current, total)
         continue
       }
 
-      const canonicalPath = join(folder.path, canonicalDirName)
-      if (!existsSync(canonicalPath)) {
-        mkdirSync(canonicalPath, { recursive: true })
-        db.insert(posterMatches)
-          .values({
-            folderId: folder.id,
-            title: canonicalDirName,
-            tmdbId,
-            mediaType: group[0]!.mediaType,
-            matchSource: "plex",
-            matchedAt: Date.now(),
-          })
-          .onConflictDoNothing()
-          .run()
+      // Invert: tmdbId → canonicalDirName
+      const tmdbToDir = new Map<number, string>()
+      for (const [dirName, tmdbId] of Object.entries(plexMap)) {
+        tmdbToDir.set(tmdbId, dirName)
       }
 
-      const allManual = group.every((r) => r.matchSource === "manual")
-      const staleDirs = group.map((r) => r.title).filter((t) => t !== canonicalDirName)
-      for (const staleDir of staleDirs) {
+      // Group rows by tmdbId
+      const groups = new Map<number, typeof rows>()
+      for (const row of rows) {
+        const group = groups.get(row.tmdbId) ?? []
+        group.push(row)
+        groups.set(row.tmdbId, group)
+      }
+
+      // MERGE PASS — groups with 2+ rows for the same tmdbId
+      const sortedTmdbIds = [...groups.keys()].sort((a, b) => a - b)
+      for (const tmdbId of sortedTmdbIds) {
+        const group = groups.get(tmdbId)!
+        if (group.length < 2) continue
+
+        const canonicalDirName = tmdbToDir.get(tmdbId)
+        if (!canonicalDirName) {
+          skipped += group.length - 1  // all stale dirs would be skipped
+          logger.info({ msg: "normalize_skipped_not_in_plex", detail: `tmdbId not found in Plex library`, folderId: folder.id, tmdbId, dirs: group.map((r) => r.title) })
+          continue
+        }
+
+        const canonicalPath = join(folder.path, canonicalDirName)
+        if (!existsSync(canonicalPath)) {
+          mkdirSync(canonicalPath, { recursive: true })
+          db.insert(posterMatches)
+            .values({
+              folderId: folder.id,
+              title: canonicalDirName,
+              tmdbId,
+              mediaType: group[0]!.mediaType,
+              matchSource: "plex",
+              matchedAt: Date.now(),
+            })
+            .onConflictDoNothing()
+            .run()
+        }
+
+        const allManual = group.every((r) => r.matchSource === "manual")
+        const staleDirs = group.map((r) => r.title).filter((t) => t !== canonicalDirName)
+        for (const staleDir of staleDirs) {
+          try {
+            const stalePath = join(folder.path, staleDir)
+            if (!existsSync(stalePath)) {
+              const staleMatchSource = group.find((r) => r.title === staleDir)!.matchSource
+              if (staleMatchSource === "manual") { skipped++; continue }
+              db.delete(posterMatches)
+                .where(and(
+                  eq(posterMatches.folderId, folder.id),
+                  eq(posterMatches.title, staleDir)
+                ))
+                .run()
+              logger.info({ msg: "normalize_orphan_pruned", detail: `Directory no longer on disk — DB entry removed`, folderId: folder.id, tmdbId, dir: staleDir })
+              pruned++
+              continue
+            }
+            if (!allManual && !_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
+            const trashDestDir = join(TRASH_DIR, folder.id, `${staleDir}-${runId}`)
+            const { hadConflict } = moveFilesIntoDir(stalePath, canonicalPath, trashDestDir)
+
+            if (hadConflict) {
+              conflicts++
+              logger.warn({
+                msg: "normalize_conflict",
+                detail: `Conflicting files quarantined to trash, stale dir merged`,
+                folderId: folder.id,
+                tmdbId,
+                canonical: canonicalDirName,
+                stale: staleDir,
+                trash: trashDestDir,
+              })
+            }
+
+            const remaining = readdirSync(join(folder.path, staleDir))
+            if (remaining.length > 0) {
+              logger.info({ msg: "normalize_stale_not_empty", detail: `Non-file entries remain — directory kept on disk`, folderId: folder.id, tmdbId, staleDir, canonical: canonicalDirName })
+              continue
+            }
+
+            rmSync(join(folder.path, staleDir), { recursive: true })
+            const staleThumb = thumbCachePath(folder.id, staleDir)
+            if (existsSync(staleThumb)) unlinkSync(staleThumb)
+            const canonicalThumb = thumbCachePath(folder.id, canonicalDirName)
+            if (existsSync(canonicalThumb)) unlinkSync(canonicalThumb)
+            db.delete(posterMatches)
+              .where(
+                and(
+                  eq(posterMatches.folderId, folder.id),
+                  eq(posterMatches.title, staleDir)
+                )
+              )
+              .run()
+            merged++
+            folderChanged = true
+            refreshTitles.add(canonicalDirName)
+          } catch (err) {
+            logger.error({
+              msg: "normalize_disk_error",
+              detail: `Disk error during merge`,
+              folderId: folder.id,
+              tmdbId,
+              staleDir,
+              canonical: canonicalDirName,
+              err: err instanceof Error ? err.message : String(err),
+            })
+            skipped++
+          }
+        }
+      }
+
+      // RENAME PASS — single-entry groups where dir name !== canonical
+      for (const tmdbId of sortedTmdbIds) {
+        const group = groups.get(tmdbId)!
+        if (group.length !== 1) continue
+
+        const row = group[0]!
+        const canonicalDirName = tmdbToDir.get(tmdbId)
+        if (!canonicalDirName || row.title === canonicalDirName) continue
+
+        const currentPath = join(folder.path, row.title)
+        const canonicalPath = join(folder.path, canonicalDirName)
+
+        if (existsSync(canonicalPath)) {
+          logger.info({
+            msg: "normalize_rename_blocked",
+            detail: `Canonical dir already exists on disk — rename blocked`,
+            folderId: folder.id,
+            tmdbId,
+            current: row.title,
+            canonical: canonicalDirName,
+          })
+          continue
+        }
+
         try {
-          const stalePath = join(folder.path, staleDir)
-          if (!existsSync(stalePath)) {
-            const staleMatchSource = group.find((r) => r.title === staleDir)!.matchSource
-            if (staleMatchSource === "manual") { skipped++; continue }
+          if (!existsSync(currentPath)) {
+            if (row.matchSource === "manual") { skipped++; continue }
             db.delete(posterMatches)
               .where(and(
                 eq(posterMatches.folderId, folder.id),
-                eq(posterMatches.title, staleDir)
+                eq(posterMatches.title, row.title)
               ))
               .run()
-            logger.info({ msg: "normalize_orphan_pruned", detail: `Directory no longer on disk — DB entry removed`, folderId: folder.id, tmdbId, dir: staleDir })
+            logger.info({ msg: "normalize_orphan_pruned", detail: `Directory no longer on disk — DB entry removed`, folderId: folder.id, tmdbId, dir: row.title })
             pruned++
             continue
           }
-          if (!allManual && !_isSafeToNormalize(staleDir, canonicalDirName, tmdbId, plexMap, folder.id)) { skipped++; continue }
-          const trashDestDir = join(TRASH_DIR, folder.id, `${staleDir}-${runId}`)
-          const { hadConflict } = moveFilesIntoDir(stalePath, canonicalPath, trashDestDir)
-
-          if (hadConflict) {
-            conflicts++
-            logger.warn({
-              msg: "normalize_conflict",
-              detail: `Conflicting files quarantined to trash, stale dir merged`,
-              folderId: folder.id,
-              tmdbId,
-              canonical: canonicalDirName,
-              stale: staleDir,
-              trash: trashDestDir,
-            })
-          }
-
-          const remaining = readdirSync(join(folder.path, staleDir))
-          if (remaining.length > 0) {
-            logger.info({ msg: "normalize_stale_not_empty", detail: `Non-file entries remain — directory kept on disk`, folderId: folder.id, tmdbId, staleDir, canonical: canonicalDirName })
-            continue
-          }
-
-          rmSync(join(folder.path, staleDir), { recursive: true })
-          const staleThumb = thumbCachePath(folder.id, staleDir)
-          if (existsSync(staleThumb)) unlinkSync(staleThumb)
-          const canonicalThumb = thumbCachePath(folder.id, canonicalDirName)
-          if (existsSync(canonicalThumb)) unlinkSync(canonicalThumb)
+          if (row.matchSource !== "manual" && !_isSafeToNormalize(row.title, canonicalDirName, tmdbId, plexMap, folder.id)) continue
+          renameSync(currentPath, canonicalPath)
           db.delete(posterMatches)
             .where(
               and(
                 eq(posterMatches.folderId, folder.id),
-                eq(posterMatches.title, staleDir)
+                eq(posterMatches.title, row.title)
               )
             )
             .run()
-          merged++
+          db.insert(posterMatches)
+            .values({
+              folderId: folder.id,
+              title: canonicalDirName,
+              tmdbId: row.tmdbId,
+              mediaType: row.mediaType,
+              matchSource: "plex",
+              matchedAt: Date.now(),
+            })
+            .onConflictDoNothing()
+            .run()
+          renamed++
           folderChanged = true
           refreshTitles.add(canonicalDirName)
-        } catch (err) {
-          logger.error({
-            msg: "normalize_disk_error",
-            detail: `Disk error during merge`,
+          logger.info({
+            msg: "normalize_renamed",
+            detail: `Renamed successfully`,
             folderId: folder.id,
             tmdbId,
-            staleDir,
-            canonical: canonicalDirName,
+            from: row.title,
+            to: canonicalDirName,
+          })
+        } catch (err) {
+          logger.error({
+            msg: "normalize_rename_error",
+            detail: `Rename failed`,
+            folderId: folder.id,
+            tmdbId,
+            dir: row.title,
             err: err instanceof Error ? err.message : String(err),
           })
           skipped++
         }
-      }
-    }
-
-    // RENAME PASS — single-entry groups where dir name !== canonical
-    for (const tmdbId of sortedTmdbIds) {
-      const group = groups.get(tmdbId)!
-      if (group.length !== 1) continue
-
-      const row = group[0]!
-      const canonicalDirName = tmdbToDir.get(tmdbId)
-      if (!canonicalDirName || row.title === canonicalDirName) continue
-
-      const currentPath = join(folder.path, row.title)
-      const canonicalPath = join(folder.path, canonicalDirName)
-
-      if (existsSync(canonicalPath)) {
-        logger.info({
-          msg: "normalize_rename_blocked",
-          detail: `Canonical dir already exists on disk — rename blocked`,
-          folderId: folder.id,
-          tmdbId,
-          current: row.title,
-          canonical: canonicalDirName,
-        })
-        continue
-      }
-
-      try {
-        if (!existsSync(currentPath)) {
-          if (row.matchSource === "manual") { skipped++; continue }
-          db.delete(posterMatches)
-            .where(and(
-              eq(posterMatches.folderId, folder.id),
-              eq(posterMatches.title, row.title)
-            ))
-            .run()
-          logger.info({ msg: "normalize_orphan_pruned", detail: `Directory no longer on disk — DB entry removed`, folderId: folder.id, tmdbId, dir: row.title })
-          pruned++
-          continue
-        }
-        if (row.matchSource !== "manual" && !_isSafeToNormalize(row.title, canonicalDirName, tmdbId, plexMap, folder.id)) continue
-        renameSync(currentPath, canonicalPath)
-        db.delete(posterMatches)
-          .where(
-            and(
-              eq(posterMatches.folderId, folder.id),
-              eq(posterMatches.title, row.title)
-            )
-          )
-          .run()
-        db.insert(posterMatches)
-          .values({
-            folderId: folder.id,
-            title: canonicalDirName,
-            tmdbId: row.tmdbId,
-            mediaType: row.mediaType,
-            matchSource: "plex",
-            matchedAt: Date.now(),
-          })
-          .onConflictDoNothing()
-          .run()
-        renamed++
-        folderChanged = true
-        refreshTitles.add(canonicalDirName)
-        logger.info({
-          msg: "normalize_renamed",
-          detail: `Renamed successfully`,
-          folderId: folder.id,
-          tmdbId,
-          from: row.title,
-          to: canonicalDirName,
-        })
-      } catch (err) {
-        logger.error({
-          msg: "normalize_rename_error",
-          detail: `Rename failed`,
-          folderId: folder.id,
-          tmdbId,
-          dir: row.title,
-          err: err instanceof Error ? err.message : String(err),
-        })
-        skipped++
       }
     }
 
@@ -575,6 +572,7 @@ export async function normalizeFolders(
                 .run()
               collectionRenamed++
               folderChanged = true
+              refreshTitles.add(canonicalTitle)
               logger.info({
                 msg: "normalize_collection_renamed",
                 detail: "Collection renamed to match Plex canonical name",
