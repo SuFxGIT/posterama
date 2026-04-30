@@ -236,10 +236,10 @@ Step `condition` fields are full Jexl expressions returning a truthy/falsy value
 
 ```yaml
 condition: "isTv"
-condition: "isMovie and voteAverage > 8"
-condition: "isSeason and seasonNumber == 1"
-condition: "hasLogo and not isCollection"
-condition: "status == 'Ended' or status == 'Canceled'"
+condition: "isMovie && voteAverage > 8"
+condition: "isSeason && seasonNumber == 1"
+condition: "hasLogo && !isCollection"
+condition: "status == 'Ended' || status == 'Canceled'"
 ```
 
 ### Expression syntax (Jexl)
@@ -247,7 +247,7 @@ condition: "status == 'Ended' or status == 'Canceled'"
 | Syntax | Example |
 |---|---|
 | Comparison | `voteAverage >= 8.0` |
-| Logical | `isTv and not isEnded` |
+| Logical AND / OR / NOT | `isTv && !isEnded`, `isEnded \|\| isCanceled` |
 | Ternary | `isTv ? 'TV' : 'Movie'` |
 | String concat | `'★ ' + voteAverageRounded` |
 | Array access | `genreList[0]` |
@@ -288,7 +288,10 @@ Transforms chain:
 ```yaml
 "{{title|trim|upper|truncate(25)}}"
 "{{seasonNumber|wordsOrdinal|upper}}"   # → "SECOND"
+"{{seasonNumber|words|upper}}"           # → "TWO"
 ```
+
+> **Tip:** When mixing transforms with string concatenation, wrap the transform chain in parentheses to make precedence explicit: `'SEASON ' + (seasonNumber|words|upper)`.
 
 ---
 
@@ -452,14 +455,16 @@ Steps without a `condition` always run. Steps with a condition run only when the
 ```yaml
 # Conditional examples
 condition: "hasLogo"
-condition: "isTv and not isSeason"
-condition: "isSeason and seasonNumber != null"
+condition: "isTv && !isSeason"
+condition: "isSeason && seasonNumber != null"
 condition: "isCollection"
-condition: "isEnded or isCanceled"
+condition: "isEnded || isCanceled"
 condition: "genre1 != null"
 condition: "voteAverage >= 8"
 condition: "collectionMemberCount > 1"
 ```
+
+> **⚠️ Jexl does not support `and`, `or`, or `not` keywords.** Use `&&`, `||`, and `!` instead. Conditions using `and`/`or`/`not` will silently fail — the step is skipped with a warning in the server log.
 
 The user can also **force-enable or force-disable** individual steps from the editor UI using step overrides. Name your steps descriptively — the name is shown in the UI.
 
@@ -643,7 +648,7 @@ version: "1.0"
 variables:
   seasonLabel:
     type: expr
-    value: "isSeason ? seasonNumber|wordsOrdinal|upper + ' SEASON' : ''"
+    value: "isSeason ? (seasonNumber|wordsOrdinal|upper) + ' SEASON' : ''"
 
 steps:
   - name: "gradient-overlay"
@@ -666,7 +671,7 @@ steps:
       - "-composite"
 
   - name: "season-text"
-    condition: "isSeason and seasonLabel != ''"
+    condition: "isSeason && seasonLabel != ''"
     args:
       - "-font"
       - "{{templateResources}}/fonts/CoreSansA65Bold.otf"
@@ -901,6 +906,36 @@ variables:
     - "{{firstAirDate|year}}"
 ```
 
+### Title text fallback (no logo)
+
+Use ImageMagick's `caption:` pseudo-format inside a group to render auto-wrapping, auto-scaling text. This is the recommended pattern when no logo is available:
+
+```yaml
+- name: "title-fallback"
+  condition: "!hasLogo"
+  args:
+    - "("
+    - "-size"
+    - "600x260"           # same footprint as your logo resize box
+    - "-background"
+    - "none"
+    - "-fill"
+    - "white"
+    - "-font"
+    - "{{templateResources}}/fonts/MyFont-Bold.otf"
+    - "caption:{{title}}"  # auto-wraps and scales down to fit the box
+    - ")"
+    - "-gravity"
+    - "south"
+    - "-geometry"
+    - "+0+175"
+    - "-composite"
+```
+
+`caption:` auto-reduces the font size until the text fits inside the `-size` canvas, so long titles wrap gracefully without overflow. `-annotate` does **not** wrap — avoid it for title text.
+
+---
+
 ### Avoid upscaling logos
 
 Use `>` flag to only shrink, never enlarge:
@@ -943,5 +978,6 @@ Posterama validates every `template.yml` at load time using a strict schema. Whe
 | `Invalid discriminator value` on a variable | `type` is not `expr` or `map` | Check spelling: only `type: expr` and `type: map` are valid |
 | `Template not found` | `template.yml` is missing or path is wrong | Confirm the file is at the root (Option A) or inside the named sub-directory (Option B) |
 | YAML parse error | Unquoted `#` colour value, bad indentation, or tab characters | Quote colour strings (`"#ffffff"`); use spaces not tabs |
+| Step silently skipped | Condition uses `and`, `or`, or `not` (not valid Jexl) | Replace with `&&`, `\|\|`, `!` — e.g. `isTv && !isEnded` |
 
 If your template silently produces a blank or unexpected output with no error, the most likely cause is a step condition that never evaluates to `true`, or an expression that returns `null` (which becomes an empty string in an arg). Use the step override panel in the editor to force-enable individual steps and isolate the issue.
