@@ -6,6 +6,8 @@ import { collectionMembers, mediaItems, plexCollections, posterMatches, seasonPo
 import { getCollectionDetails } from "@/lib/tmdb"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
+import { readdirSync } from "fs"
+import { SEASON_FILE_RE } from "@/lib/posters"
 
 export async function GET(
   _request: Request,
@@ -19,7 +21,7 @@ export async function GET(
 
     const sanitized = sanitizeTitlePath(title, folder.path)
     if (!sanitized.ok) return new NextResponse(null, { status: sanitized.status })
-    const { decodedTitle } = sanitized
+    const { decodedTitle, titleDir } = sanitized
 
     // 1. posterMatches row for this folder + title
     const matchRow = db
@@ -56,6 +58,25 @@ export async function GET(
       .where(and(eq(seasonPosterStates.folderId, id), eq(seasonPosterStates.dirTitle, decodedTitle)))
       .orderBy(asc(seasonPosterStates.seasonNumber))
       .all()
+
+    // Disk scan — detect SeasonNN.* files not already in DB
+    const dbSeasonNumbers = new Set(seasonRows.map((r) => r.seasonNumber))
+    let diskSeasons: { seasonNumber: number }[] = []
+    try {
+      const files = readdirSync(titleDir)
+      for (const f of files) {
+        if (!SEASON_FILE_RE.test(f)) continue
+        const m = /^Season(\d+)\./i.exec(f)
+        if (!m) continue
+        const num = parseInt(m[1]!, 10)
+        if (!isNaN(num) && !dbSeasonNumbers.has(num)) {
+          diskSeasons.push({ seasonNumber: num })
+          dbSeasonNumbers.add(num)
+        }
+      }
+    } catch {
+      // dir vanished or unreadable — non-fatal
+    }
 
     // Build a name lookup from mediaRow.seasons JSON
     const seasonNameMap = new Map<number, string>()
@@ -112,6 +133,21 @@ export async function GET(
       }
     }
 
+    const seasons = [
+      ...seasonRows.map((r) => ({
+        seasonNumber: r.seasonNumber,
+        name: seasonNameMap.get(r.seasonNumber) ?? null,
+        hasPoster: r.hasPoster,
+        tmdbVerified: true as const,
+      })),
+      ...diskSeasons.map((s) => ({
+        seasonNumber: s.seasonNumber,
+        name: null,
+        hasPoster: true,
+        tmdbVerified: false as const,
+      })),
+    ].sort((a, b) => a.seasonNumber - b.seasonNumber)
+
     const response = {
       dirTitle: decodedTitle,
       folderLabel: folder.label,
@@ -150,11 +186,7 @@ export async function GET(
               : [],
           }
         : null,
-      seasons: seasonRows.map((r) => ({
-        seasonNumber: r.seasonNumber,
-        name: seasonNameMap.get(r.seasonNumber) ?? null,
-        hasPoster: r.hasPoster,
-      })),
+      seasons,
       syncedAt: mediaRow?.syncedAt ?? null,
       collection: collectionRow
         ? {
