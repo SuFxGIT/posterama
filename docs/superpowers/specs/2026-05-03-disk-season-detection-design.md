@@ -82,6 +82,7 @@ try {
     const num = parseInt(m[1]!, 10)
     if (!isNaN(num) && !dbSeasonNumbers.has(num)) {
       diskSeasons.push({ seasonNumber: num })
+      dbSeasonNumbers.add(num)  // deduplicate: skip Season01.png if Season01.jpg already pushed
     }
   }
 } catch {
@@ -232,8 +233,13 @@ poster-editor-dialog
 | Case | Behaviour |
 |------|-----------|
 | Dir not readable (unmounted) | `readdirSync` throws → caught silently, disk seasons empty |
-| Season file with non-integer number (e.g. `SeasonABC.jpg`) | `parseInt` returns `NaN` → filtered out |
+| `titleDir` does not exist (folder in DB but never created on disk) | `readdirSync` throws (ENOENT) → caught silently, disk seasons empty |
+| Season file with non-integer number (e.g. `SeasonABC.jpg`) | Capture group matches digits only; `parseInt` returns `NaN` → filtered out |
+| Multiple files for same season number (e.g. `Season01.jpg` + `Season01.png`) | `dbSeasonNumbers.add(num)` after first push ensures the second file is skipped |
+| Subdirectory named `SeasonNN` (no extension) | `SEASON_FILE_RE` requires a `.` after the digits — bare directories are excluded |
 | Season 0 (specials) on disk | Included normally. `prev` starts at `0`, loop fills `gap = prev+1 .. s.seasonNumber - 1`. For S0: loop runs `gap = 1..0 - 1` = no iterations → no gap before it. S0 appears as the first item. |
 | Duplicate season number on disk and in DB | `!dbSeasonNumbers.has(s.seasonNumber)` filter deduplicates — DB row wins |
+| DB row for season with `hasPoster: false` (TMDB knows about it, no file yet) | `dbSeasonNumbers.has(N)` is true → disk entry skipped. DB row kept with `hasPoster: false, tmdbVerified: true`. |
 | Unmatched folder, no season files | `seasons = []` → `hasSeasonsForEditor = false` → no dropdown shown |
 | TV folder with no `folderType` prop passed | Falls back to `match?.mediaType === "tv"` — existing behaviour preserved |
+| `info` still loading (undefined) | `hasSeasonsForEditor = false` → dropdown hidden until data arrives |
