@@ -40,9 +40,9 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }))
 
-// NOTE: @/lib/posters is intentionally NOT mocked — the real SEASON_FILE_RE (/^Season\d+\./i)
-// is imported by the route and used directly in the disk-scan logic.
-// vitest (node env) can import it without issues since it's pure TypeScript constants.
+// NOTE: @/lib/posters is intentionally NOT mocked. The route uses an inline /^Season(\d+)\./i
+// regex (not SEASON_FILE_RE) for the disk scan — but posters.ts is pure TypeScript constants
+// with no heavy deps, so importing it in the node env would be safe anyway.
 
 import { readdirSync } from "fs"
 import { db, getAssetFolderById } from "@/lib/db"
