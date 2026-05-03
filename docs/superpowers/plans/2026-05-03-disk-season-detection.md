@@ -356,6 +356,7 @@ vi.mock("@/components/ui/select", () => ({
   ),
   SelectValue: () => null,
   SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SelectItem: ({ children, value }: { children: React.ReactNode; value: string }) => (
     <div role="option" data-value={value}>{children}</div>
   ),
@@ -618,11 +619,35 @@ Find `const isTv = info?.match?.mediaType === "tv"` (the only `isTv` declaration
 
 ---
 
-- [ ] **Step 9: Replace the dropdown item render**
+- [ ] **Step 9: Replace the dropdown render and fix SelectGroup**
 
-Find the `{info!.seasons.map((s) => (` block inside `<SelectContent>`. The current block is:
+**9a — Add `SelectGroup` to the import** (the `Select` import block at the top of the file):
+
+```ts
+// before:
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+// after:
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+```
+
+**9b — Replace the full `<SelectContent>` block.** Find (the only `<SelectContent>` in this component):
 
 ```tsx
+                <SelectContent>
+                  <SelectItem value="show">Show poster</SelectItem>
                   {info!.seasons.map((s) => (
                     <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
                       <span className="flex items-center gap-1.5">
@@ -635,34 +660,40 @@ Find the `{info!.seasons.map((s) => (` block inside `<SelectContent>`. The curre
                       </span>
                     </SelectItem>
                   ))}
+                </SelectContent>
 ```
 
-Replace it with:
+Replace with (all items wrapped in `SelectGroup` per shadcn composition rules):
 
 ```tsx
-                  {seasonDisplayList.map((s) =>
-                    s.type === "season" ? (
-                      <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
-                        <span className="flex items-center gap-1.5">
-                          {s.hasPoster ? (
-                            <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
-                          ) : (
-                            <XCircle className="size-3.5 text-destructive shrink-0" />
-                          )}
-                          {s.name ?? `Season ${s.seasonNumber}`}
-                          {s.tmdbVerified && (
-                            <Badge variant="secondary" className="ml-auto text-[10px]">TMDB</Badge>
-                          )}
-                        </span>
-                      </SelectItem>
-                    ) : (
-                      <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
-                        <span className="text-muted-foreground">
-                          Add Season {s.seasonNumber} poster
-                        </span>
-                      </SelectItem>
-                    )
-                  )}
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="show">Show poster</SelectItem>
+                    {seasonDisplayList.map((s) =>
+                      s.type === "season" ? (
+                        <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
+                          <span className="flex items-center gap-1.5">
+                            {s.hasPoster ? (
+                              <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
+                            ) : (
+                              <XCircle className="size-3.5 text-destructive shrink-0" />
+                            )}
+                            {s.name ?? `Season ${s.seasonNumber}`}
+                            {s.tmdbVerified && (
+                              <Badge variant="secondary" className="ml-auto text-[10px]">TMDB</Badge>
+                            )}
+                          </span>
+                        </SelectItem>
+                      ) : (
+                        <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
+                          <span className="text-muted-foreground">
+                            Add Season {s.seasonNumber} poster
+                          </span>
+                        </SelectItem>
+                      )
+                    )}
+                  </SelectGroup>
+                </SelectContent>
 ```
 
 ---
