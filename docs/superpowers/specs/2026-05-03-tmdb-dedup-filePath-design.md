@@ -5,19 +5,28 @@
 Two TMDB API routes merge results from multiple TMDB endpoints:
 
 - `app/api/tmdb/tv-images/route.ts` — combines `GET /tv/{id}/images` (show-level) with `GET /tv/{id}/season/{N}/images` (per-season). TMDB sometimes returns the same `file_path` in both responses (e.g. the main show poster also appears in season 1's poster list).
-- `app/api/tmdb/collection-images/route.ts` — combines `GET /collection/{id}/images` with `GET /movie/{id}/images` per member. TMDB sometimes includes the same `file_path` in both the collection-level and member-level responses.
+- `app/api/tmdb/collection-images/route.ts` — combines `GET /collection/{id}/images` with `GET /movie/{id}/images` per member. TMDB sometimes includes the same `file_path` in both the collection-level and member-level responses, and multiple members can share the same logo path.
 
 After merging, the combined arrays can contain entries with duplicate `filePath` values. The component renders these with `key={img.filePath}`, producing a React duplicate-key warning and potentially omitting or duplicating rendered items.
 
-Affected arrays:
-- `tv-images`: `posters` (show-level + per-season)
-- `collection-images`: `posters` and `backdrops` (collection-level + per-member), and `logos` (flatMapped across all member results — multiple members can return the same logo path)
+Affected arrays per route:
+
+| Route | Array | Source of duplicates |
+|-------|-------|----------------------|
+| `tv-images` | `posters` | show-level + per-season fetches |
+| `collection-images` | `posters` | collection-level + per-member fetches |
+| `collection-images` | `backdrops` | collection-level + per-member fetches |
+| `collection-images` | `logos` | flatMapped across all member fetches |
+
+`tv-images` backdrops and logos come from a single fetch (`showResult`) — no merge, no duplicates possible.
 
 ## Solution
 
-Add a `dedupeByFilePath` utility to `lib/tmdb-images.ts` and call it in both routes after merging. The first occurrence wins — show-level and collection-level results are placed first in the merged arrays, so those take priority over per-season / per-member results.
+Add `dedupeByFilePath` to `lib/tmdb-images.ts`. Call it in both routes after merging. The first occurrence wins — show-level and collection-level results are spread first, so they take priority over per-season / per-member duplicates.
 
 ### 1. `lib/tmdb-images.ts` — add utility
+
+Append after the existing `mapImages` function:
 
 ```ts
 /** Removes duplicate entries by filePath, keeping the first occurrence. */
@@ -31,50 +40,93 @@ export function dedupeByFilePath<T extends { filePath: string }>(images: T[]): T
 }
 ```
 
-### 2. `app/api/tmdb/tv-images/route.ts` — updated import and call site
+### 2. `app/api/tmdb/tv-images/route.ts`
 
-Updated import line (add `dedupeByFilePath`):
+**Line 7** — replace existing import:
 ```ts
+// before
+import { mapImages, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
+// after
 import { mapImages, sortByVoteDesc, dedupeByFilePath, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
 ```
 
-Updated response assembly (posters only — backdrops and logos in this route come from a single source and cannot contain cross-source duplicates):
+**Line 95** — replace `posters` line in the response object:
 ```ts
-posters: dedupeByFilePath([...sortByVoteDesc(showPosters), ...sortByVoteDesc(allSeasonPosters)]),
+// before
+    posters:   [...sortByVoteDesc(showPosters), ...sortByVoteDesc(allSeasonPosters)],
+// after
+    posters:   dedupeByFilePath([...sortByVoteDesc(showPosters), ...sortByVoteDesc(allSeasonPosters)]),
 ```
 
-### 3. `app/api/tmdb/collection-images/route.ts` — updated import and call sites
+Backdrops and logos are unchanged — they come from `showResult` only.
 
-Updated import line (add `dedupeByFilePath`):
+### 3. `app/api/tmdb/collection-images/route.ts`
+
+**Line 7** — replace existing import:
 ```ts
+// before
+import { mapImages, sortByVoteDesc, type TmdbImagesResponse } from "@/lib/tmdb-images"
+// after
 import { mapImages, sortByVoteDesc, dedupeByFilePath, type TmdbImagesResponse } from "@/lib/tmdb-images"
 ```
 
-Updated response assembly. Posters and backdrops merge collection-level and member-level results. Logos have no collection-level source (`fetchCollection` returns `logos: []`), but are flatMapped across all members and can contain the same path from different movies:
+**Lines 123–125** — replace all three lines in the response object:
 ```ts
-posters:   dedupeByFilePath([...sortByVoteDesc(collPosters),   ...sortByVoteDesc(memberPosters)]),
-backdrops: dedupeByFilePath([...sortByVoteDesc(collBackdrops), ...sortByVoteDesc(memberBackdrops)]),
-logos:     dedupeByFilePath(sortByVoteDesc(memberLogos)),
+// before
+    posters:   [...sortByVoteDesc(collPosters),   ...sortByVoteDesc(memberPosters)],
+    backdrops: [...sortByVoteDesc(collBackdrops), ...sortByVoteDesc(memberBackdrops)],
+    logos:     sortByVoteDesc(memberLogos),
+// after
+    posters:   dedupeByFilePath([...sortByVoteDesc(collPosters),   ...sortByVoteDesc(memberPosters)]),
+    backdrops: dedupeByFilePath([...sortByVoteDesc(collBackdrops), ...sortByVoteDesc(memberBackdrops)]),
+    logos:     dedupeByFilePath(sortByVoteDesc(memberLogos)),
 ```
+
+Note: `fetchCollection` returns `logos: []`, so collection-level logos never contribute — but logos are still deduped across member results for consistency.
 
 ## Testing
 
-`lib/tmdb-images.ts` is a pure utility module — unit test `dedupeByFilePath` directly:
+Test file: `lib/__tests__/tmdb-images.test.ts` — **already exists**, append a new `describe("dedupeByFilePath")` block. Test runner: `npm test` (vitest). File uses `// @vitest-environment node` header and `{ describe, it, expect }` from `"vitest"`.
 
-- Deduplicate an array where the second occurrence has a different `seasonNumber` — first entry is kept.
-- Empty array returns empty array.
-- Array with no duplicates is returned unchanged.
+Three cases:
 
-Test file: `lib/__tests__/tmdb-images.test.ts` (create new).
+```ts
+describe("dedupeByFilePath", () => {
+  it("keeps the first occurrence when filePath is duplicated", () => {
+    const imgs = [
+      { filePath: "/a.jpg", seasonNumber: null },
+      { filePath: "/a.jpg", seasonNumber: 1 },  // duplicate — different seasonNumber
+      { filePath: "/b.jpg", seasonNumber: null },
+    ]
+    expect(dedupeByFilePath(imgs)).toEqual([
+      { filePath: "/a.jpg", seasonNumber: null },
+      { filePath: "/b.jpg", seasonNumber: null },
+    ])
+  })
+
+  it("returns an empty array unchanged", () => {
+    expect(dedupeByFilePath([])).toEqual([])
+  })
+
+  it("returns an array with no duplicates unchanged", () => {
+    const imgs = [
+      { filePath: "/a.jpg" },
+      { filePath: "/b.jpg" },
+    ]
+    expect(dedupeByFilePath(imgs)).toEqual(imgs)
+  })
+})
+```
 
 ## Scope
 
-- `lib/tmdb-images.ts` — add utility + unit tests
-- `app/api/tmdb/tv-images/route.ts` — import + one call site change
-- `app/api/tmdb/collection-images/route.ts` — import + three call site changes (posters, backdrops, logos)
+- `lib/tmdb-images.ts` — add `dedupeByFilePath` utility
+- `lib/__tests__/tmdb-images.test.ts` — add `describe("dedupeByFilePath")` block (file already exists)
+- `app/api/tmdb/tv-images/route.ts` — import line + one response assembly line
+- `app/api/tmdb/collection-images/route.ts` — import line + three response assembly lines
 - No UI changes, no schema changes, no new API endpoints.
 
 ## Out of Scope
 
-- Deduplicating logos in `tv-images` — logos there come from a single source (`showResult?.logos`), no merge occurs.
-- Deduplicating in the component — the fix belongs at the merge point in the API routes, not as a defensive client-side workaround.
+- Deduplicating `tv-images` backdrops/logos — single-source, no merge, no duplicates possible.
+- Deduplicating in the component — fix belongs at the merge point in the routes.
