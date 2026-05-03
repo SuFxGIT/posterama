@@ -65,6 +65,10 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }))
 
+// NOTE: @/lib/posters is intentionally NOT mocked — the real SEASON_FILE_RE (/^Season\d+\./i)
+// is imported by the route and used directly in the disk-scan logic.
+// vitest (node env) can import it without issues since it's pure TypeScript constants.
+
 import { readdirSync } from "fs"
 import { db, getAssetFolderById } from "@/lib/db"
 import { sanitizeTitlePath } from "@/lib/api-utils"
@@ -498,8 +502,10 @@ describe("PosterEditorDialog — season dropdown display", () => {
 
     render(<PosterEditorDialog {...baseProps} />)
 
-    // The season Select trigger must not be present — no TV media type, no folderType
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+    // "Add Season N poster" text is unique to the season dropdown — absent means hasSeasonsForEditor is false.
+    // (Do NOT use queryByRole("combobox") — the template selector <Button role="combobox"> at line 586
+    //  of poster-editor-dialog.tsx is always in the DOM and would cause a false positive.)
+    expect(screen.queryByText(/Add Season \d+ poster/)).not.toBeInTheDocument()
   })
 })
 ```
@@ -607,7 +613,7 @@ Find `const isTv = info?.match?.mediaType === "tv"` (the only `isTv` declaration
     items.push({ type: "add", seasonNumber: prev + 1 })
 
     return items
-  }, [info, folderType])
+  }, [hasSeasonsForEditor, info, folderType])
 ```
 
 ---
