@@ -34,7 +34,7 @@ Updated import line (add `dedupeByFilePath`):
 import { mapImages, sortByVoteDesc, dedupeByFilePath, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
 ```
 
-Updated response assembly (posters only — backdrops and logos come from a single source and cannot contain cross-source duplicates):
+Updated response assembly (posters only — backdrops and logos in this route come from a single source and cannot contain cross-source duplicates):
 ```ts
 posters: dedupeByFilePath([...sortByVoteDesc(showPosters), ...sortByVoteDesc(allSeasonPosters)]),
 ```
@@ -46,10 +46,11 @@ Updated import line (add `dedupeByFilePath`):
 import { mapImages, sortByVoteDesc, dedupeByFilePath, type TmdbImagesResponse } from "@/lib/tmdb-images"
 ```
 
-Updated response assembly (both posters and backdrops can have cross-source duplicates):
+Updated response assembly (posters, backdrops, and logos all flatten across multiple member results and can contain duplicates):
 ```ts
 posters:   dedupeByFilePath([...sortByVoteDesc(collPosters),   ...sortByVoteDesc(memberPosters)]),
 backdrops: dedupeByFilePath([...sortByVoteDesc(collBackdrops), ...sortByVoteDesc(memberBackdrops)]),
+logos:     dedupeByFilePath(sortByVoteDesc(memberLogos)),
 ```
 
 ## Testing
@@ -71,5 +72,5 @@ Test file: `lib/__tests__/tmdb-images.test.ts` (create new).
 
 ## Out of Scope
 
-- Deduplicating logos — each source has a separate logos endpoint; cross-source logo duplication has not been observed.
+- Deduplicating logos in `tv-images` — logos there come from a single source (`showResult?.logos`), no merge occurs.
 - Deduplicating in the component — the fix belongs at the merge point in the API routes, not as a defensive client-side workaround.
