@@ -15,8 +15,8 @@
 **Skills:** none
 
 **Files:**
-- Modify: `lib/tmdb-images.ts`
-- Modify: `lib/__tests__/tmdb-images.test.ts`
+- Modify: `lib/tmdb-images.ts` (append at end of file)
+- Test: `lib/__tests__/tmdb-images.test.ts:3` (import line), append `describe` block at end
 
 - [ ] **Step 1: Update the import in the test file**
 
@@ -66,7 +66,7 @@ describe("dedupeByFilePath", () => {
 npm test -- lib/__tests__/tmdb-images.test.ts
 ```
 
-Expected: 3 failures referencing `dedupeByFilePath is not a function` (or similar — the import resolves but the export doesn't exist yet).
+Expected: test suite fails with `SyntaxError: The requested module '@/lib/tmdb-images' does not provide an export named 'dedupeByFilePath'` — ESM throws at module load time when a named import doesn't exist.
 
 - [ ] **Step 4: Add the utility to `lib/tmdb-images.ts`**
 
@@ -105,7 +105,8 @@ git commit -m "feat: add dedupeByFilePath utility to lib/tmdb-images"
 **Skills:** none
 
 **Files:**
-- Modify: `app/api/tmdb/tv-images/route.ts`
+- Modify: `app/api/tmdb/tv-images/route.ts:7` (import line)
+- Modify: `app/api/tmdb/tv-images/route.ts:95` (posters assembly)
 
 - [ ] **Step 1: Update the import (line 7)**
 
@@ -151,7 +152,8 @@ git commit -m "fix: dedup posters in tv-images route"
 **Skills:** none
 
 **Files:**
-- Modify: `app/api/tmdb/collection-images/route.ts`
+- Modify: `app/api/tmdb/collection-images/route.ts:7` (import line)
+- Modify: `app/api/tmdb/collection-images/route.ts:123-125` (response assembly)
 
 - [ ] **Step 1: Update the import (line 7)**
 
