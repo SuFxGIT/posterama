@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { and, eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { mediaItems } from "@/lib/schema"
-import { mapImages, sortByVoteDesc, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
+import { mapImages, sortByVoteDesc, dedupeByFilePath, type TmdbImage, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { logger } from "@/lib/logger"
 
 export async function GET(request: Request) {
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
   const allSeasonPosters = seasonResults.flat()
 
   const response: TmdbImagesResponse = {
-    posters:   [...sortByVoteDesc(showPosters), ...sortByVoteDesc(allSeasonPosters)],
+    posters:   dedupeByFilePath([...sortByVoteDesc(showPosters), ...sortByVoteDesc(allSeasonPosters)]),
     backdrops: sortByVoteDesc(showBackdrops),
     logos:     sortByVoteDesc(showLogos),
   }
