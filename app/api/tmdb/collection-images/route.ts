@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
 import { db, getSettings } from "@/lib/db"
 import { collectionMembers, plexCollections } from "@/lib/schema"
-import { mapImages, sortByVoteDesc, type TmdbImagesResponse } from "@/lib/tmdb-images"
+import { mapImages, sortByVoteDesc, dedupeByFilePath, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { getCollectionDetails } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 
@@ -120,9 +120,9 @@ export async function GET(request: Request) {
   const memberLogos    = memberResults.flatMap((r) => r?.logos     ?? [])
 
   const response: TmdbImagesResponse = {
-    posters:   [...sortByVoteDesc(collPosters),   ...sortByVoteDesc(memberPosters)],
-    backdrops: [...sortByVoteDesc(collBackdrops), ...sortByVoteDesc(memberBackdrops)],
-    logos:     sortByVoteDesc(memberLogos),
+    posters:   dedupeByFilePath([...sortByVoteDesc(collPosters),   ...sortByVoteDesc(memberPosters)]),
+    backdrops: dedupeByFilePath([...sortByVoteDesc(collBackdrops), ...sortByVoteDesc(memberBackdrops)]),
+    logos:     dedupeByFilePath(sortByVoteDesc(memberLogos)),
   }
 
   return NextResponse.json(response)
