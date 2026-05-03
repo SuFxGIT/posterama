@@ -694,7 +694,7 @@ export function PosterEditorDialog({
                     {seasonDisplayList.map((s) =>
                       s.type === "season" ? (
                         <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
-                          <span className="flex items-center gap-1.5">
+                          <span className="flex w-full items-center gap-1.5">
                             {s.hasPoster ? (
                               <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
                             ) : (
