@@ -36,6 +36,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -84,7 +85,7 @@ type PosterInfoResponse = {
     inProduction: boolean | null
     networks: { id: number; name: string }[]
   } | null
-  seasons: { seasonNumber: number; name: string | null; hasPoster: boolean }[]
+  seasons: { seasonNumber: number; name: string | null; hasPoster: boolean; tmdbVerified: boolean }[]
   syncedAt: number | null
 }
 
@@ -100,6 +101,7 @@ type PosterEditorDialogProps = {
   onOpenChange: (open: boolean) => void
   folderId: string
   dirTitle: string
+  folderType?: "movie" | "tv" | "collection"
 }
 
 type UploadCardProps = {
@@ -244,6 +246,7 @@ export function PosterEditorDialog({
   onOpenChange,
   folderId,
   dirTitle,
+  folderType,
 }: PosterEditorDialogProps) {
   const { refreshCard } = usePosterLoading()
   const queryClient = useQueryClient()
@@ -301,7 +304,7 @@ export function PosterEditorDialog({
 
   React.useEffect(() => {
     clearPreviewIfPreviewed()
-    setCrop({ x: 0, y: 0 })
+    setCrop((p) => (p.x === 0 && p.y === 0 ? p : { x: 0, y: 0 }))
     setZoom(1)
     setCroppedAreaPixels(null)
   }, [selectedImage, clearPreviewIfPreviewed])
@@ -416,9 +419,31 @@ export function PosterEditorDialog({
       : movieImagesLoading
 
   const hasSeasonsForEditor =
-    info?.match?.mediaType === "tv" && (info?.seasons.length ?? 0) > 0
+    !!info && (info.match?.mediaType === "tv" || folderType === "tv")
 
   const isTv = info?.match?.mediaType === "tv"
+
+  const seasonDisplayList = React.useMemo(() => {
+    if (!hasSeasonsForEditor || !info) return []
+
+    const existing = info.seasons
+    const items: Array<
+      | { type: "season"; seasonNumber: number; name: string | null; hasPoster: boolean; tmdbVerified: boolean }
+      | { type: "add"; seasonNumber: number }
+    > = []
+
+    let prev = 0
+    for (const s of existing) {
+      for (let gap = prev + 1; gap < s.seasonNumber; gap++) {
+        items.push({ type: "add", seasonNumber: gap })
+      }
+      items.push({ type: "season", ...s })
+      prev = s.seasonNumber
+    }
+    items.push({ type: "add", seasonNumber: prev + 1 })
+
+    return items
+  }, [hasSeasonsForEditor, info, folderType])
 
   const { data: templatesData, isLoading: templatesLoading } = useQuery({
     queryKey: ["templates"],
@@ -664,19 +689,32 @@ export function PosterEditorDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="show">Show poster</SelectItem>
-                  {info!.seasons.map((s) => (
-                    <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
-                      <span className="flex items-center gap-1.5">
-                        {s.hasPoster ? (
-                          <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
-                        ) : (
-                          <XCircle className="size-3.5 text-destructive shrink-0" />
-                        )}
-                        {s.name ?? `Season ${s.seasonNumber}`}
-                      </span>
-                    </SelectItem>
-                  ))}
+                  <SelectGroup>
+                    <SelectItem value="show">Show poster</SelectItem>
+                    {seasonDisplayList.map((s) =>
+                      s.type === "season" ? (
+                        <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
+                          <span className="flex items-center gap-1.5">
+                            {s.hasPoster ? (
+                              <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
+                            ) : (
+                              <XCircle className="size-3.5 text-destructive shrink-0" />
+                            )}
+                            {s.name ?? `Season ${s.seasonNumber}`}
+                            {s.tmdbVerified && (
+                              <Badge variant="secondary" className="ml-auto text-[10px]">TMDB</Badge>
+                            )}
+                          </span>
+                        </SelectItem>
+                      ) : (
+                        <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
+                          <span className="text-muted-foreground">
+                            Add Season {s.seasonNumber} poster
+                          </span>
+                        </SelectItem>
+                      )
+                    )}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
             )}
