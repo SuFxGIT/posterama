@@ -86,7 +86,17 @@ Note: `fetchCollection` returns `logos: []`, so collection-level logos never con
 
 ## Testing
 
-Test file: `lib/__tests__/tmdb-images.test.ts` — **already exists**, append a new `describe("dedupeByFilePath")` block. Test runner: `npm test` (vitest). File uses `// @vitest-environment node` header and `{ describe, it, expect }` from `"vitest"`.
+Test file: `lib/__tests__/tmdb-images.test.ts` — **already exists**. Test runner: `npm test` (vitest).
+
+**Line 3** — extend the existing import to add `dedupeByFilePath`:
+```ts
+// before
+import { mapImage, sortByVoteDesc, mapImages } from "@/lib/tmdb-images"
+// after
+import { mapImage, sortByVoteDesc, mapImages, dedupeByFilePath } from "@/lib/tmdb-images"
+```
+
+Then append a new `describe("dedupeByFilePath")` block at the end of the file:
 
 Three cases:
 
