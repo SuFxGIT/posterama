@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest"
-import { mapImage, sortByVoteDesc, mapImages } from "@/lib/tmdb-images"
+import { mapImage, sortByVoteDesc, mapImages, dedupeByFilePath } from "@/lib/tmdb-images"
 
 describe("mapImage", () => {
   it("maps all fields with seasonNumber null by default", () => {
@@ -103,5 +103,31 @@ describe("mapImages", () => {
 
   it("returns empty array for empty input", () => {
     expect(mapImages([])).toEqual([])
+  })
+})
+
+describe("dedupeByFilePath", () => {
+  it("keeps the first occurrence when filePath is duplicated", () => {
+    const imgs = [
+      { filePath: "/a.jpg", seasonNumber: null },
+      { filePath: "/a.jpg", seasonNumber: 1 },  // duplicate — different seasonNumber
+      { filePath: "/b.jpg", seasonNumber: null },
+    ]
+    expect(dedupeByFilePath(imgs)).toEqual([
+      { filePath: "/a.jpg", seasonNumber: null },
+      { filePath: "/b.jpg", seasonNumber: null },
+    ])
+  })
+
+  it("returns an empty array unchanged", () => {
+    expect(dedupeByFilePath([])).toEqual([])
+  })
+
+  it("returns an array with no duplicates unchanged", () => {
+    const imgs = [
+      { filePath: "/a.jpg" },
+      { filePath: "/b.jpg" },
+    ]
+    expect(dedupeByFilePath(imgs)).toEqual(imgs)
   })
 })

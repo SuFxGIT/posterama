@@ -48,3 +48,13 @@ export function mapImages(
     .filter(r => !String(r.file_path ?? "").toLowerCase().endsWith(".svg"))
     .map(r => mapImage(r, seasonNumber))
 }
+
+/** Removes duplicate entries by filePath, keeping the first occurrence. */
+export function dedupeByFilePath<T extends { filePath: string }>(images: T[]): T[] {
+  const seen = new Set<string>()
+  return images.filter((i) => {
+    if (seen.has(i.filePath)) return false
+    seen.add(i.filePath)
+    return true
+  })
+}
