@@ -128,6 +128,8 @@ const seasons = [
 
 **File:** `components/poster-editor-dialog.tsx`
 
+`info` is the result of `useQuery<PosterInfoResponse>` — the parsed JSON from the `/info` route. It is `undefined` while loading and populated once the fetch resolves.
+
 Current:
 ```ts
 const hasSeasonsForEditor =
