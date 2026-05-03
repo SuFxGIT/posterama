@@ -7,7 +7,6 @@ import { getCollectionDetails } from "@/lib/tmdb"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 import { readdirSync } from "fs"
-import { SEASON_FILE_RE } from "@/lib/posters"
 
 export async function GET(
   _request: Request,
@@ -61,11 +60,10 @@ export async function GET(
 
     // Disk scan — detect SeasonNN.* files not already in DB
     const dbSeasonNumbers = new Set(seasonRows.map((r) => r.seasonNumber))
-    let diskSeasons: { seasonNumber: number }[] = []
+    const diskSeasons: { seasonNumber: number }[] = []
     try {
       const files = readdirSync(titleDir)
       for (const f of files) {
-        if (!SEASON_FILE_RE.test(f)) continue
         const m = /^Season(\d+)\./i.exec(f)
         if (!m) continue
         const num = parseInt(m[1]!, 10)
@@ -74,8 +72,8 @@ export async function GET(
           dbSeasonNumbers.add(num)
         }
       }
-    } catch {
-      // dir vanished or unreadable — non-fatal
+    } catch (err) {
+      logger.warn({ msg: "season_disk_scan_failed", titleDir, err: err instanceof Error ? err.message : String(err) })
     }
 
     // Build a name lookup from mediaRow.seasons JSON

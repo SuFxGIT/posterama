@@ -138,7 +138,7 @@ describe("GET /api/asset-folders/[id]/posters/[title]/info — season detection"
     expect(seasons[0]).toMatchObject({ seasonNumber: 1, tmdbVerified: true })
   })
 
-  it("ENOENT from readdirSync is swallowed — response is 200 with empty seasons", async () => {
+  it("readdirSync errors are swallowed — response is still 200 with empty seasons", async () => {
     vi.mocked(readdirSync).mockImplementation(() => {
       throw Object.assign(new Error("ENOENT"), { code: "ENOENT" })
     })
