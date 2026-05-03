@@ -14,7 +14,8 @@ export type PosterItem = {
 export const POSTER_FILENAMES = ["poster.jpg", "poster.jpeg", "poster.png", "poster.webp"] as const
 
 // Matches season poster filenames (e.g. Season01.webp, Season1.jpg, Season02.png).
-export const SEASON_FILE_RE = /^Season\d+\./i
+// Capture group 1 contains the digit string (e.g. "01") for season-number extraction.
+export const SEASON_FILE_RE = /^Season(\d+)\./i
 
 export const THUMB_W = 200
 export const THUMB_H = 300 // 2:3 poster ratio

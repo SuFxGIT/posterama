@@ -443,7 +443,7 @@ export function PosterEditorDialog({
     items.push({ type: "add", seasonNumber: prev + 1 })
 
     return items
-  }, [hasSeasonsForEditor, info, folderType])
+  }, [hasSeasonsForEditor, info])
 
   const { data: templatesData, isLoading: templatesLoading } = useQuery({
     queryKey: ["templates"],

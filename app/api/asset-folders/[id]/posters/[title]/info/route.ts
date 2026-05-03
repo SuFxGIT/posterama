@@ -6,6 +6,7 @@ import { collectionMembers, mediaItems, plexCollections, posterMatches, seasonPo
 import { getCollectionDetails } from "@/lib/tmdb"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
+import { SEASON_FILE_RE } from "@/lib/posters"
 import { readdirSync } from "fs"
 
 export async function GET(
@@ -64,7 +65,7 @@ export async function GET(
     try {
       const files = readdirSync(titleDir)
       for (const f of files) {
-        const m = /^Season(\d+)\./i.exec(f)
+        const m = SEASON_FILE_RE.exec(f)
         if (!m) continue
         const num = parseInt(m[1]!, 10)
         if (!isNaN(num) && !dbSeasonNumbers.has(num)) {
