@@ -56,18 +56,25 @@ Both the route and the client type (`PosterInfoResponse` in `poster-editor-dialo
 
 **File:** `app/api/asset-folders/[id]/posters/[title]/info/route.ts`
 
-After the existing `seasonRows` query, add a disk scan:
+**Step 1 — add imports at the top of the file:**
 
 ```ts
 import { readdirSync } from "fs"
 import { SEASON_FILE_RE } from "@/lib/posters"
 ```
 
-Also destructure `titleDir` from the existing `sanitized` result (it is already validated against path-traversal by `sanitizeTitlePath` — do not recompute with `join`):
+**Step 2 — extend the existing `sanitized` destructure** (the line already exists; add `titleDir`):
 
 ```ts
+// before:
+const { decodedTitle } = sanitized
+// after:
 const { decodedTitle, titleDir } = sanitized
 ```
+
+`titleDir` equals `join(folder.path, decodedTitle)` and is already path-traversal-safe. Do not recompute it with `join`.
+
+**Step 3 — add the disk scan immediately after the existing `seasonRows` query:**
 
 ```ts
 // Disk scan — detect SeasonNN.* files not already in DB
@@ -92,9 +99,11 @@ try {
 }
 ```
 
-Note: extraction uses a dedicated capture group regex rather than relying on `parseInt`'s lenient parsing. `SEASON_FILE_RE` guards the filter; the capture group extracts the number precisely.
+`SEASON_FILE_RE` is `/^Season\d+\./i` — it requires a `.` after the digits, so bare subdirectory names like `Season01` are not matched. The capture group regex `(/^Season(\d+)\./i)` extracts the digits precisely; `parseInt` is only called on the captured digit string.
 
-The `seasons` array in the response is then assembled by merging:
+**Step 4 — replace the existing `seasons` array in the response body** with the merged, sorted list.
+
+`seasonNameMap` already exists in the route (built from `mediaRow.seasons` JSON) — no change to that code. Replace only the `seasons` array construction:
 
 ```ts
 const seasons = [
@@ -106,8 +115,8 @@ const seasons = [
   })),
   ...diskSeasons.map((s) => ({
     seasonNumber: s.seasonNumber,
-    name: null,
-    hasPoster: true,  // only added when file exists on disk
+    name: null,        // no TMDB name for disk-only seasons
+    hasPoster: true,   // entry only exists because the file was found on disk
     tmdbVerified: false,
   })),
 ].sort((a, b) => a.seasonNumber - b.seasonNumber)
@@ -155,9 +164,7 @@ Only one call site: `components/poster-grid.tsx` (line ~368). Already has `folde
 
 **File:** `components/poster-editor-dialog.tsx`
 
-The dropdown currently renders `info.seasons` as `<SelectItem>` entries. Replace that rendering logic with a computed list that includes gaps and the next-season item.
-
-**Compute the display list** (pure derived value, no state):
+**Step 1 — add `seasonDisplayList` memo** immediately after the existing `hasSeasonsForEditor` and `isTv` constants:
 
 ```ts
 const seasonDisplayList = React.useMemo(() => {
@@ -178,27 +185,50 @@ const seasonDisplayList = React.useMemo(() => {
     items.push({ type: "season", ...s })
     prev = s.seasonNumber
   }
-  // Always append next-season add item
+  // Always append next-season add item after the last known season
   items.push({ type: "add", seasonNumber: prev + 1 })
 
   return items
 }, [info, folderType])
 ```
 
-Deps are `[info, folderType]` — the two reactive values `hasSeasonsForEditor` depends on. Avoids including a derived constant as a dep.
+Deps are `[info, folderType]` — the two values `hasSeasonsForEditor` depends on. `hasSeasonsForEditor` itself is a derived boolean; it must not be listed as a dep.
 
-**Render inside the existing `<Select>` / `<SelectContent>`:**
+**Step 2 — replace the existing `info!.seasons.map(...)` block** inside `<SelectContent>` with `seasonDisplayList.map(...)`.
 
-The existing `<SelectItem value="show">Show poster</SelectItem>` at the top of the dropdown is **unchanged**. `seasonDisplayList` items are rendered after it:
+The existing `<SelectItem value="show">Show poster</SelectItem>` at the top of `<SelectContent>` is **unchanged** — keep it as-is above the new map.
 
-- `type: "season"` → `<SelectItem value={String(s.seasonNumber)}>` — existing `CheckCircle2`/`XCircle` icon + season name or `"Season N"` + TMDB badge if `s.tmdbVerified`
-- `type: "add"` → `<SelectItem value={String(s.seasonNumber)}>` — dimmed label `"Add Season N poster"`, no icon
+Render each item as follows:
 
-Selecting any item (existing or "add") calls `setSelectedSeasonNumber(N)` — the upload card and save route handle everything from there unchanged.
+```tsx
+{seasonDisplayList.map((s) =>
+  s.type === "season" ? (
+    <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
+      <span className="flex items-center gap-1.5">
+        {s.hasPoster ? (
+          <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
+        ) : (
+          <XCircle className="size-3.5 text-destructive shrink-0" />
+        )}
+        {s.name ?? `Season ${s.seasonNumber}`}
+        {s.tmdbVerified && (
+          <Badge variant="secondary" className="ml-auto text-[10px]">TMDB</Badge>
+        )}
+      </span>
+    </SelectItem>
+  ) : (
+    <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
+      <span className="text-muted-foreground">
+        Add Season {s.seasonNumber} poster
+      </span>
+    </SelectItem>
+  )
+)}
+```
 
-**TMDB badge:** `<Badge variant="secondary" className="ml-auto text-[10px]">TMDB</Badge>` rendered inline after the season name, only when `tmdbVerified: true`.
+Selecting any item — whether `type: "season"` or `type: "add"` — calls `setSelectedSeasonNumber(Number(v))` via the existing `onValueChange` handler. No change to `onValueChange`.
 
-**`isTv` variable** — currently `const isTv = info?.match?.mediaType === "tv"`. This gates `seasonImagesFilter` in `filteredImages`, which filters TMDB image results. For unmatched TV folders there are no TMDB images, so `isTv = false` there is correct and intentional — no change needed.
+**`isTv` variable** — currently `const isTv = info?.match?.mediaType === "tv"`. This gates `seasonImagesFilter` in `filteredImages`, which filters TMDB image results by season. For unmatched TV folders `isTv` will be `false`, which is correct — there are no TMDB images to filter. Do not change `isTv`.
 
 ---
 
@@ -207,7 +237,7 @@ Selecting any item (existing or "add") calls `setSelectedSeasonNumber(N)` — th
 ```
 /info route
   └── seasonPosterStates rows  → tmdbVerified: true
-  └── readdirSync(dirPath)     → filter SEASON_FILE_RE → tmdbVerified: false
+  └── readdirSync(titleDir)    → filter SEASON_FILE_RE → tmdbVerified: false
   └── merge + sort → seasons[]
 
 poster-editor-dialog
@@ -239,7 +269,7 @@ poster-editor-dialog
 | Season file with non-integer number (e.g. `SeasonABC.jpg`) | Capture group matches digits only; `parseInt` returns `NaN` → filtered out |
 | Multiple files for same season number (e.g. `Season01.jpg` + `Season01.png`) | `dbSeasonNumbers.add(num)` after first push ensures the second file is skipped |
 | Subdirectory named `SeasonNN` (no extension) | `SEASON_FILE_RE` requires a `.` after the digits — bare directories are excluded |
-| Season 0 (specials) on disk | Included normally. `prev` starts at `0`, loop fills `gap = prev+1 .. s.seasonNumber - 1`. For S0: loop runs `gap = 1..0 - 1` = no iterations → no gap before it. S0 appears as the first item. |
+| Season 0 (specials) on disk | Included normally — `prev` starts at `0` so no gap is inserted before it. S0 appears as the first item. |
 | Duplicate season number on disk and in DB | `!dbSeasonNumbers.has(s.seasonNumber)` filter deduplicates — DB row wins |
 | DB row for season with `hasPoster: false` (TMDB knows about it, no file yet) | `dbSeasonNumbers.has(N)` is true → disk entry skipped. DB row kept with `hasPoster: false, tmdbVerified: true`. |
 | Unmatched folder, no season files | `seasons = []` → `hasSeasonsForEditor = false` → no dropdown shown |
