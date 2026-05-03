@@ -293,6 +293,5 @@ The cases below are split into two groups. **Handled** cases are covered by the 
 
 | Case | Why it is accepted |
 |------|--------------------|
-| `hasPoster: false` XCircle icon persists after saving a season poster (DB-backed seasons) | `seasonPosterStates.hasPoster` is only updated by library sync, not by the save route. The icon stays stale until the next sync. This is a pre-existing limitation shared by all save actions — out of scope. |
 | New season files placed on disk while the dialog is already open / data is cached | `staleTime: Infinity` on the info query prevents automatic refetch. Files written externally (not through this dialog) are only visible after the existing `saveMutation` cache invalidation fires or the user refreshes the page. No change needed. |
 | Very large season number on disk (e.g. `Season9999.jpg`) | Gap-filling generates up to N−1 "Add Season N" items. Self-hosted app; users are not expected to create such files. No mitigation is needed. |
