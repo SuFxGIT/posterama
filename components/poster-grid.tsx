@@ -370,7 +370,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           onOpenChange={(open) => { if (!open) setEditPosterTitle(null) }}
           folderId={folderId}
           dirTitle={editPosterTitle}
-
+          folderType={folderType}
         />
       )}
       </div>
