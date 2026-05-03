@@ -271,19 +271,28 @@ poster-editor-dialog
 
 ## Edge Cases
 
-| Case | Behaviour |
-|------|-----------|
-| Dir not readable (unmounted) | `readdirSync` throws → caught silently, disk seasons empty |
-| `titleDir` does not exist (folder in DB but never created on disk) | `readdirSync` throws (ENOENT) → caught silently, disk seasons empty |
-| Season file with non-integer number (e.g. `SeasonABC.jpg`) | Capture group matches digits only; `parseInt` returns `NaN` → filtered out |
-| Multiple files for same season number (e.g. `Season01.jpg` + `Season01.png`) | `dbSeasonNumbers.add(num)` after first push ensures the second file is skipped |
-| Subdirectory named `SeasonNN` (no extension) | `SEASON_FILE_RE` requires a `.` after the digits — bare directories are excluded |
-| Season 0 (specials) on disk | Included normally — `prev` starts at `0` so no gap is inserted before it. S0 appears as the first item. |
-| Duplicate season number on disk and in DB | `!dbSeasonNumbers.has(s.seasonNumber)` filter deduplicates — DB row wins |
-| DB row for season with `hasPoster: false` (TMDB knows about it, no file yet) | `dbSeasonNumbers.has(N)` is true → disk entry skipped. DB row kept with `hasPoster: false, tmdbVerified: true`. |
-| `hasPoster: false` icon after saving a season poster (DB-backed seasons) | `seasonPosterStates.hasPoster` is only updated by library sync, not by the save route. The XCircle icon stays until the next sync. This is a pre-existing limitation — out of scope. |
-| Season files placed on disk while dialog cache is live | `staleTime: Infinity` means the info query does not refetch on dialog reopen if data is already cached. New disk files are only visible after the cache is invalidated (`saveMutation` calls `invalidateQueries` when `selectedSeasonNumber !== null`) or the page is refreshed. |
-| Very large season number on disk (e.g. `Season9999.jpg`) | Gap-filling would generate up to 9998 "Add Season N" items in the dropdown. Users are not expected to create such files; no mitigation is needed for this self-hosted app. |
-| Unmatched folder, no season files yet | `seasons = []` → `seasonDisplayList = [{ type: "add", seasonNumber: 1 }]` → dropdown shows "Add Season 1 poster" |
-| TV folder with no `folderType` prop passed | Falls back to `match?.mediaType === "tv"` — existing behaviour preserved |
-| `info` still loading (undefined) | `!!info` is `false` → `hasSeasonsForEditor = false` → dropdown hidden until data arrives |
+The cases below are split into two groups. **Handled** cases are covered by the design code in the sections above — the plan writer must implement exactly that code and the case is automatically covered. **Accepted limitations** require no code change; they are documented so the plan writer does not add unasked-for mitigations.
+
+### Handled — covered by the design code above
+
+| Case | How it is handled |
+|------|-------------------|
+| Dir not readable (unmounted drive) | `try/catch` around `readdirSync` — throws silently, `diskSeasons` stays empty |
+| `titleDir` does not exist (ENOENT — folder in DB but never created on disk) | Same `try/catch` — ENOENT is caught, `diskSeasons` stays empty |
+| Season file with non-integer number (e.g. `SeasonABC.jpg`) | Capture group `/^Season(\d+)\./i` matches digits only; `parseInt` returns `NaN` → `!isNaN(num)` guard filters it out |
+| Multiple files for the same season number (e.g. `Season01.jpg` + `Season01.png`) | `dbSeasonNumbers.add(num)` after the first push means the second file fails the `!dbSeasonNumbers.has(num)` check and is skipped |
+| Subdirectory named `SeasonNN` with no extension | `SEASON_FILE_RE` is `/^Season\d+\./i` — requires a `.` after the digits, so bare directory names are excluded |
+| Season 0 (specials) on disk | `prev` starts at `0`, so the gap-fill loop (`for gap = prev+1; gap < s.seasonNumber`) produces no items before S0. S0 appears as the first entry. |
+| Season number present on disk and in DB (dedup) | `!dbSeasonNumbers.has(num)` — the disk entry is skipped entirely, the DB row wins |
+| DB row for a season TMDB knows about but with no file yet (`hasPoster: false`) | `dbSeasonNumbers.has(N)` is `true` from the initial set population → disk entry skipped, DB row kept as-is with `hasPoster: false, tmdbVerified: true` |
+| Unmatched TV folder with no season files yet | `seasons = []` from the route → `seasonDisplayList` loop exits immediately → the trailing `items.push({ type: "add", seasonNumber: 1 })` produces a single "Add Season 1 poster" entry |
+| TV folder with no `folderType` prop passed (backward compat) | `hasSeasonsForEditor` uses `||` — if `folderType` is `undefined`, the check falls back to `info.match?.mediaType === "tv"`, preserving existing behaviour |
+| `info` still loading (`undefined`) | `!!info` is `false` → `hasSeasonsForEditor = false` → the season dropdown is hidden until the fetch resolves |
+
+### Accepted limitations — no code change needed
+
+| Case | Why it is accepted |
+|------|--------------------|
+| `hasPoster: false` XCircle icon persists after saving a season poster (DB-backed seasons) | `seasonPosterStates.hasPoster` is only updated by library sync, not by the save route. The icon stays stale until the next sync. This is a pre-existing limitation shared by all save actions — out of scope. |
+| New season files placed on disk while the dialog is already open / data is cached | `staleTime: Infinity` on the info query prevents automatic refetch. Files written externally (not through this dialog) are only visible after the existing `saveMutation` cache invalidation fires or the user refreshes the page. No change needed. |
+| Very large season number on disk (e.g. `Season9999.jpg`) | Gap-filling generates up to N−1 "Add Season N" items. Self-hosted app; users are not expected to create such files. No mitigation is needed. |
