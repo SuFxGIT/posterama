@@ -336,7 +336,7 @@ git commit -m "feat: /info route — merge disk seasons with DB, add tmdbVerifie
 - Modify: `components/poster-editor-dialog.tsx`
 - Create: `components/__tests__/poster-editor-season-display.test.tsx`
 
-The component is large with many hooks. Tests mock the shadcn `Select` family with simple HTML equivalents so SelectItem children are always in the DOM (no Radix portal/open-state issues). `useQuery` is mocked to return controlled `PosterInfoResponse` data.
+The component is large with many hooks. Tests mock the shadcn `Select` family with simple HTML equivalents so SelectItem children are always in the DOM (no Radix portal/open-state issues). `useQuery` is mocked to return controlled `PosterInfoResponse` data. A `beforeAll` block stubs `ResizeObserver` and `scrollIntoView` which jsdom 29 omits (Radix ScrollArea and Select use them in effects — without stubs the suite crashes before any assertion).
 
 ---
 
@@ -345,7 +345,7 @@ The component is large with many hooks. Tests mock the shadcn `Select` family wi
 ```tsx
 // @vitest-environment jsdom
 import * as React from "react"
-import { vi, describe, it, expect, beforeEach } from "vitest"
+import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 
 // Mock shadcn Select so items render as plain HTML (no Radix portal or open-state needed)
@@ -425,6 +425,17 @@ const baseProps = {
   folderId: "f1",
   dirTitle: "The Wire (2002)",
 }
+
+beforeAll(() => {
+  // jsdom 29 does not implement ResizeObserver (used by Radix ScrollArea inside DialogContent)
+  // or scrollIntoView (used by Radix Select). Stub both so tests don't crash before any assertion.
+  global.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Element.prototype.scrollIntoView = () => {}
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
