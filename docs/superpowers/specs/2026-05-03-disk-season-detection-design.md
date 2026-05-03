@@ -20,7 +20,7 @@ The underlying data already exists on disk (`Season01.jpg`, `Season02.webp`, etc
 ## Goal
 
 1. For **all** TV-type folders (matched or not), derive season entries from disk alongside the DB
-2. Show the season dropdown for any TV-type folder once `info` has loaded, regardless of whether any season files already exist
+2. Show the season dropdown for any TV-type folder, regardless of whether any season files already exist
 3. Fill gaps in the sequence with "Add Season N" items in the dropdown
 4. Always offer "Add Season N+1" at the bottom of the list
 5. Mark TMDB-verified seasons with a badge in the dropdown
