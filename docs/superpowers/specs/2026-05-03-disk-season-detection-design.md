@@ -82,7 +82,9 @@ try {
     const num = parseInt(m[1]!, 10)
     if (!isNaN(num) && !dbSeasonNumbers.has(num)) {
       diskSeasons.push({ seasonNumber: num })
-      dbSeasonNumbers.add(num)  // deduplicate: skip Season01.png if Season01.jpg already pushed
+      // Prevent a second file for the same season number (e.g. Season01.png after Season01.jpg)
+      // from producing a duplicate diskSeasons entry.
+      dbSeasonNumbers.add(num)
     }
   }
 } catch {
