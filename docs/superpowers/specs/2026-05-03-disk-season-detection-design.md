@@ -154,7 +154,7 @@ const hasSeasonsForEditor =
   (info?.seasons.length ?? 0) > 0
 ```
 
-The dropdown only appears once `seasons.length > 0`. An unmatched TV folder with no season files yet shows no dropdown — upload the first season poster directly via the main upload card, then the dropdown appears on the next info fetch.
+The dropdown only appears once `seasons.length > 0`. For an unmatched TV folder with no season files yet, there is no way to create the first season poster from within the dialog — the upload card always saves `poster.jpg` (the main poster), not a season file. The first season file must arrive externally: manual file placement on disk, or a library sync for matched folders. Once at least one season file exists on disk and the info cache is fresh, the dropdown appears.
 
 Only one call site: `components/poster-grid.tsx` (line ~368). Already has `folderType` in scope from its own props — add `folderType={folderType}` to the `<PosterEditorDialog>` JSX.
 
@@ -272,6 +272,9 @@ poster-editor-dialog
 | Season 0 (specials) on disk | Included normally — `prev` starts at `0` so no gap is inserted before it. S0 appears as the first item. |
 | Duplicate season number on disk and in DB | `!dbSeasonNumbers.has(s.seasonNumber)` filter deduplicates — DB row wins |
 | DB row for season with `hasPoster: false` (TMDB knows about it, no file yet) | `dbSeasonNumbers.has(N)` is true → disk entry skipped. DB row kept with `hasPoster: false, tmdbVerified: true`. |
+| `hasPoster: false` icon after saving a season poster (DB-backed seasons) | `seasonPosterStates.hasPoster` is only updated by library sync, not by the save route. The XCircle icon stays until the next sync. This is a pre-existing limitation — out of scope. |
+| Season files placed on disk while dialog cache is live | `staleTime: Infinity` means the info query does not refetch on dialog reopen if data is already cached. New disk files are only visible after the cache is invalidated (`saveMutation` calls `invalidateQueries` when `selectedSeasonNumber !== null`) or the page is refreshed. |
+| Very large season number on disk (e.g. `Season9999.jpg`) | Gap-filling would generate up to 9998 "Add Season N" items in the dropdown. Users are not expected to create such files; no mitigation is needed for this self-hosted app. |
 | Unmatched folder, no season files | `seasons = []` → `hasSeasonsForEditor = false` → no dropdown shown |
 | TV folder with no `folderType` prop passed | Falls back to `match?.mediaType === "tv"` — existing behaviour preserved |
 | `info` still loading (undefined) | `hasSeasonsForEditor = false` → dropdown hidden until data arrives |
