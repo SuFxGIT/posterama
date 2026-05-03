@@ -7,13 +7,13 @@
 
 ## Problem
 
-The season dropdown in the poster editor only appears when `info.match.mediaType === "tv"` AND `info.seasons.length > 0`. Seasons come exclusively from `seasonPosterStates` DB rows, which are populated by TMDB sync.
+The poster editor (`components/poster-editor-dialog.tsx`) shows a season dropdown that lets users select which season's poster to upload. The dropdown is gated on two conditions: the folder must be matched to a TV show in TMDB, and at least one season must exist in the `seasonPosterStates` DB table (which is populated only by TMDB sync).
 
 This means:
-- **Unmatched TV folders** (fan edits, foreign titles, manually created dirs) — no dropdown at all
-- **Matched TV folders with extra seasons** not yet in TMDB (user adding S4 before TMDB has it) — the gap season is invisible, no way to upload a poster for it
+- **Unmatched TV folders** (fan edits, foreign titles, manually created dirs) — no dropdown at all, no way to upload season posters
+- **Matched TV folders with extra seasons** not yet in TMDB (e.g. user adding S4 before TMDB has it) — the gap season is invisible, no way to upload a poster for it
 
-The underlying data already exists on disk (`Season01.jpg`, `Season02.webp`, etc.) — it just isn't surfaced.
+Season files already exist on disk (`Season01.jpg`, `Season02.webp`, etc.) — they just aren't surfaced in the editor.
 
 ---
 
