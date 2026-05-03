@@ -21,9 +21,8 @@ Season files already exist on disk (`Season01.jpg`, `Season02.webp`, etc.) — t
 
 1. For **all** TV-type folders (matched or not), derive season entries from disk alongside the DB
 2. Show the season dropdown for any TV-type folder, regardless of whether any season files already exist
-3. Fill gaps in the sequence with "Add Season N" items in the dropdown
-4. Always offer "Add Season N+1" at the bottom of the list
-5. Mark TMDB-verified seasons with a badge in the dropdown
+3. Fill gaps in the sequence with "Add Season N" items in the dropdown, including one item after the last known season (e.g. if S1 and S2 exist, show "Add Season 3 poster")
+4. Mark TMDB-verified seasons with a badge in the dropdown
 
 ---
 
@@ -101,16 +100,16 @@ try {
 
 `SEASON_FILE_RE` is `/^Season\d+\./i` — it requires a `.` after the digits, so bare subdirectory names like `Season01` are not matched. The capture group regex `(/^Season(\d+)\./i)` extracts the digits precisely; `parseInt` is only called on the captured digit string.
 
-**Step 4 — replace the existing `seasons` array in the response body** with the merged, sorted list.
+**Step 4 — declare a `seasons` constant** above the existing `const response = { ... }` object, then reference it by name inside the response:
 
-`seasonNameMap` already exists in the route (built from `mediaRow.seasons` JSON) — no change to that code. Replace only the `seasons` array construction:
+Replace the current inline `seasons: seasonRows.map(...)` expression in the response object with `seasons,` (shorthand property), and declare the new constant above:
 
 ```ts
 const seasons = [
   ...seasonRows.map((r) => ({
     seasonNumber: r.seasonNumber,
     name: seasonNameMap.get(r.seasonNumber) ?? null,
-    hasPoster: r.hasPoster,
+    hasPoster: r.hasPoster,  // Drizzle integer(mode:"boolean") — already a JS boolean, no coercion needed
     tmdbVerified: true,
   })),
   ...diskSeasons.map((s) => ({
@@ -120,6 +119,12 @@ const seasons = [
     tmdbVerified: false,
   })),
 ].sort((a, b) => a.seasonNumber - b.seasonNumber)
+```
+
+Then inside `const response = { ... }`, change the `seasons:` line to:
+
+```ts
+seasons,
 ```
 
 ---
@@ -157,7 +162,7 @@ const hasSeasonsForEditor =
 
 Removing the `seasons.length > 0` guard eliminates the chicken-and-egg problem: an unmatched TV folder with no season files yet had no dropdown, and without a dropdown there was no way to add the first season via the editor. With this change, the dropdown appears for any loaded TV-type folder. When `seasons` is empty, `seasonDisplayList` produces a single `{ type: "add", seasonNumber: 1 }` entry — "Add Season 1 poster" — which is exactly right.
 
-Only one call site: `components/poster-grid.tsx` (line ~368). Already has `folderType` in scope from its own props — add `folderType={folderType}` to the `<PosterEditorDialog>` JSX.
+Only one call site: `components/poster-grid.tsx` (line ~368). The `<PosterEditorDialog>` JSX there does not currently receive a `folderType` prop. `folderType` is already in scope (it's a prop of `PosterGrid`). Add `folderType={folderType}` to the `<PosterEditorDialog>` element.
 
 ---
 
@@ -170,6 +175,9 @@ Only one call site: `components/poster-grid.tsx` (line ~368). Already has `folde
 ```ts
 const seasonDisplayList = React.useMemo(() => {
   if (!hasSeasonsForEditor || !info) return []
+  // Note: `!info` is logically redundant (hasSeasonsForEditor already guards !!info)
+  // but required for TypeScript to narrow info from PosterInfoResponse | undefined
+  // to PosterInfoResponse in the lines below.
 
   const existing = info.seasons // already sorted by seasonNumber asc from route
   const items: Array<
