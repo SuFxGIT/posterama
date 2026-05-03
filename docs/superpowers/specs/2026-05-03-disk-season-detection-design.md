@@ -20,7 +20,7 @@ The underlying data already exists on disk (`Season01.jpg`, `Season02.webp`, etc
 ## Goal
 
 1. For **all** TV-type folders (matched or not), derive season entries from disk alongside the DB
-2. Show the season dropdown whenever at least one season file exists on disk (for unmatched folders) or in the DB (for matched folders)
+2. Show the season dropdown for any TV-type folder once `info` has loaded, regardless of whether any season files already exist
 3. Fill gaps in the sequence with "Add Season N" items in the dropdown
 4. Always offer "Add Season N+1" at the bottom of the list
 5. Mark TMDB-verified seasons with a badge in the dropdown
@@ -150,11 +150,10 @@ type PosterEditorDialogProps = {
 New condition:
 ```ts
 const hasSeasonsForEditor =
-  (info?.match?.mediaType === "tv" || folderType === "tv") &&
-  (info?.seasons.length ?? 0) > 0
+  !!info && (info.match?.mediaType === "tv" || folderType === "tv")
 ```
 
-The dropdown only appears once `seasons.length > 0`. For an unmatched TV folder with no season files yet, there is no way to create the first season poster from within the dialog — the upload card always saves `poster.jpg` (the main poster), not a season file. The first season file must arrive externally: manual file placement on disk, or a library sync for matched folders. Once at least one season file exists on disk and the info cache is fresh, the dropdown appears.
+Removing the `seasons.length > 0` guard eliminates the chicken-and-egg problem: an unmatched TV folder with no season files yet had no dropdown, and without a dropdown there was no way to add the first season via the editor. With this change, the dropdown appears for any loaded TV-type folder. When `seasons` is empty, `seasonDisplayList` produces a single `{ type: "add", seasonNumber: 1 }` entry — "Add Season 1 poster" — which is exactly right.
 
 Only one call site: `components/poster-grid.tsx` (line ~368). Already has `folderType` in scope from its own props — add `folderType={folderType}` to the `<PosterEditorDialog>` JSX.
 
@@ -241,8 +240,8 @@ Selecting any item — whether `type: "season"` or `type: "add"` — calls `setS
   └── merge + sort → seasons[]
 
 poster-editor-dialog
-  └── hasSeasonsForEditor: (match.mediaType === "tv" || folderType === "tv") && seasons.length > 0
-  └── seasonDisplayList: existing seasons + gap "Add" items + next "Add" item
+  └── hasSeasonsForEditor: !!info && (match.mediaType === "tv" || folderType === "tv")
+  └── seasonDisplayList: existing seasons + gap "Add" items + next "Add" item (minimum: "Add Season 1 poster")
   └── <Select> renders list with TMDB badges on verified items
   └── selecting any item (existing or "add") → setSelectedSeasonNumber(N)
   └── upload card + save route unchanged
@@ -275,6 +274,6 @@ poster-editor-dialog
 | `hasPoster: false` icon after saving a season poster (DB-backed seasons) | `seasonPosterStates.hasPoster` is only updated by library sync, not by the save route. The XCircle icon stays until the next sync. This is a pre-existing limitation — out of scope. |
 | Season files placed on disk while dialog cache is live | `staleTime: Infinity` means the info query does not refetch on dialog reopen if data is already cached. New disk files are only visible after the cache is invalidated (`saveMutation` calls `invalidateQueries` when `selectedSeasonNumber !== null`) or the page is refreshed. |
 | Very large season number on disk (e.g. `Season9999.jpg`) | Gap-filling would generate up to 9998 "Add Season N" items in the dropdown. Users are not expected to create such files; no mitigation is needed for this self-hosted app. |
-| Unmatched folder, no season files | `seasons = []` → `hasSeasonsForEditor = false` → no dropdown shown |
+| Unmatched folder, no season files yet | `seasons = []` → `seasonDisplayList = [{ type: "add", seasonNumber: 1 }]` → dropdown shows "Add Season 1 poster" |
 | TV folder with no `folderType` prop passed | Falls back to `match?.mediaType === "tv"` — existing behaviour preserved |
-| `info` still loading (undefined) | `hasSeasonsForEditor = false` → dropdown hidden until data arrives |
+| `info` still loading (undefined) | `!!info` is `false` → `hasSeasonsForEditor = false` → dropdown hidden until data arrives |
