@@ -88,9 +88,9 @@ if (fallbackMediaType != null) {
 ```
 This is automatic — no dialog interaction required.
 
-**Phase 3 — apply metadataOverrides patch** (only when `metadataOverrides` is non-null; applied regardless of match status):
+**Phase 3 — apply metadataOverrides patch** (only when `metadataOverrides` is provided, i.e. the parameter is not `undefined`; applied regardless of match status):
 
-All override fields are already normalised to `null` for empty strings before reaching this function (normalisation happens at the component level). So the check here is simply `!= null`:
+Null fields within `metadataOverrides` mean "no override for this field" — null fields are stripped from the object before it is sent from the client, so they will never be present in the object that arrives here. Each field present in the object is non-null and should be applied:
 
 | Override field | Context keys updated |
 |---|---|
@@ -164,7 +164,7 @@ const [metadataOverrides, setMetadataOverrides] = useState<MetadataOverrides | n
 
 **New button** — **"Value overrides"** — placed in the toolbar next to the generate button. Always visible. Disabled when no `selectedTemplateId` is set (overrides have no effect without a template).
 
-**Visual indicator:** when `metadataOverrides` is non-null, the button shows an active state (e.g. filled variant or badge). A clear affordance (✕ icon or tooltip action) resets `metadataOverrides` to `null`.
+**Visual indicator:** when `metadataOverrides` is non-null, the button shows an active state (e.g. filled variant or badge). An ✕ icon button rendered immediately adjacent to the "Value overrides" button resets `metadataOverrides` to `null`. The ✕ button is only visible when `metadataOverrides` is non-null.
 
 **On button click:** open `ValueOverridesDialog`. Pre-fill priority:
 - If `metadataOverrides` is already set → pre-fill from current `metadataOverrides` (preserves edits across re-opens)
@@ -175,15 +175,19 @@ const [metadataOverrides, setMetadataOverrides] = useState<MetadataOverrides | n
 | Title | `info.media?.title ?? info.dirTitle` |
 | Year | `info.media?.year ?? null` |
 | Tagline | `info.media?.tagline ?? null` |
-| Genre 1 | `info.media?.genre1 ?? null` |
-| Genre 2 | `info.media?.genre2 ?? null` |
+| Genre 1 | `info.media?.genres[0]?.name ?? null` |
+| Genre 2 | `info.media?.genres[1]?.name ?? null` |
 | Certification | `info.media?.certification ?? null` |
 | Status | `info.media?.status ?? null` |
 | Season number | current `selectedSeasonNumber` |
-| Season name | resolved from `info.seasons` by `selectedSeasonNumber`, else `null` |
-| Network name | `info.media?.networkName ?? null` |
+| Season name | `info.seasons.find(s => s.seasonNumber === selectedSeasonNumber)?.name ?? null` |
+| Network name | `info.media?.networks[0]?.name ?? null` |
 
-**On confirm:** normalise values (empty string → `null`), then `setMetadataOverrides(normalised)`.  
+`info.media.genres` is `{ id: number; name: string }[]` (already parsed by the info route). `info.media.networks` is `{ id: number; name: string }[]`.
+
+**On confirm:** normalise values — empty strings become `null`, then strip all null-valued fields from the object — then call `setMetadataOverrides(normalised)`. The resulting object contains only fields the user actively set to a non-empty value. When all fields are cleared, the result is `{}` (empty object), which is treated the same as `null` (no overrides active); reset to `null` in this case.
+
+**Before sending in the POST body:** the stored `metadataOverrides` object is already stripped of null fields (normalised at confirm time), so it can be included in the body as-is. The Zod schema uses `.optional()` (not `.nullable().optional()`) — null values must never appear in the sent object.  
 **On cancel:** dialog closes, `metadataOverrides` unchanged.
 
 **Generate mutation:** include `metadataOverrides` in POST body when non-null. When null, omit entirely (existing behaviour preserved exactly).
