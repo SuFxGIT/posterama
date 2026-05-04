@@ -34,6 +34,18 @@ const bodySchema = z
     templateId: z.string().regex(TEMPLATE_ID_REGEX).optional(),
     seasonNumber: z.number().int().min(0).optional(),
     stepOverrides: z.record(z.string(), z.boolean()).optional(),
+    metadataOverrides: z.object({
+      title: z.string().optional(),
+      year: z.number().int().optional(),
+      tagline: z.string().optional(),
+      genre1: z.string().optional(),
+      genre2: z.string().optional(),
+      certification: z.string().optional(),
+      status: z.string().optional(),
+      seasonNumber: z.number().int().min(0).optional(),
+      seasonName: z.string().optional(),
+      networkName: z.string().optional(),
+    }).optional(),
   })
   .refine((d) => !d.templateId || !!d.title, {
     message: "title is required when templateId is set",
@@ -58,7 +70,7 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
-  const { image, logo, title, templateId, seasonNumber, stepOverrides } = parsed.data
+  const { image, logo, title, templateId, seasonNumber, stepOverrides, metadataOverrides } = parsed.data
 
   // Resolve DB context for template rendering
   let mediaItem = null
@@ -119,6 +131,8 @@ export async function POST(
       seasonNumber,
       stepOverrides,
       collectionMemberCount,
+      fallbackMediaType: folder.type === "collection" ? null : folder.type,
+      metadataOverrides,
     })
   } catch (err) {
     logger.error({

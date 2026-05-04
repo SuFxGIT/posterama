@@ -6,7 +6,7 @@ import { join, sep } from "path"
 import { THUMBS_DIR, TMDB_IMAGE_BASE, UPLOAD_FILE_PREFIX, TEMPLATES_DIR } from "@/lib/constants"
 import { logger } from "@/lib/logger"
 import { loadTemplate } from "@/lib/template-loader"
-import { buildTemplateContext } from "@/lib/template-context"
+import { buildTemplateContext, type MetadataOverrides } from "@/lib/template-context"
 import { runTemplate } from "@/lib/template-engine"
 import type { MediaItem, PlexCollection } from "@/lib/schema"
 
@@ -26,6 +26,8 @@ export type CompositeParams = {
   seasonNumber?: number | null
   stepOverrides?: Record<string, boolean>
   collectionMemberCount?: number | null
+  fallbackMediaType?: "movie" | "tv" | null
+  metadataOverrides?: MetadataOverrides
 }
 
 async function downloadTo(url: string, dest: string): Promise<void> {
@@ -53,6 +55,7 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
   const {
     image, logo, outPath,
     templateId, mediaItem, collection, seasonNumber, stepOverrides, collectionMemberCount,
+    fallbackMediaType, metadataOverrides,
   } = params
   const tempDir = mkdtempSync(join(THUMBS_DIR, "composite-"))
   const t0 = Date.now()
@@ -90,6 +93,8 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
         logoPath: logoPath ?? null,
         seasonNumber: seasonNumber ?? null,
         collectionMemberCount: collectionMemberCount ?? null,
+        fallbackMediaType,
+        metadataOverrides,
       })
       const engineArgs = await runTemplate(template, context, basePath, stepOverrides)
       args = [...engineArgs, "-quality", "95", "-strip", outPath]
