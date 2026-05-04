@@ -282,9 +282,11 @@ Extend the existing test file with new cases covering:
 
 ---
 
-## Edge Cases
+## Required Behaviours for Non-Obvious Cases
 
-| Case | Behaviour |
+All rows below are **requirements that must be implemented**. Each maps back to a section above. This is not a gap list.
+
+| Case | Required behaviour |
 |---|---|
 | No template selected | "Value overrides" button is disabled |
 | User clears a pre-filled field | Empty string → normalised to `null` at confirm → override not applied → TMDB value (or null) used |
