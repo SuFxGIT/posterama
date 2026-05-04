@@ -2,7 +2,7 @@
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
-import { Ban, Check, CheckCircle2, ChevronsUpDown, ImageOff, Upload, XCircle } from "lucide-react"
+import { Ban, Check, CheckCircle2, ChevronsUpDown, ImageOff, SlidersHorizontal, Upload, X, XCircle } from "lucide-react"
 import {
   Popover,
   PopoverContent,
@@ -47,6 +47,8 @@ import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE, TMDB_IMAGE_BASE } from "@/lib/co
 import Cropper from "react-easy-crop"
 import type { Point, Area } from "react-easy-crop"
 import { usePosterLoading } from "@/components/poster-loading-context"
+import { ValueOverridesDialog } from "@/components/value-overrides-dialog"
+import type { MetadataOverrides } from "@/lib/template-context"
 
 type EditorPhase = "idle" | "ready" | "generating" | "previewed" | "saving"
 
@@ -273,11 +275,57 @@ export function PosterEditorDialog({
   const [selectedSeasonNumber, setSelectedSeasonNumber] = React.useState<number | null>(null)
   const [seasonImagesFilter, setSeasonImagesFilter] = React.useState(true)
   const [originalImageError, setOriginalImageError] = React.useState(false)
+  const [metadataOverrides, setMetadataOverrides] = React.useState<MetadataOverrides | null>(null)
+  const [overridesDialogOpen, setOverridesDialogOpen] = React.useState(false)
+  const [overrideInitialValues, setOverrideInitialValues] = React.useState<MetadataOverrides>({})
 
   function selectTemplate(id: string) {
     setSelectedTemplateId(id)
     if (id) localStorage.setItem("posterama:selectedTemplateId", id)
     else localStorage.removeItem("posterama:selectedTemplateId")
+  }
+
+  function openOverridesDialog() {
+    const mo = metadataOverrides
+    const media = info?.media
+    const result: MetadataOverrides = {}
+
+    // title — always has a fallback
+    result.title = mo?.title !== undefined ? mo.title : (media?.title ?? dirTitle)
+
+    // numeric fields
+    const year = mo?.year !== undefined ? mo.year : (media?.year ?? undefined)
+    if (year != null) result.year = year
+
+    const sn = mo?.seasonNumber !== undefined ? mo.seasonNumber : (selectedSeasonNumber ?? undefined)
+    if (sn != null) result.seasonNumber = sn
+
+    // string fields with nullable fallbacks
+    const tagline = mo?.tagline !== undefined ? mo.tagline : (media?.tagline ?? undefined)
+    if (tagline != null) result.tagline = tagline
+
+    const genre1 = mo?.genre1 !== undefined ? mo.genre1 : (media?.genres[0]?.name ?? undefined)
+    if (genre1 != null) result.genre1 = genre1
+
+    const genre2 = mo?.genre2 !== undefined ? mo.genre2 : (media?.genres[1]?.name ?? undefined)
+    if (genre2 != null) result.genre2 = genre2
+
+    const certification = mo?.certification !== undefined ? mo.certification : (media?.certification ?? undefined)
+    if (certification != null) result.certification = certification
+
+    const status = mo?.status !== undefined ? mo.status : (media?.status ?? undefined)
+    if (status != null) result.status = status
+
+    const seasonName = mo?.seasonName !== undefined
+      ? mo.seasonName
+      : (info?.seasons.find((s) => s.seasonNumber === selectedSeasonNumber)?.name ?? undefined)
+    if (seasonName != null) result.seasonName = seasonName
+
+    const networkName = mo?.networkName !== undefined ? mo.networkName : (media?.networks[0]?.name ?? undefined)
+    if (networkName != null) result.networkName = networkName
+
+    setOverrideInitialValues(result)
+    setOverridesDialogOpen(true)
   }
 
   React.useEffect(() => {
@@ -314,6 +362,10 @@ export function PosterEditorDialog({
   }, [selectedLogo, clearPreviewIfPreviewed])
 
   React.useEffect(() => {
+    clearPreviewIfPreviewed()
+  }, [metadataOverrides, clearPreviewIfPreviewed])
+
+  React.useEffect(() => {
     if (selectedImage !== null && phase === "idle") {
       setPhase("ready")
     }
@@ -324,6 +376,7 @@ export function PosterEditorDialog({
     if (!open) {
       setSelectedSeasonNumber(null)
       setSeasonImagesFilter(true)
+      setMetadataOverrides(null)
     }
   }, [open])
 
@@ -331,6 +384,7 @@ export function PosterEditorDialog({
   React.useEffect(() => {
     setSelectedSeasonNumber(null)
     setOriginalImageError(false)
+    setMetadataOverrides(null)
   }, [dirTitle])
 
   // Reset image error when dialog reopens
@@ -342,6 +396,30 @@ export function PosterEditorDialog({
   React.useEffect(() => {
     clearPreviewIfPreviewed()
   }, [selectedSeasonNumber, clearPreviewIfPreviewed])
+
+  // Sync season overrides when the dropdown changes.
+  // Deliberately overwrites seasonName with the DB value for the new season.
+  // Users can re-open Value overrides to customise seasonName after changing season.
+  React.useEffect(() => {
+    if (metadataOverrides === null) return
+    const updated = { ...metadataOverrides }
+    if (selectedSeasonNumber !== null) {
+      updated.seasonNumber = selectedSeasonNumber
+      const name = info?.seasons.find((s) => s.seasonNumber === selectedSeasonNumber)?.name
+      if (name) {
+        updated.seasonName = name
+      } else {
+        delete updated.seasonName
+      }
+    } else {
+      delete updated.seasonNumber
+      delete updated.seasonName
+    }
+    setMetadataOverrides(Object.keys(updated).length > 0 ? updated : null)
+  // metadataOverrides excluded: would cause infinite loop (effect calls setMetadataOverrides).
+  // info excluded: should fire on season changes only; re-running on info reload would overwrite fields unexpectedly.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSeasonNumber])
 
   const encodedTitle = encodeURIComponent(dirTitle)
   const originalImageUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/image`
@@ -481,6 +559,7 @@ export function PosterEditorDialog({
           logo,
           ...(selectedTemplateId ? { templateId: selectedTemplateId, title: dirTitle } : {}),
           ...(selectedSeasonNumber !== null ? { seasonNumber: selectedSeasonNumber } : {}),
+          ...(metadataOverrides !== null ? { metadataOverrides } : {}),
         }),
       })
       if (!previewRes.ok) throw new Error(`preview ${previewRes.status}`)
@@ -572,6 +651,7 @@ export function PosterEditorDialog({
   }, [images])
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-6xl h-[85vh] flex flex-col p-0 gap-0">
         <DialogHeader className="p-4 sm:p-5 shrink-0">
@@ -940,6 +1020,24 @@ export function PosterEditorDialog({
             <p className="text-sm text-destructive w-full text-right">{errorMessage}</p>
           )}
           <div className="flex gap-2 justify-end">
+            {metadataOverrides !== null && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Clear value overrides"
+                onClick={() => setMetadataOverrides(null)}
+              >
+                <X />
+              </Button>
+            )}
+            <Button
+              variant={metadataOverrides !== null ? "default" : "outline"}
+              disabled={!selectedTemplateId}
+              onClick={openOverridesDialog}
+            >
+              <SlidersHorizontal data-icon="inline-start" />
+              Value overrides
+            </Button>
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
@@ -961,5 +1059,14 @@ export function PosterEditorDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ValueOverridesDialog
+      open={overridesDialogOpen}
+      onClose={() => setOverridesDialogOpen(false)}
+      onConfirm={(values) => {
+        setMetadataOverrides(Object.keys(values).length > 0 ? values : null)
+      }}
+      initialValues={overrideInitialValues}
+    />
+    </>
   )
 }
