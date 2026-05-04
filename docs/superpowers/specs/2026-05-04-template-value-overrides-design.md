@@ -212,6 +212,8 @@ This prevents overrides from one poster leaking into another.
 
 **Generate mutation:** include `metadataOverrides` in POST body when non-null. When null, omit entirely (existing behaviour preserved exactly).
 
+**Preview staleness:** Add a `useEffect([metadataOverrides, clearPreviewIfPreviewed])` — same pattern as the effects watching `selectedImage`, `selectedLogo`, and `selectedSeasonNumber` — that calls `clearPreviewIfPreviewed()` whenever `metadataOverrides` changes. This ensures that if a preview was generated with overrides A and the user then applies overrides B (or clears them), the stale preview is discarded.
+
 ---
 
 ### 5. `components/value-overrides-dialog.tsx` (new file)
@@ -294,3 +296,5 @@ Extend the existing test file with new cases covering:
 | Season dropdown changes, no overrides | No effect on override state |
 | `seasonNumber` override set | `isSeason` becomes `true`; season text steps in template will fire |
 | Dialog re-opened with active overrides | Pre-fills per-field: `metadataOverrides?.field ?? tmdbFallback` for each field |
+| Overrides changed after preview generated | `clearPreviewIfPreviewed()` fires (via `useEffect([metadataOverrides])`); stale preview discarded |
+| Overrides cleared via ✕ after preview generated | Same — `metadataOverrides` becomes `null`, effect fires, preview cleared |
