@@ -160,7 +160,7 @@ The existing `title` param continues to be used only for the `posterMatches` DB 
 const [metadataOverrides, setMetadataOverrides] = useState<MetadataOverrides | null>(null)
 ```
 
-**Reset behaviour:** `metadataOverrides` resets to `null` when `selectedSeasonNumber` changes (season change invalidates any season-related overrides, and a fresh dialog open will re-derive pre-fills from the new season).
+**Reset behaviour:** When `selectedSeasonNumber` changes and `metadataOverrides` is non-null, only `seasonNumber` and `seasonName` within the overrides are updated to match the new selection (using the same derivation as first-open pre-fill). All other override fields are preserved. If `metadataOverrides` is null, season change has no effect on override state.
 
 **New button** — **"Value overrides"** — placed in the toolbar next to the generate button. Always visible. Disabled when no `selectedTemplateId` is set (overrides have no effect without a template).
 
@@ -239,6 +239,7 @@ Footer: **Cancel** | **Apply overrides**
 | Unmatched item, dialog opened | User sets title/season/etc manually; these are the only metadata the template sees |
 | Matched item, dialog opened | TMDB base context, overrides patched on top; fields not in the dialog (voteAverage, overview, etc.) unaffected |
 | Collection item | `fallbackMediaType = null` (no auto mediaType); override fields still apply to collection context |
-| Season dropdown changes | `metadataOverrides` reset to `null`; next dialog open re-derives from new season |
+| Season dropdown changes, overrides active | `seasonNumber` and `seasonName` in overrides updated to new selection; all other override fields preserved |
+| Season dropdown changes, no overrides | No effect on override state |
 | `seasonNumber` override set | `isSeason` becomes `true`; season text steps in template will fire |
 | Dialog re-opened with active overrides | Pre-fills from current `metadataOverrides`, not from TMDB |
