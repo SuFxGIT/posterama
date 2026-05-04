@@ -37,6 +37,17 @@ const BASE_ITEM: MediaItem = {
 
 const TEMPLATE_DIR = "/config/templates/local/MyTemplate"
 
+const COLLECTION: PlexCollection = {
+  id: "col1",
+  folderId: "f1",
+  title: "Marvel Collection",
+  plexRatingKey: "42",
+  summary: null,
+  tmdbId: null,
+  tmdbPosterPath: null,
+  matchedAt: 0,
+}
+
 describe("buildTemplateContext — engine vars", () => {
   it("always includes engine vars", () => {
     const ctx = buildTemplateContext({
@@ -87,17 +98,6 @@ describe("buildTemplateContext — no match", () => {
 })
 
 describe("buildTemplateContext — PlexCollection", () => {
-  const COLLECTION: PlexCollection = {
-    id: "col1",
-    folderId: "f1",
-    title: "Marvel Collection",
-    plexRatingKey: "42",
-    summary: null,
-    tmdbId: null,
-    tmdbPosterPath: null,
-    matchedAt: 0,
-  }
-
   it("sets isCollection=true and title from collection", () => {
     const ctx = buildTemplateContext({
       templateDir: TEMPLATE_DIR,
@@ -265,5 +265,202 @@ describe("buildTemplateContext — MediaItem (movie)", () => {
     })
     expect(ctx.isMovie).toBe(true)
     expect(ctx.isTv).toBe(false)
+  })
+})
+
+describe("buildTemplateContext — fallbackMediaType", () => {
+  it("applies fallbackMediaType when no mediaItem and no collection", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: null,
+      logoPath: null,
+      fallbackMediaType: "tv",
+    })
+    expect(ctx.isTv).toBe(true)
+    expect(ctx.isMovie).toBe(false)
+    expect(ctx.mediaType).toBe("tv")
+  })
+
+  it("applies fallbackMediaType=movie when no mediaItem and no collection", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: null,
+      logoPath: null,
+      fallbackMediaType: "movie",
+    })
+    expect(ctx.isTv).toBe(false)
+    expect(ctx.isMovie).toBe(true)
+    expect(ctx.mediaType).toBe("movie")
+  })
+
+  it("does NOT apply fallbackMediaType when mediaItem is present", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: BASE_ITEM, // mediaType: "tv"
+      collection: null,
+      logoPath: null,
+      fallbackMediaType: "movie", // should be ignored
+    })
+    expect(ctx.isTv).toBe(true)
+    expect(ctx.isMovie).toBe(false)
+    expect(ctx.mediaType).toBe("tv")
+  })
+
+  it("does NOT apply fallbackMediaType when collection is present", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: COLLECTION,
+      logoPath: null,
+      fallbackMediaType: "movie", // should be ignored
+    })
+    expect(ctx.isCollection).toBe(true)
+    expect(ctx.isMovie).toBe(false)
+    expect(ctx.isTv).toBe(false)
+  })
+
+  it("does nothing when fallbackMediaType is null", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: null,
+      logoPath: null,
+      fallbackMediaType: null,
+    })
+    expect(ctx.isTv).toBe(false)
+    expect(ctx.isMovie).toBe(false)
+    expect(ctx.mediaType).toBeNull()
+  })
+
+  it("does nothing when fallbackMediaType is undefined", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: null,
+      logoPath: null,
+    })
+    expect(ctx.isTv).toBe(false)
+    expect(ctx.isMovie).toBe(false)
+  })
+})
+
+describe("buildTemplateContext — metadataOverrides", () => {
+  it("patches title on nullMetadata path", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: null,
+      logoPath: null,
+      metadataOverrides: { title: "Custom Title" },
+    })
+    expect(ctx.title).toBe("Custom Title")
+  })
+
+  it("patches title on mediaItem path", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: BASE_ITEM,
+      collection: null,
+      logoPath: null,
+      metadataOverrides: { title: "Override Title" },
+    })
+    expect(ctx.title).toBe("Override Title")
+  })
+
+  it("patches title on collection path", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: COLLECTION,
+      logoPath: null,
+      metadataOverrides: { title: "My Collection" },
+    })
+    expect(ctx.title).toBe("My Collection")
+  })
+
+  it("patches status and updates derived booleans", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: BASE_ITEM, // status: "Returning Series"
+      collection: null,
+      logoPath: null,
+      metadataOverrides: { status: "Ended" },
+    })
+    expect(ctx.status).toBe("Ended")
+    expect(ctx.isEnded).toBe(true)
+    expect(ctx.isReturning).toBe(false)
+    expect(ctx.isCanceled).toBe(false)
+  })
+
+  it("patches genre1 alone and rebuilds genreList using existing genre2", () => {
+    // BASE_ITEM has genre1="Drama", genre2="Comedy"
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: BASE_ITEM,
+      collection: null,
+      logoPath: null,
+      metadataOverrides: { genre1: "Action" },
+    })
+    expect(ctx.genre1).toBe("Action")
+    expect(ctx.genre2).toBe("Comedy")
+    expect(ctx.genreList).toEqual(["Action", "Comedy"])
+  })
+
+  it("patches genre2 alone and rebuilds genreList using existing genre1", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: BASE_ITEM,
+      collection: null,
+      logoPath: null,
+      metadataOverrides: { genre2: "Thriller" },
+    })
+    expect(ctx.genre1).toBe("Drama")
+    expect(ctx.genre2).toBe("Thriller")
+    expect(ctx.genreList).toEqual(["Drama", "Thriller"])
+  })
+
+  it("sets isSeason=true when seasonNumber override provided", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: null,
+      logoPath: null,
+      metadataOverrides: { seasonNumber: 3 },
+    })
+    expect(ctx.isSeason).toBe(true)
+    expect(ctx.seasonNumber).toBe(3)
+  })
+
+  it("sets isSeason=true when seasonNumber override is 0 (specials)", () => {
+    const ctx = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: null,
+      collection: null,
+      logoPath: null,
+      metadataOverrides: { seasonNumber: 0 },
+    })
+    expect(ctx.isSeason).toBe(true)
+    expect(ctx.seasonNumber).toBe(0)
+  })
+
+  it("does not modify context when metadataOverrides is undefined", () => {
+    const ctx1 = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: BASE_ITEM,
+      collection: null,
+      logoPath: null,
+    })
+    const ctx2 = buildTemplateContext({
+      templateDir: TEMPLATE_DIR,
+      mediaItem: BASE_ITEM,
+      collection: null,
+      logoPath: null,
+      metadataOverrides: undefined,
+    })
+    expect(ctx1.title).toBe(ctx2.title)
+    expect(ctx1.genre1).toBe(ctx2.genre1)
+    expect(ctx1.isSeason).toBe(ctx2.isSeason)
   })
 })
