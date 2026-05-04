@@ -28,17 +28,17 @@ For matched items, dialog values patch on top of TMDB data (selective override �
 ```
 poster-editor-dialog
   → "Value overrides" button
-    → ValueOverridesDialog (pre-filled: existing overrides if set, else TMDB/dirTitle)
+    → ValueOverridesDialog (pre-filled per-field: active override value or TMDB/dirTitle fallback)
       → user edits fields, confirms
-        → values normalised (empty string → null)
-        → stored in editor state as metadataOverrides
+        → empty/blank fields omitted; only non-empty fields kept in result object (no null values)
+        → result stored in editor state as metadataOverrides
   → Generate button
     → POST /api/asset-folders/[id]/editor/preview
         { image, logo, templateId, title, seasonNumber, stepOverrides, metadataOverrides? }
       → posterComposite({ ..., fallbackMediaType, metadataOverrides? })
         → buildTemplateContext({ ..., fallbackMediaType, metadataOverrides? })
           → build context from mediaItem/collection as normal
-          → apply fallbackMediaType (only when mediaItem is null)
+          → apply fallbackMediaType (only when mediaItem is null AND collection is null)
           → apply metadataOverrides patch (always, when present)
           → return final context
 ```
@@ -52,18 +52,20 @@ poster-editor-dialog
 **New exported type:**
 ```ts
 export type MetadataOverrides = {
-  title?: string | null
-  year?: number | null
-  tagline?: string | null
-  genre1?: string | null
-  genre2?: string | null
-  certification?: string | null
-  status?: string | null
-  seasonNumber?: number | null
-  seasonName?: string | null
-  networkName?: string | null
+  title?: string
+  year?: number
+  tagline?: string
+  genre1?: string
+  genre2?: string
+  certification?: string
+  status?: string
+  seasonNumber?: number
+  seasonName?: string
+  networkName?: string
 }
 ```
+
+All fields are optional and non-nullable. The object never contains null values — absent fields are omitted entirely. This matches the Zod schema on the server (`.optional()`, not `.nullable()`).
 
 **New params on `buildTemplateContext`:**
 ```ts
@@ -156,6 +158,15 @@ metadataOverrides: z.object({
 - `fallbackMediaType`: `folder.type === "collection" ? null : folder.type` (i.e. `"movie"` or `"tv"` or `null`)
 - `metadataOverrides`: forwarded from body as-is (no server-side normalisation needed — client normalises before sending)
 
+The updated `posterComposite` call must destructure and forward the two new params:
+```ts
+await posterComposite({
+  // ...existing params unchanged...
+  fallbackMediaType: folder.type === "collection" ? null : folder.type,
+  metadataOverrides,
+})
+```
+
 The existing `title` param continues to be used only for the `posterMatches` DB lookup. It does **not** flow into `metadataOverrides.title` on the server — if the user wants the folder name as the title, they set it via the dialog.
 
 ---
@@ -166,6 +177,7 @@ The existing `title` param continues to be used only for the `posterMatches` DB 
 ```ts
 const [metadataOverrides, setMetadataOverrides] = useState<MetadataOverrides | null>(null)
 const [overridesDialogOpen, setOverridesDialogOpen] = useState(false)
+const [overrideInitialValues, setOverrideInitialValues] = useState<MetadataOverrides>({})
 ```
 
 `MetadataOverrides` is imported as a type from `@/lib/template-context`.
@@ -187,28 +199,53 @@ This prevents overrides from one poster leaking into another.
 
 **Visual indicator:** when `metadataOverrides` is non-null, the button shows an active state (e.g. filled variant or badge). An ✕ icon button rendered immediately adjacent to the "Value overrides" button resets `metadataOverrides` to `null`. The ✕ button is only visible when `metadataOverrides` is non-null.
 
-**On button click:** set `overridesDialogOpen = true`. Pre-fill is computed **per-field** at the moment the button is clicked: for each field, use `metadataOverrides?.[field] ?? tmdbFallback`. This means a re-open with partial overrides still shows TMDB/dirTitle values for any field the user did not previously set — not empty inputs.
+**On button click:** compute `overrideInitialValues` per-field in the click handler (not at render time — this ensures the snapshot is taken at the moment of click), then open the dialog:
+```ts
+function openOverridesDialog() {
+  setOverrideInitialValues({
+    ...(metadataOverrides?.title  !== undefined ? { title:       metadataOverrides.title }       : info?.media?.title    ? { title:       info.media.title }    : info ? { title: info.dirTitle } : {}),
+    ...(metadataOverrides?.year   !== undefined ? { year:        metadataOverrides.year }        : info?.media?.year    != null ? { year: info.media.year } : {}),
+    // ...same pattern for all 10 fields
+  })
+  setOverridesDialogOpen(true)
+}
+```
 
-| Field | Pre-fill value |
+For brevity, the full per-field merge logic uses this rule for every field:
+- If `metadataOverrides` has the field set (not `undefined`) → use that value
+- Else use the TMDB/dirTitle fallback from the table below (omit the field entirely if the fallback is also null)
+
+| Field | TMDB/dirTitle fallback |
 |---|---|
-| Title | `info.media?.title ?? info.dirTitle` |
-| Year | `info.media?.year ?? null` |
-| Tagline | `info.media?.tagline ?? null` |
-| Genre 1 | `info.media?.genres[0]?.name ?? null` |
-| Genre 2 | `info.media?.genres[1]?.name ?? null` |
-| Certification | `info.media?.certification ?? null` |
-| Status | `info.media?.status ?? null` |
-| Season number | current `selectedSeasonNumber` |
-| Season name | `info.seasons.find(s => s.seasonNumber === selectedSeasonNumber)?.name ?? null` |
-| Network name | `info.media?.networks[0]?.name ?? null` |
+| `title` | `info.media?.title ?? info.dirTitle` (always present — `info.dirTitle` is always a string) |
+| `year` | `info.media?.year` (omit if null) |
+| `tagline` | `info.media?.tagline` (omit if null) |
+| `genre1` | `info.media?.genres[0]?.name` (omit if null) |
+| `genre2` | `info.media?.genres[1]?.name` (omit if null) |
+| `certification` | `info.media?.certification` (omit if null) |
+| `status` | `info.media?.status` (omit if null) |
+| `seasonNumber` | current `selectedSeasonNumber` (omit if null) |
+| `seasonName` | `info.seasons.find(s => s.seasonNumber === selectedSeasonNumber)?.name` (omit if null) |
+| `networkName` | `info.media?.networks[0]?.name` (omit if null) |
 
-`info.media.genres` is `{ id: number; name: string }[]` (already parsed by the info route). `info.media.networks` is `{ id: number; name: string }[]`.
-
-**On confirm:** `ValueOverridesDialog` delivers already-normalised values via its `onConfirm` callback (normalisation happens inside the dialog — see Section 5). The parent's `onConfirm` handler calls `setMetadataOverrides(values)` if the values object is non-empty, or `setMetadataOverrides(null)` if empty.
+**On confirm:** `ValueOverridesDialog` delivers already-normalised values via its `onConfirm` callback (normalisation happens inside the dialog — see Section 5). The parent's `onConfirm` handler (in the `<ValueOverridesDialog>` mount above) calls `setMetadataOverrides(values)` if the values object is non-empty, or `setMetadataOverrides(null)` if it is empty (`{}`).
 
 **Before sending in the POST body:** the stored `metadataOverrides` object is already stripped of null fields (normalised at confirm time inside the dialog), so it can be included in the body as-is. The Zod schema uses `.optional()` — null values must never appear in the sent object.
 
-**On cancel:** `setOverridesDialogOpen(false)`, `metadataOverrides` unchanged.
+**Rendering:** Mount `<ValueOverridesDialog>` inside the `PosterEditorDialog` JSX (alongside the existing `<Dialog>` wrapper), wired to the new state:
+```tsx
+<ValueOverridesDialog
+  open={overridesDialogOpen}
+  onClose={() => setOverridesDialogOpen(false)}
+  onConfirm={(values) => {
+    setMetadataOverrides(Object.keys(values).length > 0 ? values : null)
+    setOverridesDialogOpen(false)
+  }}
+  initialValues={overrideInitialValues}
+/>
+```
+
+**On cancel:** user clicks Cancel inside `ValueOverridesDialog` → it calls `onClose()` → `setOverridesDialogOpen(false)`, `metadataOverrides` unchanged.
 
 **Generate mutation:** include `metadataOverrides` in POST body when non-null. When null, omit entirely (existing behaviour preserved exactly).
 
@@ -232,16 +269,37 @@ type Props = {
 
 `MetadataOverrides` is imported as a type from `@/lib/template-context`.
 
-**Internal form state:** `useState` keyed to string field names, with all values stored as strings. Initialise from `initialValues` when the dialog opens (synchronise via `useEffect([open])`): numeric fields (`year`, `seasonNumber`) are converted to strings via `String(value)` or `""` if null.
+**Internal form state:** a single `useState` object with all fields stored as strings:
+```ts
+const [fields, setFields] = useState<Record<string, string>>({})
+```
+
+Initialise from `initialValues` when the dialog opens — synchronise via `useEffect` that runs when `open` becomes `true`:
+```ts
+useEffect(() => {
+  if (!open) return
+  setFields({
+    title:        initialValues.title        ?? "",
+    year:         initialValues.year         != null ? String(initialValues.year) : "",
+    tagline:      initialValues.tagline      ?? "",
+    genre1:       initialValues.genre1       ?? "",
+    genre2:       initialValues.genre2       ?? "",
+    certification: initialValues.certification ?? "",
+    status:       initialValues.status       ?? "",
+    seasonNumber: initialValues.seasonNumber != null ? String(initialValues.seasonNumber) : "",
+    seasonName:   initialValues.seasonName   ?? "",
+    networkName:  initialValues.networkName  ?? "",
+  })
+}, [open]) // initialValues intentionally excluded — snapshot is taken from parent on open
+```
 
 **Number inputs:** `year` and `seasonNumber` use `type="number"` inputs with `min={0}`. On confirm, parse with `parseInt(value, 10)` — if the result is `NaN` or the field is empty, treat the field as absent (omit from the result object).
 
 **On "Apply overrides" click (inside the dialog):**
 1. For each string field: if the trimmed value is `""`, the field is absent; otherwise the value is the trimmed string.
-2. For each numeric field (`year`, `seasonNumber`): parse with `parseInt(value, 10)`; if NaN or empty, field is absent; otherwise the parsed integer.
-3. Build the `MetadataOverrides` result object containing only present (non-absent) fields.
-4. Call `onConfirm(result)` — the result has no null values (absent fields are simply omitted).
-5. Call `onClose()`.
+2. For each numeric field (`year`, `seasonNumber`): parse with `parseInt(value, 10)`; if NaN or empty string, field is absent; otherwise the parsed integer.
+3. Build the `MetadataOverrides` result object containing only present (non-absent) fields. The result object has no null values — absent fields are simply not included.
+4. Call `onConfirm(result)`, then call `onClose()`.
 
 Field layout (single column):
 1. Title
