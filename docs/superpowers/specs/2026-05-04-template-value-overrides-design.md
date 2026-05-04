@@ -15,9 +15,11 @@ Additionally, even for matched items, the TMDB data may be wrong or missing (e.g
 
 ## Solution
 
-A **"Override values"** button in the poster editor opens a dialog where the user can view and edit the values that will be passed to the template engine for the current generate operation. Values are **ephemeral** — they apply only to the current preview/generate and are never persisted to the DB.
+A **"Value overrides"** button in the poster editor opens a dialog where the user can view and edit the values passed to the template engine for the current generate. Overrides are **ephemeral** — they apply to the current preview/generate only and are never persisted to the DB.
 
-For matched items, dialog values patch on top of TMDB data (selective override). For unmatched items, the dialog provides the only source of metadata. `mediaType` is never exposed — it is auto-derived from the asset folder's `type` field.
+For matched items, dialog values patch on top of TMDB data (selective override — TMDB fields not covered by the dialog are unaffected). For unmatched items, the dialog is the only source of metadata.
+
+`mediaType` is never exposed in the dialog — it is auto-derived from the asset folder's `type` field and applied automatically for unmatched items.
 
 ---
 
@@ -25,17 +27,19 @@ For matched items, dialog values patch on top of TMDB data (selective override).
 
 ```
 poster-editor-dialog
-  → "Override values" button
-    → MetadataOverridesDialog (pre-filled from TMDB or dirTitle)
+  → "Value overrides" button
+    → ValueOverridesDialog (pre-filled: existing overrides if set, else TMDB/dirTitle)
       → user edits fields, confirms
-        → overrides stored in editor state (metadataOverrides)
+        → values normalised (empty string → null)
+        → stored in editor state as metadataOverrides
   → Generate button
     → POST /api/asset-folders/[id]/editor/preview
         { image, logo, templateId, title, seasonNumber, stepOverrides, metadataOverrides? }
-      → posterComposite({ ..., metadataOverrides? })
+      → posterComposite({ ..., fallbackMediaType, metadataOverrides? })
         → buildTemplateContext({ ..., fallbackMediaType, metadataOverrides? })
           → build context from mediaItem/collection as normal
-          → patch: apply non-null override fields on top
+          → apply fallbackMediaType (only when mediaItem is null)
+          → apply metadataOverrides patch (always, when present)
           → return final context
 ```
 
@@ -45,7 +49,7 @@ poster-editor-dialog
 
 ### 1. `lib/template-context.ts`
 
-**New type:**
+**New exported type:**
 ```ts
 export type MetadataOverrides = {
   title?: string | null
@@ -63,36 +67,48 @@ export type MetadataOverrides = {
 
 **New params on `buildTemplateContext`:**
 ```ts
-fallbackMediaType?: "movie" | "tv" | null  // derived from asset folder type
+fallbackMediaType?: "movie" | "tv" | null
 metadataOverrides?: MetadataOverrides
 ```
 
-**Fallback logic** (when `mediaItem` is null and `collection` is null):
-- `title` → `metadataOverrides?.title ?? null` (raw `dirTitle` passed by preview route, user may edit)
-- `mediaType` / `isTv` / `isMovie` → derived from `fallbackMediaType`
-- `seasonNumber` → `metadataOverrides?.seasonNumber ?? null`
-- `isSeason` → `metadataOverrides?.seasonNumber != null`
-- All other fields remain `null`/`false`
+**Two-phase context construction:**
 
-**Override patch** (applied after context is built, regardless of match status):  
-For each field in `metadataOverrides`, if the value is not `null` and not `""`, overwrite the corresponding context key. Empty string = user cleared the field = treat as null, do not apply.
+**Phase 1 — build base context** (existing logic, unchanged):
+- If `collection` is non-null → collection context (title, tmdbId, isCollection, collectionMemberCount)
+- If `mediaItem` is non-null → full TMDB context
+- Otherwise → nullMetadata
 
-Override fields and their context keys:
+**Phase 2 — apply fallbackMediaType** (only when `mediaItem` is null and `collection` is null):
+```ts
+if (fallbackMediaType != null) {
+  ctx.mediaType = fallbackMediaType
+  ctx.isTv = fallbackMediaType === "tv"
+  ctx.isMovie = fallbackMediaType === "movie"
+}
+```
+This is automatic — no dialog interaction required.
+
+**Phase 3 — apply metadataOverrides patch** (only when `metadataOverrides` is non-null; applied regardless of match status):
+
+All override fields are already normalised to `null` for empty strings before reaching this function (normalisation happens at the component level). So the check here is simply `!= null`:
 
 | Override field | Context keys updated |
 |---|---|
 | `title` | `title` |
 | `year` | `year` |
 | `tagline` | `tagline` |
-| `genre1` | `genre1`, `genreList[0]` |
-| `genre2` | `genre2`, `genreList[1]` |
+| `genre1` | `genre1` |
+| `genre2` | `genre2` |
+| `genre1` or `genre2` changed | `genreList` rebuilt from resulting `genre1`/`genre2` |
 | `certification` | `certification` |
 | `status` | `status`, `isEnded`, `isReturning`, `isCanceled` |
-| `seasonNumber` | `seasonNumber`, `isSeason` |
+| `seasonNumber` | `seasonNumber`, `isSeason` (`true` when seasonNumber != null) |
 | `seasonName` | `seasonName` |
 | `networkName` | `networkName` |
 
-`status` derived booleans follow the same logic as the main builder:
+`genreList` rebuild rule: after applying genre overrides, `genreList = [genre1, genre2].filter(Boolean)` using the final values of `genre1`/`genre2` in the context (mix of TMDB and overrides).
+
+`status` derived booleans:
 - `isEnded` = `status === "Ended"`
 - `isReturning` = `status === "Returning Series"`
 - `isCanceled` = `status === "Canceled"`
@@ -107,7 +123,7 @@ fallbackMediaType?: "movie" | "tv" | null
 metadataOverrides?: MetadataOverrides
 ```
 
-Forward both to `buildTemplateContext`.
+Both forwarded directly to `buildTemplateContext`. No other logic changes.
 
 ---
 
@@ -130,10 +146,10 @@ metadataOverrides: z.object({
 ```
 
 **Pass to `posterComposite`:**
-- `fallbackMediaType`: derived from `folder.type` (`"collection"` → `null`)
-- `metadataOverrides`: forwarded from body as-is
+- `fallbackMediaType`: `folder.type === "collection" ? null : folder.type` (i.e. `"movie"` or `"tv"` or `null`)
+- `metadataOverrides`: forwarded from body as-is (no server-side normalisation needed — client normalises before sending)
 
-The existing `title` param (required when `templateId` is set) continues to be used for the DB lookup of `posterMatches`. It is also forwarded as `metadataOverrides.title` pre-fill default when no override is provided — but the preview route does **not** merge these; `buildTemplateContext` handles the fallback logic.
+The existing `title` param continues to be used only for the `posterMatches` DB lookup. It does **not** flow into `metadataOverrides.title` on the server — if the user wants the folder name as the title, they set it via the dialog.
 
 ---
 
@@ -144,11 +160,17 @@ The existing `title` param (required when `templateId` is set) continues to be u
 const [metadataOverrides, setMetadataOverrides] = useState<MetadataOverrides | null>(null)
 ```
 
-**New button** — "Override values" — placed in the toolbar next to the generate button. Always visible.
+**Reset behaviour:** `metadataOverrides` resets to `null` when `selectedSeasonNumber` changes (season change invalidates any season-related overrides, and a fresh dialog open will re-derive pre-fills from the new season).
 
-**On click:** opens `MetadataOverridesDialog`, passing current pre-fill values:
+**New button** — **"Value overrides"** — placed in the toolbar next to the generate button. Always visible. Disabled when no `selectedTemplateId` is set (overrides have no effect without a template).
 
-| Dialog field | Pre-fill source |
+**Visual indicator:** when `metadataOverrides` is non-null, the button shows an active state (e.g. filled variant or badge). A clear affordance (✕ icon or tooltip action) resets `metadataOverrides` to `null`.
+
+**On button click:** open `ValueOverridesDialog`. Pre-fill priority:
+- If `metadataOverrides` is already set → pre-fill from current `metadataOverrides` (preserves edits across re-opens)
+- Otherwise → pre-fill from TMDB/dirTitle (see table below)
+
+| Field | First-open pre-fill source |
 |---|---|
 | Title | `info.media?.title ?? info.dirTitle` |
 | Year | `info.media?.year ?? null` |
@@ -158,21 +180,19 @@ const [metadataOverrides, setMetadataOverrides] = useState<MetadataOverrides | n
 | Certification | `info.media?.certification ?? null` |
 | Status | `info.media?.status ?? null` |
 | Season number | current `selectedSeasonNumber` |
-| Season name | resolved from `info.seasons` by `selectedSeasonNumber` |
+| Season name | resolved from `info.seasons` by `selectedSeasonNumber`, else `null` |
 | Network name | `info.media?.networkName ?? null` |
 
-**On confirm:** `setMetadataOverrides(values)`. Empty string fields are normalised to `null` before storing.  
+**On confirm:** normalise values (empty string → `null`), then `setMetadataOverrides(normalised)`.  
 **On cancel:** dialog closes, `metadataOverrides` unchanged.
 
-**Generate mutation:** if `metadataOverrides` is non-null, include it in the POST body. If null, omit (existing behaviour preserved exactly).
-
-**Visual indicator:** when `metadataOverrides` is set, the "Override values" button shows a subtle active/filled state to indicate overrides are active. A clear/reset affordance (small ✕ or "Clear overrides") resets state to null.
+**Generate mutation:** include `metadataOverrides` in POST body when non-null. When null, omit entirely (existing behaviour preserved exactly).
 
 ---
 
-### 5. `components/metadata-overrides-dialog.tsx` (new file)
+### 5. `components/value-overrides-dialog.tsx` (new file)
 
-A shadcn `Dialog` with a form. Fields are plain text `Input` components, `year` and `seasonNumber` use `type="number"`. No validation beyond basic type checks — these are creative overrides, not DB writes.
+A shadcn `Dialog` with a controlled form. Fields use `Input` components. `year` and `seasonNumber` use `type="number"` inputs with `min={0}`. No further validation — these are creative overrides, not DB writes.
 
 **Props:**
 ```ts
@@ -184,7 +204,7 @@ type Props = {
 }
 ```
 
-Field layout (single column, scrollable if needed):
+Field layout (single column):
 1. Title
 2. Year
 3. Season number
@@ -205,7 +225,7 @@ Footer: **Cancel** | **Apply overrides**
 - Save route — overrides are not persisted
 - DB schema — no changes
 - Matched items with no overrides — identical behaviour to today
-- `cleanFolderTitle` utility — removed from scope; the raw `dirTitle` pre-fills the title field and the user cleans it manually in the dialog
+- The existing `title` / `seasonNumber` body params — unchanged role (DB lookup, validation)
 
 ---
 
@@ -213,8 +233,12 @@ Footer: **Cancel** | **Apply overrides**
 
 | Case | Behaviour |
 |---|---|
-| No template selected | Override values button is disabled (no template = no rendering context needed) |
-| User clears a pre-filled field | Empty string → treated as null → override not applied → TMDB value (or null) used |
-| Unmatched item, no dialog opened | `title` and `seasonNumber` in context are null; template text steps produce empty output (same as today) |
-| Collection item | `fallbackMediaType` = null; override fields still apply to collection context |
-| Override `seasonNumber` set, `isSeason` becomes true | Template season steps will now fire |
+| No template selected | "Value overrides" button is disabled |
+| User clears a pre-filled field | Empty string → normalised to `null` at confirm → override not applied → TMDB value (or null) used |
+| Unmatched item, dialog not opened | Only `fallbackMediaType` is auto-applied; `title` and all other fields remain null |
+| Unmatched item, dialog opened | User sets title/season/etc manually; these are the only metadata the template sees |
+| Matched item, dialog opened | TMDB base context, overrides patched on top; fields not in the dialog (voteAverage, overview, etc.) unaffected |
+| Collection item | `fallbackMediaType = null` (no auto mediaType); override fields still apply to collection context |
+| Season dropdown changes | `metadataOverrides` reset to `null`; next dialog open re-derives from new season |
+| `seasonNumber` override set | `isSeason` becomes `true`; season text steps in template will fire |
+| Dialog re-opened with active overrides | Pre-fills from current `metadataOverrides`, not from TMDB |
