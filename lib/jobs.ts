@@ -18,9 +18,10 @@ type JobState = Job & { items: ActivityItem[] }
 
 const CONCURRENCY = 2
 
-const g = global as typeof globalThis & { _posteramaJobs?: Map<string, JobState> }
-if (!g._posteramaJobs) g._posteramaJobs = new Map()
-const jobs = g._posteramaJobs
+// Not "_posteramaJobs": the scheduler keeps its cron tasks under that name.
+const g = global as typeof globalThis & { _posteramaBackgroundJobs?: Map<string, JobState> }
+if (!g._posteramaBackgroundJobs) g._posteramaBackgroundJobs = new Map()
+const jobs = g._posteramaBackgroundJobs
 
 function publicJob(j: JobState): Job {
   return {
