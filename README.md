@@ -1,52 +1,140 @@
-# Posterama
+<p align="center">
+  <img src="public/icon.png" width="96" alt="Posterama logo">
+</p>
 
-Self-hosted poster manager for Plex libraries. Point it at your Kometa-style asset folders
-(`<Title (Year)>/poster.*`, `Season01.*`, collection folders) and it scans them, matches each
-folder to Plex and TMDB, and shows everything in a fast virtualised poster grid.
+<h1 align="center">Posterama</h1>
 
-Originally written by [Alsharad](https://github.com/Alsharad); continued here with his permission.
+<p align="center">
+  A self-hosted poster studio for Plex. Browse every poster in your asset folders, restyle one
+  or a whole collection with templates, and put the original back whenever you like.
+</p>
 
-## Features
+<p align="center">
+  <a href="https://buymeacoffee.com/sufx"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="48"></a>
+</p>
 
-- **Poster grid** for movie, TV and collection folders: search, filters, sort, adjustable card size
-- **Matching** against Plex libraries and TMDB, with matched / unmatched / missing-poster counts
-- **Poster editor**: pick TMDB posters, backdrops and logos, crop, and render through templates
-  (ImageMagick) with a live preview; per-season posters for TV; value overrides for unmatched items
-- **Bulk templates**: apply a template to a whole Plex collection (right-click → Apply Template to
-  Collection) or to any selection (Select), starting from a clean textless TMDB poster or the original
-  poster, with a preview first
-- **Originals kept**: the first time Posterama replaces a poster it keeps the original in
-  `/config/originals`; right-click → Restore Original Poster puts it back
-- **Templates** loaded from local folders or git template repositories
-  (see [docs/guides/template-authoring.md](docs/guides/template-authoring.md))
-- **Plex sync**: recently added, collection sync into asset folders
-- **Scheduler** for sync, Plex, cache and repo tasks; cached WebP thumbnails via sharp
+<p align="center">
+  <img src="docs/screenshots/bulk.jpg" alt="Applying the Float template to every title in the Alien collection, with a preview of each poster" width="900">
+</p>
 
-## Run with Docker
+## What it does
+
+Posterama works on [Kometa](https://kometa.wiki)-style asset folders
+(`Title (Year)/poster.jpg`, `Season01.jpg`, collection folders) and keeps them matched
+to Plex and TMDB.
+
+- **See every poster.** A fast poster grid for movie, TV and collection folders, with
+  search, sort and filters for matched, unmatched, missing posters, titles, collections
+  and titles that already belong to a collection.
+- **Restyle one poster.** Pick a TMDB poster or backdrop and a logo, crop it, choose a
+  template and see the result before you save.
+- **Restyle a whole collection.** Right-click a collection and apply a template to every
+  title in it, or select the titles you want. Posterama previews the posters first, then
+  does the work in the background.
+- **Never lose an original.** The first time a poster is replaced, the original is kept.
+  Right-click → **Restore Original Poster** puts it back.
+- **Use shared templates.** Templates are plain YAML on top of ImageMagick, loaded from a
+  local folder or any git repository, so you can share them or write your own.
+- **Stay in sync.** Plex and TMDB matching, collection sync, recently added titles and a
+  scheduler for every background task.
+
+## Templates
+
+21 ready-made templates live in
+[SuFxGIT/poster-templates](https://github.com/SuFxGIT/poster-templates). Add that repo
+under **Repositories** and they show up in every template picker.
+
+<p align="center">
+  <img src="docs/screenshots/templates-gallery.jpg" alt="All 21 templates from the poster-templates repository" width="900">
+</p>
+
+Collection templates show the collection's name or logo with the number of titles. A
+collection without a logo of its own borrows one from the film that carries its name.
+
+To write your own, see the [template authoring guide](docs/guides/template-authoring.md).
+
+## Screenshots
+
+| | |
+|---|---|
+| <img src="docs/screenshots/dashboard.jpg" alt="Dashboard"> | <img src="docs/screenshots/grid.jpg" alt="Poster grid"> |
+| **Dashboard.** Poster coverage, matching and what is still missing in each folder | **Poster grid.** Search, filters and card sizes for thousands of posters |
+| <img src="docs/screenshots/editor.jpg" alt="Poster editor"> | <img src="docs/screenshots/bulk.jpg" alt="Bulk apply"> |
+| **Editor.** Pick a textless poster and a logo, preview the template, save | **Bulk apply.** One template across a whole collection, previewed first |
+| <img src="docs/screenshots/templates.jpg" alt="Templates"> | <img src="docs/screenshots/templates-gallery.jpg" alt="Template gallery"> |
+| **Templates.** Local and repository templates side by side | **Gallery.** Every template in the shared repository |
+
+## Install
+
+### Docker Compose
 
 ```yaml
 services:
   posterama:
     image: ghcr.io/sufxgit/posterama:latest
     container_name: posterama
+    user: "99:100"
     ports:
       - "5174:5174"
     volumes:
-      - /path/to/config:/config        # database, thumbnails, templates
+      - /path/to/config:/config        # database, thumbnails, templates, kept originals
       - /path/to/assets:/assets:rw     # your poster asset folders
     environment:
-      TZ: UTC
-      LOG_LEVEL: info
-    user: "99:100"
+      - TZ=Etc/UTC
+      - LOG_LEVEL=info
     restart: unless-stopped
 ```
 
-Then open `http://<host>:5174`, add your Plex and TMDB details in Settings, and register asset
-folders (paths under `/assets`). An Unraid template is in [unraid/posterama.xml](unraid/posterama.xml).
+Change the paths on the left to yours, run `docker compose up -d` and open
+`http://<your-server>:5174`. The same file is in the repo as
+[`docker-compose.yml`](docker-compose.yml).
+
+### Unraid
+
+Copy the template, then add it from **Docker → Add Container → Template**:
+
+```bash
+cp unraid/posterama.xml /boot/config/plugins/dockerMan/templates-user/my-Posterama.xml
+```
+
+### Folders
+
+| Container path | What to map it to |
+|---|---|
+| `/assets` | The folder that holds your asset folders. Must be writable. |
+| `/config` | Posterama's database, thumbnail cache, templates and kept originals. |
+
+Run it as `99:100` on Unraid, so saved posters belong to `nobody:users`.
+
+> [!TIP]
+> Try Posterama on a copy of your asset folder first. Templates and bulk apply write real
+> poster files.
+
+## First run
+
+1. Open **Settings** and enter your **Plex URL**, **Plex token** and **TMDB API key**.
+2. Under **System → Asset Folders**, add each asset folder (a folder under `/assets`) with
+   its label and type.
+3. Under **Repositories**, add `https://github.com/SuFxGIT/poster-templates` for the
+   ready-made templates.
+4. Open a folder. Posterama scans it, matches each title and builds thumbnails.
+
+## Using it
+
+- **Edit one poster.** Click a poster, pick an image and a logo, choose a template, click
+  **Generate Preview**, then **Save**.
+- **Apply to a collection.** Right-click a collection → **Apply Template to Titles in
+  Collection…**. Choose a template, and whether to start from a clean textless TMDB poster
+  or the current poster. Check the previews, then apply.
+- **Apply to a selection.** Click **Select**, tick titles (or **Select All Shown** after
+  filtering), then **Apply Template…**.
+- **Undo.** Right-click a poster → **Restore Original Poster**.
+- **Follow progress.** Bulk jobs run in the background. **Activity** shows what is
+  running and everything Posterama has changed.
 
 ## Development
 
-Node 24 (glibc, not Alpine: better-sqlite3 and sharp are native modules).
+Node 24 on glibc, not Alpine: better-sqlite3 and sharp are native modules.
 
 ```bash
 npm ci
@@ -58,10 +146,20 @@ npm run build
 
 `docker-compose.dev.yml` runs the dev server in a container with the source mounted.
 
-Stack: Next.js 16 (App Router), TypeScript, shadcn/ui + Tailwind v4, TanStack Query,
-drizzle-orm + better-sqlite3, sharp, ImageMagick.
+Built with Next.js 16 (App Router), TypeScript, shadcn/ui and Tailwind v4, TanStack Query,
+drizzle-orm with better-sqlite3, sharp and ImageMagick.
 
-## Releases
+Every push to `main` builds `ghcr.io/sufxgit/posterama:latest` and a commit-sha tag. Tag
+`v1.2.3` to also publish `1.2.3`, `1.2` and `1`.
 
-Every push to `main` builds `ghcr.io/sufxgit/posterama:latest` (and a commit-sha tag) via
-GitHub Actions. Tag `v1.2.3` to also publish `1.2.3`, `1.2` and `1`.
+## Credits
+
+Posterama was started by [Alsharad](https://github.com/Alsharad) and is continued here
+with permission. Posters, logos and metadata come from
+[TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or
+certified by TMDB.
+
+## Support
+
+If Posterama saves you time, you can [buy me a coffee](https://buymeacoffee.com/sufx).
+Bugs and ideas go to [Issues](https://github.com/SuFxGIT/posterama/issues).
