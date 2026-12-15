@@ -51,7 +51,11 @@ export function TemplatePicker({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // modal: the list is portaled outside the dialog it usually sits in, and the
+    // dialog's scroll lock blocks touch scrolling there (the wheel was patched with
+    // stopPropagation, touch was not). A modal popover takes over the lock and
+    // lets its own list scroll.
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between">
           <span className="truncate">{selected?.name ?? (allowNone ? "No template" : "Choose a template")}</span>
@@ -61,7 +65,7 @@ export function TemplatePicker({
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
         <Command>
           <CommandInput placeholder="Search templates..." />
-          <CommandList className="max-h-64" onWheel={(e) => e.stopPropagation()}>
+          <CommandList className="max-h-[min(16rem,var(--radix-popover-content-available-height))] overscroll-contain">
             <CommandEmpty>No templates found.</CommandEmpty>
             <CommandGroup>
               {allowNone && (
