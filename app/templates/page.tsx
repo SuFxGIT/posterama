@@ -99,8 +99,8 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
       className={cn("relative border overflow-hidden flex", template.error && "opacity-60")}
       style={{ aspectRatio: "3/2" }}
     >
-      {/* Thumbnail — left 40% */}
-      <div className="w-[40%] shrink-0 bg-muted flex items-center justify-center overflow-hidden">
+      {/* Thumbnail — full height at the poster ratio (2:3) so nothing is cropped */}
+      <div className="h-full aspect-[2/3] shrink-0 bg-muted flex items-center justify-center overflow-hidden">
         {imgError ? (
           <LayoutTemplate className="size-10 text-muted-foreground" aria-hidden="true" />
         ) : (
@@ -173,7 +173,7 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
 function TemplateCardSkeleton() {
   return (
     <div className="border flex overflow-hidden" style={{ aspectRatio: "3/2" }}>
-      <Skeleton className="w-[40%] rounded-none" />
+      <Skeleton className="h-full aspect-[2/3] shrink-0 rounded-none" />
       <div className="flex flex-col gap-2 p-3 flex-1">
         <Skeleton className="h-3 w-3/4" />
         <Skeleton className="h-3 w-full" />

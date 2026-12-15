@@ -74,7 +74,8 @@ type PosterInfoDialogProps = {
   folderId: string
   dirTitle: string
   isMatched: boolean
-  onMatchClick: () => void
+  /** Movie/TV match dialog; omit for collections (Plex links them automatically). */
+  onMatchClick?: () => void
 }
 
 function MetaRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -379,7 +380,7 @@ export function PosterInfoDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button onClick={onMatchClick}>{matchLabel}</Button>
+            {onMatchClick && <Button onClick={onMatchClick}>{matchLabel}</Button>}
           </div>
         </DialogFooter>
       </DialogContent>
