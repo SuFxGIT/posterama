@@ -364,6 +364,9 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                   }}
                 >
                   <PosterCard
+                    // Virtualised slots are reused as the list filters; keying by title
+                    // resets the card's image state so it never shows another title's state
+                    key={poster.dirTitle}
                     dirTitle={poster.dirTitle}
                     displayTitle={poster.displayTitle}
                     year={poster.year}
