@@ -72,7 +72,7 @@ describe("getCommunityRepos", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url.includes("/search/repositories")) return json({ items: [repo("a/tagged")] })
       if (url.includes("/forks")) return json([])
-      if (url.includes("/git/trees/")) return json({ tree: [{ path: "Fade/template.yml" }, { path: "Fade/resources/metadata/thumb.png" }] })
+      if (url.includes("/git/trees/")) return json({ tree: [{ path: "Fade/template.yml" }, { path: "Fade/resources/metadata/thumb.png", sha: "abc123" }] })
       if (url.startsWith("https://raw.githubusercontent.com/a/tagged/main/Fade/template.yml"))
         return { ok: true, text: async () => 'name: "Soft Fade"\ndescription: "A fade"\nsteps: []' }
       throw new Error(`unexpected ${url}`)
@@ -83,7 +83,8 @@ describe("getCommunityRepos", () => {
       dir: "Fade",
       name: "Soft Fade",
       description: "A fade",
-      thumbUrl: "https://raw.githubusercontent.com/a/tagged/main/Fade/resources/metadata/thumb.png",
+      thumbUrl: "/api/community/thumb?u=" +
+        encodeURIComponent("https://raw.githubusercontent.com/a/tagged/main/Fade/resources/metadata/thumb.png") + "&v=abc123",
     }])
   })
 

@@ -50,7 +50,7 @@ function TemplateThumb({ template, size = "sm" }: { template: CommunityTemplate;
           <LayoutTemplate className="size-6 text-muted-foreground" aria-hidden="true" />
         )}
       </div>
-      <figcaption className={size === "lg" ? "flex flex-col gap-0.5" : "truncate text-xs text-muted-foreground"}>
+      <figcaption className={size === "lg" ? "flex flex-col gap-0.5" : "line-clamp-2 min-h-[2lh] text-xs leading-tight text-muted-foreground"}>
         {size === "lg" ? (
           <>
             <span className="truncate text-xs font-medium">{template.name}</span>

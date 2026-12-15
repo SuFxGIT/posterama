@@ -5,6 +5,7 @@
 import { load as loadYaml } from "js-yaml"
 import { cacheGet, cacheSet } from "@/lib/cache"
 import { logger } from "@/lib/logger"
+import { communityThumbSrc } from "@/lib/community-thumbs"
 
 export const STARTER_REPO = "SuFxGIT/posterama-templates"
 export const OFFICIAL_REPO = "posterama/posterama-templates"
@@ -96,13 +97,14 @@ export function templateDirs(paths: string[]): { dir: string; hasThumb: boolean 
 }
 
 async function repoTemplates(repo: GitHubRepo): Promise<CommunityTemplate[]> {
-  const key = `${repo.full_name}@${repo.pushed_at}`
+  const key = `v2:${repo.full_name}@${repo.pushed_at}`
   const cached = cacheGet(REPO_CACHE, key) as CommunityTemplate[] | null
   if (cached) return cached
 
-  const tree = await github<{ tree: { path: string }[] }>(
+  const tree = await github<{ tree: { path: string; sha?: string }[] }>(
     `/repos/${repo.full_name}/git/trees/${encodeURIComponent(repo.default_branch)}?recursive=1`,
   )
+  const shas = new Map(tree.tree.map((t) => [t.path, t.sha]))
   const templates = await Promise.all(
     templateDirs(tree.tree.map((t) => t.path)).map(async ({ dir, hasThumb }) => {
       const prefix = dir ? dir + "/" : ""
@@ -117,7 +119,9 @@ async function repoTemplates(repo: GitHubRepo): Promise<CommunityTemplate[]> {
         dir,
         name: typeof meta.name === "string" && meta.name ? meta.name : dir || repo.full_name.split("/")[1],
         description: typeof meta.description === "string" ? meta.description : null,
-        thumbUrl: hasThumb ? rawUrl(repo, `${prefix}resources/metadata/thumb.png`) : null,
+        thumbUrl: hasThumb
+          ? communityThumbSrc(rawUrl(repo, `${prefix}resources/metadata/thumb.png`), shas.get(`${prefix}resources/metadata/thumb.png`))
+          : null,
       }
     }),
   )
