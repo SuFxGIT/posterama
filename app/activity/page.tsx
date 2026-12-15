@@ -46,12 +46,15 @@ function EntryRow({ e }: { e: ActivityEntry }) {
   const meta = kindMeta(e.kind)
   const hidden = e.count - e.items.length
   return (
-    <li className="grid grid-cols-[4rem_6.5rem_1fr] gap-3 py-2.5 border-b last:border-b-0 text-sm">
-      <span className="font-mono text-xs text-muted-foreground pt-0.5 tabular-nums">{timeLabel(e.ts)}</span>
-      <span className="self-start inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs w-fit">
-        <span className={cn("size-1.5 rounded-full", meta.dot)} aria-hidden="true" />
-        {meta.label}
-      </span>
+    <li className="grid grid-cols-1 gap-1.5 sm:grid-cols-[4rem_6.5rem_1fr] sm:gap-3 py-2.5 border-b last:border-b-0 text-sm">
+      {/* Phones: time + type on one line above the summary; wider: their own columns */}
+      <div className="flex items-center gap-2 sm:contents">
+        <span className="font-mono text-xs text-muted-foreground sm:pt-0.5 tabular-nums">{timeLabel(e.ts)}</span>
+        <span className="self-start inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs w-fit">
+          <span className={cn("size-1.5 rounded-full", meta.dot)} aria-hidden="true" />
+          {meta.label}
+        </span>
+      </div>
       <div className="flex flex-col gap-1 min-w-0">
         <p className={cn(e.level === "error" && "text-destructive")}>
           {e.summary}

@@ -799,9 +799,12 @@ export function PosterEditorDialog({
                         </Empty>
                       </div>
                     ) : (
-                      filteredImages.map((img) => (
+                      filteredImages.map((img, i) => (
                         <button
                           key={img.filePath}
+                          type="button"
+                          aria-label={`${imageTypeFilter === "backdrops" ? "Backdrop" : "Poster"} ${i + 1}${img.isoLang ? ` (${img.isoLang})` : " (textless)"}`}
+                          aria-pressed={selectedImage?.source === "tmdb" && selectedImage.path === img.filePath}
                           onClick={() => setSelectedImage({ source: "tmdb", path: img.filePath })}
                           className={cn(
                             "aspect-[2/3] rounded-none overflow-hidden ring-2 transition-all",
@@ -830,9 +833,12 @@ export function PosterEditorDialog({
                         </Empty>
                       </div>
                     ) : (
-                      filteredLogos.map((img) => (
+                      filteredLogos.map((img, i) => (
                         <button
                           key={img.filePath}
+                          type="button"
+                          aria-label={`Logo ${i + 1}${img.isoLang ? ` (${img.isoLang})` : ""}`}
+                          aria-pressed={selectedLogo?.source === "tmdb" && selectedLogo.path === img.filePath}
                           onClick={() => setSelectedLogo({ source: "tmdb", path: img.filePath })}
                           className={cn(
                             "aspect-[2/3] rounded-none overflow-hidden ring-2 bg-muted/50 transition-all",

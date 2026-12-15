@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { getAssetFolderById } from "@/lib/db"
-import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
+import { TEMPLATE_ID_REGEX, loadTemplate } from "@/lib/template-loader"
 import { startBulkApply } from "@/lib/jobs"
 
 const bodySchema = z.object({
@@ -25,6 +25,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
   const { scope, ...rest } = parsed.data
-  const job = startBulkApply({ folder, heading: scope ?? folder.label, ...rest })
+  const template = await loadTemplate(rest.templateId).catch(() => null)
+  if (!template) return NextResponse.json({ error: "Template not found" }, { status: 404 })
+  const job = startBulkApply({ folder, heading: scope ?? folder.label, templateName: template.name, ...rest })
   return NextResponse.json(job, { status: 202 })
 }

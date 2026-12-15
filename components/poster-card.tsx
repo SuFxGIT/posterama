@@ -199,7 +199,7 @@ export function PosterCard({
           {onApplyToCollection && (
             <ContextMenuItem onSelect={onApplyToCollection}>
               <Layers />
-              Apply Template to Collection…
+              Apply Template to Titles in Collection…
             </ContextMenuItem>
           )}
           {onRestoreOriginal && (

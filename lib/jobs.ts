@@ -41,13 +41,14 @@ export function stopJob(id: string): boolean {
   return true
 }
 
-function templateName(templateId: string): string {
-  return templateId.split("/").pop() ?? templateId
+/** The template's display name, else its folder name. */
+function templateLabel(templateId: string, name?: string): string {
+  return name ?? templateId.split("/").pop() ?? templateId
 }
 
-function bulkSummary(j: JobState, templateId: string, heading: string): string {
+function bulkSummary(j: JobState, template: string, heading: string): string {
   const done = j.applied + j.skipped + j.failed
-  const parts = [`Applied ${templateName(templateId)} to ${j.applied} of ${j.total} poster${j.total === 1 ? "" : "s"} in ${heading}`]
+  const parts = [`Applied ${template} to ${j.applied} of ${j.total} poster${j.total === 1 ? "" : "s"} in ${heading}`]
   if (j.skipped) parts.push(`${j.skipped} skipped`)
   if (j.failed) parts.push(`${j.failed} failed`)
   if (j.stopping && done < j.total) parts.push(`stopped after ${done}`)
@@ -60,14 +61,17 @@ export function startBulkApply(opts: {
   heading: string
   titles: string[]
   templateId: string
+  /** Display name from template.yml, for labels. */
+  templateName?: string
   startFrom: StartFrom
   withLogo: boolean
 }): Job {
   const { folder, heading, titles, templateId, startFrom, withLogo } = opts
+  const template = templateLabel(templateId, opts.templateName)
   const job: JobState = {
     id: nanoid(10),
     kind: "bulk-apply",
-    label: `${templateName(templateId)} → ${heading}`,
+    label: `${template} → ${heading}`,
     folderId: folder.id,
     startedAt: Date.now(),
     total: titles.length,
@@ -114,7 +118,7 @@ export function startBulkApply(opts: {
   void Promise.all(Array.from({ length: CONCURRENCY }, worker)).then(() => {
     recordActivity({
       kind: "templates",
-      summary: bulkSummary(job, templateId, heading),
+      summary: bulkSummary(job, template, heading),
       items: job.items,
       trigger: `${startFrom === "tmdb" ? "clean TMDB poster" : "original poster"}${withLogo ? " + logo" : ""}`,
       level: job.applied === 0 && job.failed > 0 ? "error" : "info",

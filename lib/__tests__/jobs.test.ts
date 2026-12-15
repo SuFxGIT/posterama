@@ -64,6 +64,16 @@ describe("startBulkApply", () => {
     })
   })
 
+  it("labels the job with the template's display name when given", async () => {
+    const { startBulkApply, listJobs } = await import("@/lib/jobs")
+    renderForTitle.mockResolvedValue({ base: "tmdb", logo: false })
+    const folder = { id: "f", path: root, label: "Movies" } as AssetFolder
+    const job = startBulkApply({ folder, heading: "Movies", titles: ["A (2000)"], templateId: "repos/x/y/Top-logo", templateName: "Top logo", startFrom: "tmdb", withLogo: false })
+    expect(job.label).toBe("Top logo → Movies")
+    await waitForJobs(listJobs)
+    expect((recordActivity.mock.calls[0]![0] as { summary: string }).summary).toBe("Applied Top logo to 1 of 1 poster in Movies")
+  })
+
   it("stops after the titles in progress", async () => {
     const { startBulkApply, stopJob, listJobs } = await import("@/lib/jobs")
     renderForTitle.mockImplementation(() => new Promise((r) => setTimeout(() => r({ base: "original", logo: false }), 20)))

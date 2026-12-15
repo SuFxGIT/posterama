@@ -166,8 +166,13 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
       )
       if (!res.ok) throw new Error()
       const { dirTitles } = (await res.json()) as { dirTitles: string[] }
-      // The collection's own poster first, then its members found in this folder
-      setBulk({ heading: collectionTitle, scope: collectionTitle, items: toBulkItems([collectionTitle, ...dirTitles]) })
+      // Only the titles inside the collection; the collection's own poster is left alone
+      const items = toBulkItems(dirTitles.filter((d) => d !== collectionTitle))
+      if (items.length === 0) {
+        toast.info(`None of ${collectionTitle}'s titles are in this folder`)
+        return
+      }
+      setBulk({ heading: `${collectionTitle} titles`, scope: collectionTitle, items })
     } catch {
       toast.error("Could not load the collection's members")
     }
