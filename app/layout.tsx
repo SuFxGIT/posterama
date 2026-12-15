@@ -28,7 +28,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={cn("antialiased", fontMono.variable, nunitoSans.variable, "font-sans")}
     >
-      <body>
+      {/* Extensions (e.g. ColorZilla's cz-shortcut-listen) add attributes to <body>
+          before React hydrates; ignore attribute mismatches on this element only */}
+      <body suppressHydrationWarning>
         <Providers>
           <ThemeProvider>
             <TooltipProvider>
