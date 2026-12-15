@@ -2,6 +2,7 @@
 import { execFile as execFileCb } from "child_process"
 import { promisify } from "util"
 import { mkdtempSync, rmSync, writeFileSync } from "fs"
+import sharp from "sharp"
 import { join, sep } from "path"
 import { THUMBS_DIR, TMDB_IMAGE_BASE, UPLOAD_FILE_PREFIX, TEMPLATES_DIR } from "@/lib/constants"
 import { logger } from "@/lib/logger"
@@ -31,11 +32,27 @@ export type CompositeParams = {
   metadataOverrides?: MetadataOverrides
 }
 
+// ImageMagick's packaged policy refuses images wider or taller than 16k pixels, without
+// saying so ("image sequence is required"). Some TMDB logos are 32k pixels wide.
+export const MAX_IMAGE_SIDE = 8000
+
+/** Writes an image to `dest`, scaled to fit MAX_IMAGE_SIDE when bigger. Format follows dest's extension. */
+export async function writeImageForImageMagick(buf: Buffer, dest: string): Promise<void> {
+  const { width = 0, height = 0 } = await sharp(buf, { limitInputPixels: false }).metadata()
+  if (width <= MAX_IMAGE_SIDE && height <= MAX_IMAGE_SIDE) {
+    writeFileSync(dest, buf)
+    return
+  }
+  logger.info({ msg: "poster_composite_image_scaled", dest, width, height })
+  await sharp(buf, { limitInputPixels: false })
+    .resize(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE, { fit: "inside" })
+    .toFile(dest)
+}
+
 async function downloadTo(url: string, dest: string): Promise<void> {
   const res = await fetch(url)
   if (!res.ok) throw new Error(`Failed to fetch ${url}: HTTP ${res.status}`)
-  const buf = Buffer.from(await res.arrayBuffer())
-  writeFileSync(dest, buf)
+  await writeImageForImageMagick(Buffer.from(await res.arrayBuffer()), dest)
 }
 
 function validateLocalKey(key: string): string {
