@@ -5,7 +5,7 @@ import { eq, and, notInArray } from "drizzle-orm"
 import { nanoid } from "nanoid"
 import { db, getSettings } from "@/lib/db"
 import { assetFolders, plexCollections, collectionMembers, parsePlexKeys, type AssetFolder } from "@/lib/schema"
-import { fetchPlexCollections, fetchPlexCollectionMembers } from "@/lib/plex"
+import { fetchPlexCollections, fetchPlexCollectionMembers, type PlexCollectionMember } from "@/lib/plex"
 import { findBestCollectionMatch } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
@@ -21,18 +21,35 @@ export function sanitizeDirName(title: string): string {
   return name || "_"
 }
 
+/**
+ * Stored member titles, unique within a collection. Remakes share a title
+ * (Scream 1996 and 2022), so repeats get their year, then a counter.
+ */
+export function uniqueMemberTitles(members: Array<{ title: string; year?: number | null }>): string[] {
+  const counts = new Map<string, number>()
+  for (const m of members) counts.set(m.title, (counts.get(m.title) ?? 0) + 1)
+  const used = new Set<string>()
+  return members.map((m) => {
+    let name = (counts.get(m.title) ?? 0) > 1 && m.year ? `${m.title} (${m.year})` : m.title
+    for (let n = 2; used.has(name); n++) name = `${m.title} (${m.year ? `${m.year}, ` : ""}${n})`
+    used.add(name)
+    return name
+  })
+}
+
 /** Replaces all collectionMembers rows for a collection inside an existing transaction. */
 export function replaceCollectionMembersInTx(
   tx: Pick<typeof db, "delete" | "insert">,
   collectionId: string,
-  members: Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }>
+  members: PlexCollectionMember[]
 ): void {
   tx.delete(collectionMembers).where(eq(collectionMembers.collectionId, collectionId)).run()
-  for (const { title, tmdbId, mediaType } of members) {
+  const titles = uniqueMemberTitles(members)
+  members.forEach(({ tmdbId, mediaType }, i) => {
     tx.insert(collectionMembers)
-      .values({ collectionId, memberTitle: title, memberTmdbId: tmdbId, memberMediaType: mediaType })
+      .values({ collectionId, memberTitle: titles[i], memberTmdbId: tmdbId, memberMediaType: mediaType })
       .run()
-  }
+  })
 }
 
 /**

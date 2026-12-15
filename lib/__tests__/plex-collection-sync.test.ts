@@ -25,7 +25,7 @@ vi.mock("@/lib/tmdb", () => ({
   findBestCollectionMatch: vi.fn(),
 }))
 
-import { getClaimedLibraryKeys, sanitizeDirName } from "@/lib/plex-collection-sync"
+import { getClaimedLibraryKeys, sanitizeDirName, uniqueMemberTitles } from "@/lib/plex-collection-sync"
 import type { AssetFolder } from "@/lib/schema"
 
 function folder(overrides: Partial<AssetFolder> & { id: string }): AssetFolder {
@@ -113,5 +113,20 @@ describe("sanitizeDirName", () => {
   })
   it("never returns an empty name", () => {
     expect(sanitizeDirName("???")).toBe("_")
+  })
+})
+
+describe("uniqueMemberTitles", () => {
+  it("keeps unique titles as they are", () => {
+    expect(uniqueMemberTitles([{ title: "Alien", year: 1979 }, { title: "Aliens", year: 1986 }])).toEqual(["Alien", "Aliens"])
+  })
+  it("adds the year to remakes that share a title", () => {
+    expect(uniqueMemberTitles([
+      { title: "Scream", year: 1996 }, { title: "Scream 2", year: 1997 }, { title: "Scream", year: 2022 },
+    ])).toEqual(["Scream (1996)", "Scream 2", "Scream (2022)"])
+  })
+  it("never repeats a title, even without or with equal years", () => {
+    const out = uniqueMemberTitles([{ title: "X", year: null }, { title: "X", year: null }, { title: "Y", year: 2000 }, { title: "Y", year: 2000 }])
+    expect(new Set(out).size).toBe(4)
   })
 })

@@ -8,6 +8,7 @@ type PlexGuid = { id: string }
 type PlexMetadata = {
   ratingKey?: string
   title?: string
+  year?: number
   summary?: string
   addedAt?: number
   grandparentRatingKey?: string
@@ -267,13 +268,15 @@ export async function fetchPlexCollections(
  * Returns title, TMDB ID, and media type for each member.
  * Requires includeGuids=1 so Plex returns Guid[] per item.
  */
+export type PlexCollectionMember = { title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null; year?: number | null }
+
 export async function fetchPlexCollectionMembers(
   baseUrl: string,
   token: string,
   ratingKey: string
-): Promise<Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }>> {
+): Promise<PlexCollectionMember[]> {
   baseUrl = plexBase(baseUrl)
-  const results: Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }> = []
+  const results: PlexCollectionMember[] = []
   let offset = 0
 
   while (true) {
@@ -303,7 +306,7 @@ export async function fetchPlexCollectionMembers(
       const tmdbId = parseTmdbGuid(item.Guid?.map((g) => g.id) ?? [])
       const mediaType: "movie" | "tv" | null =
         item.type === "movie" ? "movie" : item.type === "show" ? "tv" : null
-      results.push({ title, tmdbId, mediaType })
+      results.push({ title, tmdbId, mediaType, year: item.year ?? null })
     }
 
     if (metadata.length < PAGE_SIZE) break

@@ -6,7 +6,7 @@ import { db, getAssetFolderById, getSettings } from "@/lib/db"
 import { plexCollections } from "@/lib/schema"
 import { matchCollectionSchema } from "@/lib/validators"
 import { sanitizeDirName, replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
-import { fetchPlexCollectionMembers } from "@/lib/plex"
+import { fetchPlexCollectionMembers, type PlexCollectionMember } from "@/lib/plex"
 import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
 
@@ -30,7 +30,7 @@ export async function POST(
     const sanitizedTitle = sanitizeDirName(parsed.data.dirTitle)
 
     // Fetch members before DB transaction (async network call must be outside synchronous transaction)
-    let members: { title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }[] = []
+    let members: PlexCollectionMember[] = []
     if (parsed.data.plexRatingKey) {
       const settings = getSettings()
       if (!settings?.plexUrl || !settings?.plexToken) {
