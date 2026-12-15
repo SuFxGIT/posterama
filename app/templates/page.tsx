@@ -336,7 +336,7 @@ export default function TemplatesPage() {
               <ChevronDown data-icon="inline-end" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+          <DropdownMenuContent align="start" className="w-auto min-w-56 max-w-sm max-h-80 overflow-y-auto">
             <DropdownMenuRadioGroup value={filter} onValueChange={(v) => setFilter(v as FilterValue)}>
               <DropdownMenuRadioItem value="all">
                 All sources
@@ -353,7 +353,7 @@ export default function TemplatesPage() {
               {sources.length > 0 && <DropdownMenuSeparator />}
               {sources.map((src) => (
                 <DropdownMenuRadioItem key={src.dir} value={`repo:${src.dir}`}>
-                  <span className="truncate">{src.label}</span>
+                  <span className="truncate" title={src.label}>{src.label}</span>
                   <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{src.count}</span>
                 </DropdownMenuRadioItem>
               ))}
