@@ -53,7 +53,8 @@ export function refreshFolderStats(folderId: string): void {
       .set({
         totalCount:      total,
         matchedCount:    matched,
-        unmatchedCount:  total - matched,
+        // max: matches outlive a missing or emptied folder
+        unmatchedCount:  Math.max(0, total - matched),
         withPosterCount: withPoster,
         collectionCount: collections,
       })
