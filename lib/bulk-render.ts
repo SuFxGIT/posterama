@@ -1,7 +1,10 @@
 // lib/bulk-render.ts — server-only. Renders a template onto one title without the
 // editor: picks the base image and logo automatically.
-import type { AssetFolder } from "@/lib/schema"
-import { getSettings } from "@/lib/db"
+import { desc, eq, sql } from "drizzle-orm"
+import type { AssetFolder, PlexCollection } from "@/lib/schema"
+import { collectionMembers, mediaItems, plexCollections } from "@/lib/schema"
+import { db, getSettings } from "@/lib/db"
+import { findBestCollectionMatch } from "@/lib/tmdb"
 import { posterComposite, type ImageSource } from "@/lib/poster-composite"
 import { findOriginalPoster, findPosterFile } from "@/lib/poster-files"
 import { resolveRenderContext } from "@/lib/render-context"
@@ -26,6 +29,47 @@ export function pickImages(images: TmdbImagesResponse): { poster: string | null;
   return { poster, logo }
 }
 
+/** How many of a collection's most popular members to try for a textless poster. */
+const MEMBER_TRIES = 3
+
+/** Links an unlinked collection to its TMDB collection by name; returns the TMDB id or null. */
+async function linkCollection(collection: PlexCollection, apiKey: string): Promise<number | null> {
+  const found = await findBestCollectionMatch(collection.title, apiKey)
+  if (!found) return null
+  db.update(plexCollections)
+    .set({ tmdbId: found.tmdbId, tmdbPosterPath: found.tmdbPosterPath, matchedAt: Date.now() })
+    .where(eq(plexCollections.id, collection.id))
+    .run()
+  logger.info({ msg: "collection_tmdb_enriched", folderId: collection.folderId, title: collection.title, tmdbId: found.tmdbId })
+  return found.tmdbId
+}
+
+/** A textless poster from one of the collection's most popular members, for collections TMDB doesn't have. */
+async function memberPoster(collection: PlexCollection, apiKey: string): Promise<string | null> {
+  const members = db
+    .select({ tmdbId: collectionMembers.memberTmdbId, mediaType: collectionMembers.memberMediaType })
+    .from(collectionMembers)
+    .leftJoin(
+      mediaItems,
+      sql`${mediaItems.tmdbId} = ${collectionMembers.memberTmdbId} AND ${mediaItems.mediaType} = ${collectionMembers.memberMediaType}`,
+    )
+    .where(eq(collectionMembers.collectionId, collection.id))
+    .orderBy(desc(sql`COALESCE(${mediaItems.popularity}, 0)`))
+    .all()
+    .filter((m): m is { tmdbId: number; mediaType: "movie" | "tv" } =>
+      m.tmdbId != null && (m.mediaType === "movie" || m.mediaType === "tv"))
+    .slice(0, MEMBER_TRIES)
+  for (const m of members) {
+    try {
+      const poster = pickImages(await fetchTmdbImages(m.mediaType, m.tmdbId, apiKey)).poster
+      if (poster) return poster
+    } catch (err) {
+      logger.warn({ msg: "bulk_member_images_failed", title: collection.title, tmdbId: m.tmdbId, err: String(err) })
+    }
+  }
+  return null
+}
+
 export async function renderForTitle(opts: {
   folder: AssetFolder
   dirTitle: string
@@ -39,12 +83,17 @@ export async function renderForTitle(opts: {
   const ctx = resolveRenderContext(folder.id, dirTitle)
   const apiKey = getSettings()?.tmdbApiKey ?? ""
 
-  // TMDB images: the title's own, or a linked TMDB collection's (collections have no logos)
+  // TMDB images: the title's own, or the TMDB collection's (collections have no logos).
+  // An unlinked collection is looked up by name first.
   let images: TmdbImagesResponse | null = null
+  let collectionTmdbId = ctx.collection?.tmdbId ?? null
+  if (apiKey && ctx.collection && collectionTmdbId == null && startFrom === "tmdb") {
+    collectionTmdbId = await linkCollection(ctx.collection, apiKey)
+  }
   const tmdbTarget = ctx.match
     ? { kind: ctx.match.mediaType, id: ctx.match.tmdbId }
-    : ctx.collection?.tmdbId != null
-      ? { kind: "collection" as const, id: ctx.collection.tmdbId }
+    : collectionTmdbId != null
+      ? { kind: "collection" as const, id: collectionTmdbId }
       : null
   if (apiKey && tmdbTarget && (startFrom === "tmdb" || withLogo)) {
     try {
@@ -54,6 +103,9 @@ export async function renderForTitle(opts: {
     }
   }
   const picked = images ? pickImages(images) : { poster: null, logo: null }
+  if (apiKey && ctx.collection && startFrom === "tmdb" && !picked.poster) {
+    picked.poster = await memberPoster(ctx.collection, apiKey)
+  }
 
   // Base image: textless TMDB poster when asked and available, else the original poster
   let image: ImageSource

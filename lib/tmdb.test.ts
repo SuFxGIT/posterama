@@ -38,6 +38,24 @@ describe("findBestCollectionMatch", () => {
     expect(result).toEqual({ tmdbId: 42, tmdbPosterPath: "/dk.jpg" })
   })
 
+  it("matches a Plex name without the 'Collection' suffix TMDB uses", async () => {
+    mockFetch([
+      { id: 7, name: "Harry Potter Spin-off Collection", overview: "", poster_path: null },
+      { id: 1241, name: "Harry Potter Collection", overview: "", poster_path: "/hp.jpg" },
+    ])
+    const result = await findBestCollectionMatch("Harry Potter", "test-key")
+    expect(result).toEqual({ tmdbId: 1241, tmdbPosterPath: "/hp.jpg" })
+  })
+
+  it("prefers an exact name over the suffixed one", async () => {
+    mockFetch([
+      { id: 2, name: "Alien Collection", overview: "", poster_path: null },
+      { id: 3, name: "Alien", overview: "", poster_path: null },
+    ])
+    const result = await findBestCollectionMatch("Alien", "test-key")
+    expect(result?.tmdbId).toBe(3)
+  })
+
   it("returns null when no result title matches", async () => {
     mockFetch([{ id: 1, name: "Iron Man Collection", overview: "", poster_path: null }])
     const result = await findBestCollectionMatch("Avengers Collection", "test-key")

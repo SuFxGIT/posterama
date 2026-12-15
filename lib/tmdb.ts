@@ -207,7 +207,11 @@ export async function findBestCollectionMatch(
   try {
     const results = await searchCollections(title, apiKey)
     const cleaned = cleanTitle(title)
-    const match = results.find((r) => cleanTitle(r.title) === cleaned) ?? null
+    // Plex names collections "Harry Potter"; TMDB calls them "Harry Potter Collection"
+    const match =
+      results.find((r) => cleanTitle(r.title) === cleaned) ??
+      results.find((r) => cleanTitle(r.title) === `${cleaned} collection`) ??
+      null
     if (!match) return null
     return { tmdbId: match.tmdbId, tmdbPosterPath: match.posterPath }
   } catch (err) {

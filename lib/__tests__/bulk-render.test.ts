@@ -4,6 +4,7 @@ import type { TmdbImage } from "@/lib/tmdb-images"
 
 vi.mock("@/lib/db", () => ({ db: {}, getSettings: vi.fn() }))
 vi.mock("@/lib/poster-composite", () => ({ posterComposite: vi.fn() }))
+vi.mock("@/lib/tmdb", () => ({ findBestCollectionMatch: vi.fn() }))
 
 import { pickImages } from "@/lib/bulk-render"
 
