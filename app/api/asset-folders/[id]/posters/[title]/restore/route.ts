@@ -6,6 +6,7 @@ import { getAssetFolderById } from "@/lib/db"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { restoreOriginals } from "@/lib/poster-files"
 import { logger } from "@/lib/logger"
+import { recordActivity } from "@/lib/activity"
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string; title: string }> }) {
   const { id, title } = await params
@@ -18,6 +19,14 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
   try {
     const restored = restoreOriginals({ folderId: id, dirTitle: decodedTitle, titleDir })
+    if (restored > 0) {
+      recordActivity({
+        kind: "posters",
+        summary: `Restored the original poster${restored === 1 ? "" : "s"} of ${decodedTitle}`,
+        items: [{ title: `${folder.label}/${decodedTitle}`, result: "restored" }],
+        trigger: "right-click",
+      })
+    }
     return NextResponse.json({ restored })
   } catch (err) {
     logger.error({ msg: "poster_restore_failed", folderId: id, title: decodedTitle, err: err instanceof Error ? err.message : String(err) })

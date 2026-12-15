@@ -33,6 +33,8 @@ vi.mock("@/lib/schema", () => ({
   scheduledTasks: {},
 }))
 
+vi.mock("@/lib/activity", () => ({ recordActivity: vi.fn() }))
+
 vi.mock("@/lib/progress", () => ({
   setProgress: vi.fn(),
   clearProgress: vi.fn(),

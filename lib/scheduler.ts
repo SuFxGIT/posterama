@@ -10,6 +10,14 @@ import { plexCollectionSync } from "@/lib/plex-collection-sync"
 import { syncAllTemplateRepos } from "@/lib/template-repos"
 import { setProgress, clearProgress } from "@/lib/progress"
 import { logger } from "@/lib/logger"
+import { recordActivity } from "@/lib/activity"
+
+// Hourly checks that would flood the Activity log; they still log failures there.
+const QUIET_TASKS = new Set(["plex-recently-added"])
+
+function taskLabel(id: string): string {
+  return db.select({ label: scheduledTasks.label }).from(scheduledTasks).where(eq(scheduledTasks.id, id)).get()?.label ?? id
+}
 
 // Tasks sharing a group value are mutually exclusive — a later caller waits for the
 // running group member to finish, then executes itself. See CLAUDE.md for group
@@ -99,6 +107,7 @@ export function runTask(id: string): Promise<void> {
           .where(eq(scheduledTasks.id, id))
           .run()
         logger.info({ msg: "task_completed", taskId: id })
+        if (!QUIET_TASKS.has(id)) recordActivity({ kind: "tasks", summary: `${taskLabel(id)} finished` })
       } else {
         logger.info({ msg: "task_cancelled", taskId: id })
       }
@@ -114,6 +123,7 @@ export function runTask(id: string): Promise<void> {
         .where(eq(scheduledTasks.id, id))
         .run()
       logger.error({ msg: "task_failed", taskId: id, err: message })
+      recordActivity({ kind: "tasks", summary: `${taskLabel(id)} failed: ${message}`, level: "error" })
     } finally {
       controllers.delete(id)
       runPromises.delete(id)

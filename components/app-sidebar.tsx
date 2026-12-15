@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv, LibraryBig, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LibraryBig, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch, Activity } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -15,6 +15,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -24,6 +25,8 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import type { AssetFolder } from "@/lib/schema"
 import type { ScheduledTaskResponse } from "@/app/api/schedule/route"
+import { ActivityWindow } from "@/components/activity-window"
+import { useActivityNewCount, useActivityStatus } from "@/hooks/use-activity"
 
 async function fetchFolders(signal: AbortSignal): Promise<AssetFolder[]> {
   const res = await fetch("/api/asset-folders", { signal })
@@ -82,6 +85,9 @@ export function AppSidebar() {
   })
 
   const runningTasks = tasks.filter((t) => t.running)
+  const activity = useActivityStatus()
+  const newCount = useActivityNewCount(activity.latest)
+  const onActivityPage = pathname === "/activity"
 
   return (
     <Sidebar collapsible="icon">
@@ -208,6 +214,25 @@ export function AppSidebar() {
               <SidebarMenuItem>
                 <SidebarMenuButton
                   asChild
+                  isActive={onActivityPage}
+                  tooltip={activity.jobs.length ? `Activity (${activity.jobs.length} running)` : "Activity"}
+                >
+                  <Link href="/activity">
+                    {activity.jobs.length > 0
+                      ? <Loader2 className="animate-spin text-primary" aria-hidden="true" />
+                      : <Activity aria-hidden="true" />}
+                    <span>Activity</span>
+                  </Link>
+                </SidebarMenuButton>
+                {!onActivityPage && newCount > 0 && (
+                  <SidebarMenuBadge className="bg-primary text-primary-foreground" title={`${newCount} new since you last opened Activity`}>
+                    {newCount > 99 ? "99+" : newCount}
+                  </SidebarMenuBadge>
+                )}
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
                   isActive={pathname === "/schedule"}
                   tooltip="Tasks"
                 >
@@ -232,6 +257,8 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        <ActivityWindow jobs={activity.jobs} newCount={onActivityPage ? 0 : newCount} />
       </SidebarContent>
 
       {/* Footer: running tasks + theme toggle */}

@@ -1,0 +1,30 @@
+// app/api/asset-folders/[id]/bulk-jobs/route.ts — starts applying a template to many
+// titles in the background; progress shows in the Activity window.
+export const dynamic = "force-dynamic"
+import { NextResponse } from "next/server"
+import { z } from "zod"
+import { getAssetFolderById } from "@/lib/db"
+import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
+import { startBulkApply } from "@/lib/jobs"
+
+const bodySchema = z.object({
+  /** A collection name; omitted for a hand-picked selection (the library is named then). */
+  scope: z.string().min(1).max(200).optional(),
+  titles: z.array(z.string().min(1)).min(1).max(20_000),
+  templateId: z.string().regex(TEMPLATE_ID_REGEX),
+  startFrom: z.enum(["tmdb", "original"]),
+  withLogo: z.boolean(),
+})
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const folder = getAssetFolderById(id)
+  if (!folder) return new NextResponse(null, { status: 404 })
+
+  const parsed = bodySchema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
+
+  const { scope, ...rest } = parsed.data
+  const job = startBulkApply({ folder, heading: scope ?? folder.label, ...rest })
+  return NextResponse.json(job, { status: 202 })
+}

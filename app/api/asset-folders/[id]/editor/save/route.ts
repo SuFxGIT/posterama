@@ -9,6 +9,7 @@ import { THUMBS_DIR, PREVIEW_FILE_PREFIX } from "@/lib/constants"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { savePoster } from "@/lib/poster-files"
 import { logger } from "@/lib/logger"
+import { recordActivity } from "@/lib/activity"
 import { seasonPosterStates } from "@/lib/schema"
 
 const bodySchema = z.object({
@@ -53,6 +54,13 @@ export async function POST(
     logger.error({ msg: "poster_save_failed", folderId: id, title: decodedTitle, err: err instanceof Error ? err.message : String(err), ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
     return new NextResponse(null, { status: 500 })
   }
+
+  recordActivity({
+    kind: "posters",
+    summary: `Saved ${seasonNumber !== undefined ? `the Season ${seasonNumber} poster` : "a poster"} for ${decodedTitle} from the editor`,
+    items: [{ title: `${folder.label}/${decodedTitle}`, result: "saved" }],
+    trigger: "editor",
+  })
 
   try {
     unlinkSync(previewPath)

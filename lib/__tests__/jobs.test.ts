@@ -1,0 +1,79 @@
+// @vitest-environment node
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
+import { mkdtempSync, mkdirSync, rmSync } from "fs"
+import { tmpdir } from "os"
+import { join } from "path"
+import type { AssetFolder } from "@/lib/schema"
+
+const renderForTitle = vi.fn()
+const savePoster = vi.fn()
+const recordActivity = vi.fn()
+
+vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+vi.mock("@/lib/bulk-render", () => {
+  class BulkSkip extends Error {}
+  return { BulkSkip, renderForTitle: (...a: unknown[]) => renderForTitle(...a) }
+})
+vi.mock("@/lib/poster-files", () => ({ savePoster: (...a: unknown[]) => savePoster(...a) }))
+vi.mock("@/lib/activity", () => ({ recordActivity: (...a: unknown[]) => recordActivity(...a) }))
+
+let root: string
+
+async function waitForJobs(listJobs: () => unknown[]) {
+  for (let i = 0; i < 200 && listJobs().length > 0; i++) await new Promise((r) => setTimeout(r, 5))
+}
+
+describe("startBulkApply", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    root = mkdtempSync(join(tmpdir(), "posterama-jobs-"))
+    for (const t of ["A (2000)", "B (2001)", "C (2002)"]) mkdirSync(join(root, t))
+    vi.stubEnv("THUMBS_PATH", join(root, "thumbs"))
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it("renders and saves each title, then records one Activity entry and drops the job", async () => {
+    const { BulkSkip } = await import("@/lib/bulk-render")
+    const { startBulkApply, listJobs } = await import("@/lib/jobs")
+    renderForTitle.mockImplementation(async ({ dirTitle }: { dirTitle: string }) => {
+      if (dirTitle === "B (2001)") throw new BulkSkip("No poster on disk")
+      if (dirTitle === "C (2002)") throw new Error("boom")
+      return { base: "tmdb", logo: true }
+    })
+
+    const folder = { id: "f", path: root, label: "Movies" } as AssetFolder
+    const job = startBulkApply({
+      folder, heading: "Pixar", titles: ["A (2000)", "B (2001)", "C (2002)", "Missing"],
+      templateId: "repos/sufxgit/poster-templates/Collection", startFrom: "tmdb", withLogo: true,
+    })
+    expect(job).toMatchObject({ total: 4, label: "Collection → Pixar" })
+    expect(listJobs()).toHaveLength(1)
+
+    await waitForJobs(listJobs)
+    expect(listJobs()).toHaveLength(0)
+    expect(savePoster).toHaveBeenCalledTimes(1)
+    expect(recordActivity).toHaveBeenCalledTimes(1)
+    const entry = recordActivity.mock.calls[0]![0] as { summary: string; items: { title: string; result: string }[]; kind: string }
+    expect(entry.kind).toBe("templates")
+    expect(entry.summary).toBe("Applied Collection to 1 of 4 posters in Pixar, 2 skipped, 1 failed")
+    expect(Object.fromEntries(entry.items.map((i) => [i.title, i.result]))).toEqual({
+      "A (2000)": "applied", "B (2001)": "skipped", "C (2002)": "failed", Missing: "skipped",
+    })
+  })
+
+  it("stops after the titles in progress", async () => {
+    const { startBulkApply, stopJob, listJobs } = await import("@/lib/jobs")
+    renderForTitle.mockImplementation(() => new Promise((r) => setTimeout(() => r({ base: "original", logo: false }), 20)))
+    const folder = { id: "f", path: root, label: "Movies" } as AssetFolder
+    const titles = ["A (2000)", "B (2001)", "C (2002)"]
+    const job = startBulkApply({ folder, heading: "Set", titles, templateId: "local/X", startFrom: "original", withLogo: false })
+    expect(stopJob(job.id)).toBe(true)
+    await waitForJobs(listJobs)
+    expect(renderForTitle.mock.calls.length).toBeLessThan(titles.length)
+    const entry = recordActivity.mock.calls[0]![0] as { summary: string }
+    expect(entry.summary).toMatch(/stopped after/)
+  })
+})

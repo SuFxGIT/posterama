@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 
 export const assetFolders = sqliteTable("asset_folders", {
   id: text("id").primaryKey(),
@@ -179,3 +179,22 @@ export const templateRepos = sqliteTable("template_repos", {
 
 export type TemplateRepo = typeof templateRepos.$inferSelect
 export type NewTemplateRepo = typeof templateRepos.$inferInsert
+
+// What Posterama changed or ran, newest last. Written once per finished action.
+export const activityLog = sqliteTable(
+  "activity_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    ts: integer("ts").notNull(),
+    kind: text("kind", { enum: ["templates", "posters", "tasks"] }).notNull(),
+    level: text("level", { enum: ["info", "error"] }).notNull().default("info"),
+    summary: text("summary").notNull(),
+    trigger: text("trigger"),
+    count: integer("count").notNull().default(0),
+    /** JSON array of { title, folder?, result?, note? }, at most ACTIVITY_MAX_ITEMS */
+    items: text("items").notNull().default("[]"),
+  },
+  (t) => [index("activity_log_ts_idx").on(t.ts)]
+)
+
+export type ActivityRow = typeof activityLog.$inferSelect

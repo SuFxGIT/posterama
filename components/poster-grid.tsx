@@ -101,7 +101,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const [collectionMatchTitle, setCollectionMatchTitle] = React.useState<string | null>(null)
   const [selecting, setSelecting] = React.useState(false)
   const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set<string>())
-  const [bulk, setBulk] = React.useState<{ heading: string; items: BulkItem[] } | null>(null)
+  const [bulk, setBulk] = React.useState<{ heading: string; scope?: string; items: BulkItem[] } | null>(null)
 
   const qc = useQueryClient()
 
@@ -167,7 +167,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
       if (!res.ok) throw new Error()
       const { dirTitles } = (await res.json()) as { dirTitles: string[] }
       // The collection's own poster first, then its members found in this folder
-      setBulk({ heading: collectionTitle, items: toBulkItems([collectionTitle, ...dirTitles]) })
+      setBulk({ heading: collectionTitle, scope: collectionTitle, items: toBulkItems([collectionTitle, ...dirTitles]) })
     } catch {
       toast.error("Could not load the collection's members")
     }
@@ -422,6 +422,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           onOpenChange={(open) => { if (!open) setBulk(null) }}
           folderId={folderId}
           heading={bulk.heading}
+          scope={bulk.scope}
           items={bulk.items}
         />
       )}

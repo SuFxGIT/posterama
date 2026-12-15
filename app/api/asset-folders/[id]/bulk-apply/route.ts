@@ -1,9 +1,9 @@
 // app/api/asset-folders/[id]/bulk-apply/route.ts
-// Renders a template onto one title with automatically picked images. The client
-// calls it once per title: save=false returns a preview, save=true writes the poster.
+// Previews a template on one title with automatically picked images, as bulk apply
+// would render it. Saving runs as a background job (bulk-jobs).
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { existsSync, unlinkSync } from "fs"
+import { existsSync } from "fs"
 import { join } from "path"
 import { z } from "zod"
 import { nanoid } from "nanoid"
@@ -12,7 +12,6 @@ import { THUMBS_DIR, PREVIEW_FILE_PREFIX } from "@/lib/constants"
 import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { BulkSkip, renderForTitle } from "@/lib/bulk-render"
-import { savePoster } from "@/lib/poster-files"
 import { logger } from "@/lib/logger"
 
 const bodySchema = z.object({
@@ -20,7 +19,6 @@ const bodySchema = z.object({
   templateId: z.string().regex(TEMPLATE_ID_REGEX),
   startFrom: z.enum(["tmdb", "original"]),
   withLogo: z.boolean(),
-  save: z.boolean(),
 })
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -30,7 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const parsed = bodySchema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  const { title, templateId, startFrom, withLogo, save } = parsed.data
+  const { title, templateId, startFrom, withLogo } = parsed.data
 
   const sanitized = sanitizeTitlePath(encodeURIComponent(title), folder.path)
   if (!sanitized.ok) return new NextResponse(null, { status: sanitized.status })
@@ -41,16 +39,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const outPath = join(THUMBS_DIR, previewKey + ".png")
   try {
     const result = await renderForTitle({ folder, dirTitle: decodedTitle, titleDir, templateId, startFrom, withLogo, outPath })
-    if (!save) return NextResponse.json({ ...result, previewKey })
-    savePoster({ folderId: id, dirTitle: decodedTitle, titleDir, srcPath: outPath })
-    return NextResponse.json({ ...result, saved: true })
+    return NextResponse.json({ ...result, previewKey })
   } catch (err) {
     if (err instanceof BulkSkip) return NextResponse.json({ skipped: err.message })
-    logger.error({ msg: "bulk_apply_failed", folderId: id, title: decodedTitle, templateId, err: err instanceof Error ? err.message : String(err) })
+    logger.error({ msg: "bulk_preview_failed", folderId: id, title: decodedTitle, templateId, err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Render failed" }, { status: 500 })
-  } finally {
-    if (save && existsSync(outPath)) {
-      try { unlinkSync(outPath) } catch { /* temp file; cleared with the thumbnail cache anyway */ }
-    }
   }
 }
