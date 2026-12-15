@@ -12,17 +12,18 @@ import { titlesWithOriginal } from "@/lib/poster-files"
 
 /**
  * Title folders whose TMDB match is a member of one of the folder's Plex collections.
- * A member without a media type matches either kind.
+ * A member without a media type matches either kind. Kometa's "Collectionless"
+ * collection holds the titles that are in no other collection, so it does not count.
  */
 function titlesInCollections(folderId: string): Set<string> {
   const keys = new Set<string>()
   for (const m of db
-    .select({ tmdbId: collectionMembers.memberTmdbId, type: collectionMembers.memberMediaType })
+    .select({ tmdbId: collectionMembers.memberTmdbId, type: collectionMembers.memberMediaType, collection: plexCollections.title })
     .from(collectionMembers)
     .innerJoin(plexCollections, eq(collectionMembers.collectionId, plexCollections.id))
     .where(eq(plexCollections.folderId, folderId))
     .all()) {
-    if (m.tmdbId === null) continue
+    if (m.tmdbId === null || m.collection.trim().toLowerCase() === "collectionless") continue
     if (m.type) keys.add(`${m.type}:${m.tmdbId}`)
     else keys.add(`movie:${m.tmdbId}`).add(`tv:${m.tmdbId}`)
   }

@@ -188,10 +188,14 @@ describe("GET /api/asset-folders/[id]/posters — collection membership", () => 
     vi.mocked(db.select)
       .mockReturnValueOnce(q([]))                                            // matchRows
       .mockReturnValueOnce(q([{ title: "Alien" }]))                          // collectionRows
-      .mockReturnValueOnce(q([{ tmdbId: 348, type: "movie" }, { tmdbId: 7, type: null }])) // members
+      .mockReturnValueOnce(q([
+        { tmdbId: 348, type: "movie", collection: "Alien" },
+        { tmdbId: 7, type: null, collection: "Alien" },
+        { tmdbId: 949, type: "movie", collection: "Collectionless" },     // Kometa's leftovers: not a collection
+      ]))                                                                    // members
       .mockReturnValueOnce(q([
         { title: "Alien (1979)", tmdbId: 348, type: "movie" },               // member
-        { title: "Heat (1995)", tmdbId: 949, type: "movie" },                // not a member
+        { title: "Heat (1995)", tmdbId: 949, type: "movie" },                // only in Collectionless
         { title: "Show (2001)", tmdbId: 348, type: "tv" },                   // same id, other kind
         { title: "Typeless (2002)", tmdbId: 7, type: "tv" },                 // member without a kind
       ]))
