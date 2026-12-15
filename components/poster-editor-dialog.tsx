@@ -623,7 +623,7 @@ export function PosterEditorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-6xl h-[85vh] flex flex-col p-0 gap-0">
         <DialogHeader className="p-4 sm:p-5 shrink-0">
-          <div className="flex items-start gap-2">
+          <div className="flex items-start gap-2 pr-8">
             <DialogTitle className="flex-1 leading-snug text-balance">
               {info?.media?.title ?? dirTitle}
               {info?.media?.year && (
