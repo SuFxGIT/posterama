@@ -7,13 +7,13 @@ import { render, screen } from "@testing-library/react"
 vi.mock("@/components/ui/select", () => ({
   Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SelectTrigger: ({ children }: { children: React.ReactNode }) => (
-    <button role="combobox">{children}</button>
+    <button role="combobox" aria-controls="select-content" aria-expanded={false}>{children}</button>
   ),
   SelectValue: () => null,
   SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SelectGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SelectItem: ({ children, value }: { children: React.ReactNode; value: string }) => (
-    <div role="option" data-value={value}>{children}</div>
+    <div role="option" aria-selected={false} data-value={value}>{children}</div>
   ),
 }))
 
@@ -51,6 +51,8 @@ vi.mock("@/lib/constants", () => ({
 
 import { useQuery } from "@tanstack/react-query"
 import { PosterEditorDialog } from "../poster-editor-dialog"
+
+type QueryResult = ReturnType<typeof useQuery>
 
 type Season = {
   seasonNumber: number
@@ -94,7 +96,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(useQuery).mockReturnValue({ data: undefined, isLoading: false } as any)
+  vi.mocked(useQuery).mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
   vi.spyOn(Storage.prototype, "getItem").mockReturnValue(null)
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {})
 })
@@ -102,8 +104,8 @@ beforeEach(() => {
 describe("PosterEditorDialog — season dropdown display", () => {
   it("shows 'Add Season 1 poster' when folderType=tv, info loaded, zero seasons", () => {
     vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo([]), isLoading: false } as any)
-      .mockReturnValue({ data: undefined, isLoading: false } as any)
+      .mockReturnValueOnce({ data: buildInfo([]), isLoading: false } as unknown as QueryResult)
+      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
 
     render(<PosterEditorDialog {...baseProps} folderType="tv" />)
 
@@ -116,8 +118,8 @@ describe("PosterEditorDialog — season dropdown display", () => {
       { seasonNumber: 3, name: "Season 3", hasPoster: true, tmdbVerified: true },
     ]
     vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as any)
-      .mockReturnValue({ data: undefined, isLoading: false } as any)
+      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as unknown as QueryResult)
+      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
 
     render(<PosterEditorDialog {...baseProps} />)
 
@@ -131,8 +133,8 @@ describe("PosterEditorDialog — season dropdown display", () => {
       { seasonNumber: 1, name: "Season 1", hasPoster: true, tmdbVerified: true },
     ]
     vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as any)
-      .mockReturnValue({ data: undefined, isLoading: false } as any)
+      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as unknown as QueryResult)
+      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
 
     render(<PosterEditorDialog {...baseProps} />)
 
@@ -144,8 +146,8 @@ describe("PosterEditorDialog — season dropdown display", () => {
       { seasonNumber: 1, name: null, hasPoster: true, tmdbVerified: false },
     ]
     vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as any)
-      .mockReturnValue({ data: undefined, isLoading: false } as any)
+      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as unknown as QueryResult)
+      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
 
     render(<PosterEditorDialog {...baseProps} />)
 
@@ -154,8 +156,8 @@ describe("PosterEditorDialog — season dropdown display", () => {
 
   it("season dropdown is absent when folderType is undefined and match is null", () => {
     vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo([]), isLoading: false } as any)
-      .mockReturnValue({ data: undefined, isLoading: false } as any)
+      .mockReturnValueOnce({ data: buildInfo([]), isLoading: false } as unknown as QueryResult)
+      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
 
     render(<PosterEditorDialog {...baseProps} />)
 

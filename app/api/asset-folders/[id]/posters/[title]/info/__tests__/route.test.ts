@@ -53,6 +53,17 @@ const FOLDER = { id: "f1", path: "/media/tv", label: "TV", type: "tv" }
 const TITLE = "Breaking Bad (2008)"
 const TITLE_DIR = "/media/tv/Breaking Bad (2008)"
 
+type SelectResult = ReturnType<typeof db.select>
+// readdirSync is overloaded; the mocks return plain file names.
+type DirEntries = ReturnType<typeof readdirSync>
+
+type InfoBody = { seasons: Array<{ seasonNumber: number; hasPoster: boolean; tmdbVerified: boolean }> }
+
+// NextResponse.json is mocked above to return { _data, _status }.
+function unwrap<T = unknown>(res: unknown) {
+  return res as { _data: T; _status: number }
+}
+
 // Builds a mock that supports the fluent Drizzle query builder pattern:
 // db.select().from(...).where(...).orderBy(...).get()  or  .all()
 function makeChain(getResult: unknown = null, allResult: unknown[] = []) {
@@ -72,7 +83,7 @@ async function callGet() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as any)
+  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as unknown as ReturnType<typeof getAssetFolderById>)
   vi.mocked(sanitizeTitlePath).mockReturnValue({
     ok: true,
     decodedTitle: TITLE,
@@ -80,26 +91,26 @@ beforeEach(() => {
   })
   // Default DB setup: no posterMatch, no plexCollection, no seasonRows
   vi.mocked(db.select)
-    .mockReturnValueOnce(makeChain(null, []) as any)  // posterMatches → null
-    .mockReturnValueOnce(makeChain(null, []) as any)  // plexCollections → null
-    .mockReturnValueOnce(makeChain(null, []) as any)  // seasonPosterStates → []
-  vi.mocked(readdirSync).mockReturnValue([] as any)
+    .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)  // posterMatches → null
+    .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)  // plexCollections → null
+    .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)  // seasonPosterStates → []
+  vi.mocked(readdirSync).mockReturnValue([] as unknown as DirEntries)
 })
 
 describe("GET /api/asset-folders/[id]/posters/[title]/info — season detection", () => {
   it("DB seasons have tmdbVerified: true", async () => {
     vi.mocked(db.select)
       .mockReset()
-      .mockReturnValueOnce(makeChain(null, []) as any)  // posterMatches
-      .mockReturnValueOnce(makeChain(null, []) as any)  // plexCollections
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)  // posterMatches
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)  // plexCollections
       .mockReturnValueOnce(makeChain(null, [            // seasonPosterStates
         { seasonNumber: 1, hasPoster: true },
         { seasonNumber: 2, hasPoster: false },
-      ]) as any)
-    vi.mocked(readdirSync).mockReturnValue([] as any)
+      ]) as unknown as SelectResult)
+    vi.mocked(readdirSync).mockReturnValue([] as unknown as DirEntries)
 
     const res = await callGet()
-    const seasons = (res as any)._data.seasons
+    const seasons = unwrap<InfoBody>(res)._data.seasons
 
     expect(seasons).toHaveLength(2)
     expect(seasons[0]).toMatchObject({ seasonNumber: 1, hasPoster: true, tmdbVerified: true })
@@ -107,10 +118,10 @@ describe("GET /api/asset-folders/[id]/posters/[title]/info — season detection"
   })
 
   it("disk-only season has tmdbVerified: false and hasPoster: true", async () => {
-    vi.mocked(readdirSync).mockReturnValue(["Season3.jpg", "poster.jpg"] as any)
+    vi.mocked(readdirSync).mockReturnValue(["Season3.jpg", "poster.jpg"] as unknown as DirEntries)
 
     const res = await callGet()
-    const seasons = (res as any)._data.seasons
+    const seasons = unwrap<InfoBody>(res)._data.seasons
 
     expect(seasons).toHaveLength(1)
     expect(seasons[0]).toMatchObject({
@@ -124,15 +135,15 @@ describe("GET /api/asset-folders/[id]/posters/[title]/info — season detection"
   it("disk season matching a DB season is deduplicated — DB row wins", async () => {
     vi.mocked(db.select)
       .mockReset()
-      .mockReturnValueOnce(makeChain(null, []) as any)
-      .mockReturnValueOnce(makeChain(null, []) as any)
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)
       .mockReturnValueOnce(makeChain(null, [
         { seasonNumber: 1, hasPoster: true },
-      ]) as any)
-    vi.mocked(readdirSync).mockReturnValue(["Season1.jpg"] as any)
+      ]) as unknown as SelectResult)
+    vi.mocked(readdirSync).mockReturnValue(["Season1.jpg"] as unknown as DirEntries)
 
     const res = await callGet()
-    const seasons = (res as any)._data.seasons
+    const seasons = unwrap<InfoBody>(res)._data.seasons
 
     expect(seasons).toHaveLength(1)
     expect(seasons[0]).toMatchObject({ seasonNumber: 1, tmdbVerified: true })
@@ -145,22 +156,22 @@ describe("GET /api/asset-folders/[id]/posters/[title]/info — season detection"
 
     const res = await callGet()
 
-    expect((res as any)._status).toBe(200)
-    expect((res as any)._data.seasons).toHaveLength(0)
+    expect(unwrap(res)._status).toBe(200)
+    expect(unwrap<InfoBody>(res)._data.seasons).toHaveLength(0)
   })
 
   it("mixed DB and disk seasons are sorted by seasonNumber ascending", async () => {
     vi.mocked(db.select)
       .mockReset()
-      .mockReturnValueOnce(makeChain(null, []) as any)
-      .mockReturnValueOnce(makeChain(null, []) as any)
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)
       .mockReturnValueOnce(makeChain(null, [
         { seasonNumber: 3, hasPoster: true },
-      ]) as any)
-    vi.mocked(readdirSync).mockReturnValue(["Season1.jpg"] as any)
+      ]) as unknown as SelectResult)
+    vi.mocked(readdirSync).mockReturnValue(["Season1.jpg"] as unknown as DirEntries)
 
     const res = await callGet()
-    const seasons = (res as any)._data.seasons
+    const seasons = unwrap<InfoBody>(res)._data.seasons
 
     expect(seasons).toHaveLength(2)
     expect(seasons[0].seasonNumber).toBe(1)

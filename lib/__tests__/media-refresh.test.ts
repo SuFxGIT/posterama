@@ -111,7 +111,7 @@ function mockUpdate() {
   const run = vi.fn()
   const where = vi.fn().mockReturnValue({ run })
   const set = vi.fn().mockReturnValue({ where })
-  vi.mocked(db.update).mockReturnValueOnce({ set } as any)
+  vi.mocked(db.update).mockReturnValueOnce({ set } as unknown as ReturnType<typeof db.update>)
   return { set, where, run }
 }
 

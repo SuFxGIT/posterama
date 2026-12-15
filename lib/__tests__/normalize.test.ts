@@ -170,27 +170,35 @@ function makeDirent(name: string, isFile = true) {
   return { name, isFile: () => isFile, isDirectory: () => !isFile }
 }
 
+// readdirSync is overloaded; the mocks return partial Dirents (withFileTypes) or plain names.
+type DirEntries = ReturnType<typeof fs.readdirSync>
+type ReaddirOpts = { withFileTypes?: boolean } | undefined
+
+function mockReaddir(impl: (p: fs.PathLike, opts?: ReaddirOpts) => unknown[]) {
+  vi.mocked(fs.readdirSync).mockImplementation(impl as unknown as typeof fs.readdirSync)
+}
+
 // ---------------------------------------------------------------------------
 // _partitionDirFiles
 // ---------------------------------------------------------------------------
 
 describe("_partitionDirFiles", () => {
   it("classifies a .jpg as an image stem", () => {
-    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("poster.jpg")] as any)
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("poster.jpg")] as unknown as DirEntries)
     const result = _partitionDirFiles("/some/dir")
     expect(result.imageStems).toEqual(new Map([["poster", "poster.jpg"]]))
     expect(result.otherFiles).toEqual(new Set())
   })
 
   it("classifies a .webp as an image stem", () => {
-    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("Season01.webp")] as any)
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("Season01.webp")] as unknown as DirEntries)
     const result = _partitionDirFiles("/some/dir")
     expect(result.imageStems).toEqual(new Map([["Season01", "Season01.webp"]]))
     expect(result.otherFiles).toEqual(new Set())
   })
 
   it("classifies a .json as an other file", () => {
-    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("meta.json")] as any)
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("meta.json")] as unknown as DirEntries)
     const result = _partitionDirFiles("/some/dir")
     expect(result.imageStems).toEqual(new Map())
     expect(result.otherFiles).toEqual(new Set(["meta.json"]))
@@ -201,21 +209,21 @@ describe("_partitionDirFiles", () => {
       makeDirent("poster.jpg"),
       makeDirent("Season01.webp"),
       makeDirent("meta.json"),
-    ] as any)
+    ] as unknown as DirEntries)
     const result = _partitionDirFiles("/some/dir")
     expect(result.imageStems).toEqual(new Map([["poster", "poster.jpg"], ["Season01", "Season01.webp"]]))
     expect(result.otherFiles).toEqual(new Set(["meta.json"]))
   })
 
   it("ignores subdirectory entries", () => {
-    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("Season 1", false)] as any)
+    vi.mocked(fs.readdirSync).mockReturnValue([makeDirent("Season 1", false)] as unknown as DirEntries)
     const result = _partitionDirFiles("/some/dir")
     expect(result.imageStems).toEqual(new Map())
     expect(result.otherFiles).toEqual(new Set())
   })
 
   it("returns empty collections for an empty directory", () => {
-    vi.mocked(fs.readdirSync).mockReturnValue([] as any)
+    vi.mocked(fs.readdirSync).mockReturnValue([] as unknown as DirEntries)
     const result = _partitionDirFiles("/some/dir")
     expect(result.imageStems).toEqual(new Map())
     expect(result.otherFiles).toEqual(new Set())
@@ -227,7 +235,7 @@ function mockSelect(returnValue: unknown) {
   const get = vi.fn().mockReturnValue(returnValue)
   const where = vi.fn().mockReturnValue({ get, all: vi.fn().mockReturnValue(returnValue) })
   const from = vi.fn().mockReturnValue({ where, all: vi.fn().mockReturnValue(returnValue) })
-  vi.mocked(db.select).mockReturnValueOnce({ from } as any)
+  vi.mocked(db.select).mockReturnValueOnce({ from } as unknown as ReturnType<typeof db.select>)
   return { from, where, get }
 }
 
@@ -235,14 +243,14 @@ function mockInsert() {
   const run = vi.fn()
   const onConflictDoNothing = vi.fn().mockReturnValue({ run })
   const values = vi.fn().mockReturnValue({ run, onConflictDoNothing })
-  vi.mocked(db.insert).mockReturnValueOnce({ values } as any)
+  vi.mocked(db.insert).mockReturnValueOnce({ values } as unknown as ReturnType<typeof db.insert>)
   return { values, run }
 }
 
 function mockDelete() {
   const run = vi.fn()
   const where = vi.fn().mockReturnValue({ run })
-  vi.mocked(db.delete).mockReturnValue({ where } as any)
+  vi.mocked(db.delete).mockReturnValue({ where } as unknown as ReturnType<typeof db.delete>)
   return { where, run }
 }
 
@@ -250,7 +258,7 @@ function mockUpdate() {
   const run = vi.fn()
   const where = vi.fn().mockReturnValue({ run })
   const set = vi.fn().mockReturnValue({ where })
-  vi.mocked(db.update).mockReturnValue({ set } as any)
+  vi.mocked(db.update).mockReturnValue({ set } as unknown as ReturnType<typeof db.update>)
   return { set, where, run }
 }
 
@@ -260,13 +268,13 @@ const SETTINGS = { plexUrl: "http://plex:32400", plexToken: "tok" }
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(parsePlexKeys).mockReturnValue(["1"])
-  vi.mocked(getSettings).mockReturnValue(SETTINGS as any)
+  vi.mocked(getSettings).mockReturnValue(SETTINGS as unknown as ReturnType<typeof getSettings>)
 })
 
 describe("normalizeFolders — no Plex config", () => {
   it("skips folder when plexUrl is missing", async () => {
     mockSelect([FOLDER])          // db.select call #1: assetFolders
-    vi.mocked(getSettings).mockReturnValue({ plexUrl: "", plexToken: "tok" } as any)
+    vi.mocked(getSettings).mockReturnValue({ plexUrl: "", plexToken: "tok" } as unknown as ReturnType<typeof getSettings>)
 
     const result = await normalizeFolders()
     expect(fetchPlexTmdbMap).not.toHaveBeenCalled()
@@ -294,7 +302,7 @@ describe("normalizeFolders — orphan pruning", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Canonical: 1 })
 
     // Canonical exists on disk, stale dir does NOT
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p).endsWith("Canonical")) return true
       if (String(p) === "/media/movies/Stale (2019)") return false
       return false
@@ -337,7 +345,7 @@ describe("normalizeFolders — orphan pruning", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Canonical Dir": 5 })
 
     // Canonical exists; stale (manual) dir does NOT exist on disk
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p).endsWith("Canonical Dir")) return true
       return false
     })
@@ -379,20 +387,20 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Ready or Not": 503919 })
 
     // Both dirs exist on disk (not orphaned)
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p) === "/media/movies/Ready or Not (2019)") return true
       if (String(p) === "/media/movies/Ready or Not") return true
       return false
     })
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
+    mockReaddir((p, opts) => {
       if (opts?.withFileTypes) {
         // _partitionDirFiles calls: stale dir has poster.jpg, canonical dir has none
-        if (String(p) === "/media/movies/Ready or Not (2019)") return [makeDirent("poster.jpg")] as any
-        if (String(p) === "/media/movies/Ready or Not") return [] as any
+        if (String(p) === "/media/movies/Ready or Not (2019)") return [makeDirent("poster.jpg")]
+        if (String(p) === "/media/movies/Ready or Not") return []
       }
       // post-move empty check (no withFileTypes)
-      return [] as any
+      return []
     })
 
     mockDelete()
@@ -419,10 +427,10 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 5 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any
-      if (String(p).endsWith("Dir A")) return [makeDirent("meta.yml")] as any
-      return [makeDirent("meta.json")] as any
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []
+      if (String(p).endsWith("Dir A")) return [makeDirent("meta.yml")]
+      return [makeDirent("meta.json")]
     })
 
     mockDelete()
@@ -450,16 +458,16 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Show A": 10 })
 
     // Both dirs exist on disk
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p) === "/media/movies/Show A") return true
       if (String(p) === "/media/movies/Show A (2021)") return true
       return false
     })
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any  // post-move empty check
-      if (String(p).endsWith("Show A (2021)")) return [makeDirent("poster.jpg"), makeDirent("Season01.webp")] as any
-      return [] as any  // canonical has no files
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []  // post-move empty check
+      if (String(p).endsWith("Show A (2021)")) return [makeDirent("poster.jpg"), makeDirent("Season01.webp")]
+      return []  // canonical has no files
     })
 
     mockDelete()
@@ -489,7 +497,7 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fs.existsSync).mockReturnValue(true)
 
     // Both dirs return no files — stale is empty
-    vi.mocked(fs.readdirSync).mockReturnValue([] as any)
+    vi.mocked(fs.readdirSync).mockReturnValue([] as unknown as DirEntries)
 
     mockDelete()
 
@@ -510,10 +518,10 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 30 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (opts?.withFileTypes) return [] as any  // no files to move
+    mockReaddir((p, opts) => {
+      if (opts?.withFileTypes) return []  // no files to move
       // post-move check: subdir remains
-      return [{ name: "Extras" }] as any
+      return [{ name: "Extras" }]
     })
 
     const result = await normalizeFolders()
@@ -534,17 +542,17 @@ describe("normalizeFolders — merge pass", () => {
     mockSelect(rows)
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Show A": 10 })
 
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p) === "/media/movies/Show A") return true
       if (String(p) === "/media/movies/Show A (2021)") return true
       return false
     })
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []
       // canonical has poster.jpg; stale has poster.jpg (conflict) + Season01.webp (no conflict)
-      if (String(p).endsWith("Show A (2021)")) return [makeDirent("poster.jpg"), makeDirent("Season01.webp")] as any
-      return [makeDirent("poster.jpg")] as any  // canonical
+      if (String(p).endsWith("Show A (2021)")) return [makeDirent("poster.jpg"), makeDirent("Season01.webp")]
+      return [makeDirent("poster.jpg")]  // canonical
     })
 
     mockDelete()
@@ -575,9 +583,9 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 1 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any
-      return [makeDirent("poster.jpg")] as any  // both dirs have poster.jpg
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []
+      return [makeDirent("poster.jpg")]  // both dirs have poster.jpg
     })
 
     mockDelete()
@@ -602,10 +610,10 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 20 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any
-      if (String(p).endsWith("Dir B")) return [makeDirent("poster.jpg")] as any
-      return [] as any  // canonical has no files
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []
+      if (String(p).endsWith("Dir B")) return [makeDirent("poster.jpg")]
+      return []  // canonical has no files
     })
 
     mockDelete()
@@ -634,9 +642,9 @@ describe("normalizeFolders — merge pass", () => {
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Dir A": 2 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
 
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any
-      return [makeDirent("poster.jpg")] as any  // both dirs have poster.jpg
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []
+      return [makeDirent("poster.jpg")]  // both dirs have poster.jpg
     })
 
     mockDelete()
@@ -662,7 +670,7 @@ describe("normalizeFolders — rename pass", () => {
     // Plex has the file under "Interstellar" (no year) — canonical name
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ Interstellar: 157336 })
     // current dir exists on disk; canonical does not yet
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p) === "/media/movies/Interstellar (2014)") return true
       return false
     })
@@ -726,7 +734,7 @@ describe("normalizeFolders — manual match guard bypass", () => {
     mockSelect([])   // plexCollections
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Speed (2094)": 9432 })
     // currentPath exists; canonicalPath does NOT
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p) === "/media/movies/Speed (1994)") return true
       return false
     })
@@ -752,10 +760,10 @@ describe("normalizeFolders — manual match guard bypass", () => {
     // Canonical is "It Chapter" — "It (2017)" is the stale dir
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "It Chapter": 335797 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any
-      if (String(p).includes("It (2017)")) return [makeDirent("poster.jpg")] as any
-      return [] as any
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []
+      if (String(p).includes("It (2017)")) return [makeDirent("poster.jpg")]
+      return []
     })
     mockDelete()
 
@@ -779,9 +787,9 @@ describe("normalizeFolders — manual match guard bypass", () => {
     // Plex canonical is "Us (2019)" — stale is "It (2017)" (manual, but mixed group)
     vi.mocked(fetchPlexTmdbMap).mockResolvedValue({ "Us (2019)": 335797 })
     vi.mocked(fs.existsSync).mockReturnValue(true)
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (opts?.withFileTypes) return [makeDirent("poster.jpg")] as any
-      return [] as any
+    mockReaddir((p, opts) => {
+      if (opts?.withFileTypes) return [makeDirent("poster.jpg")]
+      return []
     })
     mockDelete()
 
@@ -844,7 +852,7 @@ describe("normalizeFolders — collection pass", () => {
     vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" }])
 
     // current dir exists; canonical does NOT
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p) === "/media/movies/MCU Films") return true
       return false
     })
@@ -869,10 +877,10 @@ describe("normalizeFolders — collection pass", () => {
 
     // BOTH current dir and canonical dir already exist on disk
     vi.mocked(fs.existsSync).mockReturnValue(true)
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any  // post-move empty check → dir is empty
-      if (String(p).includes("MCU Films")) return [makeDirent("poster.jpg")] as any
-      return [] as any  // canonical has no files
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []  // post-move empty check → dir is empty
+      if (String(p).includes("MCU Films")) return [makeDirent("poster.jpg")]
+      return []  // canonical has no files
     })
     mockUpdate()
 
@@ -929,10 +937,10 @@ describe("normalizeFolders — collection pass", () => {
 
     // both dirs exist; stale has poster.jpg, canonical has none
     vi.mocked(fs.existsSync).mockReturnValue(true)
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any  // post-move empty check
-      if (String(p).includes("Mission Impossible") && !String(p).includes(":")) return [makeDirent("poster.jpg")] as any
-      return [] as any  // canonical has no files
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []  // post-move empty check
+      if (String(p).includes("Mission Impossible") && !String(p).includes(":")) return [makeDirent("poster.jpg")]
+      return []  // canonical has no files
     })
     mockDelete()
 
@@ -958,9 +966,9 @@ describe("normalizeFolders — collection pass", () => {
     vi.mocked(fetchPlexCollections).mockResolvedValue([{ title: "Coll B", ratingKey: "rk1", summary: null, thumbUrl: "" }])
 
     vi.mocked(fs.existsSync).mockReturnValue(true)
-    vi.mocked(fs.readdirSync).mockImplementation((p: any, opts: any) => {
-      if (!opts?.withFileTypes) return [] as any
-      return [makeDirent("poster.jpg")] as any  // both dirs have poster.jpg → conflict
+    mockReaddir((p, opts) => {
+      if (!opts?.withFileTypes) return []
+      return [makeDirent("poster.jpg")]  // both dirs have poster.jpg → conflict
     })
     mockDelete()
 
@@ -1070,7 +1078,7 @@ describe("normalizeFolders — collection-type folder", () => {
       { title: "Marvel Cinematic Universe", ratingKey: "rk1", summary: null, thumbUrl: "" },
     ])
 
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       if (String(p) === "/media/collections/MCU Films") return true
       return false
     })
@@ -1097,11 +1105,11 @@ describe("normalizeFolders — collection-type folder", () => {
     ])
 
     // Both currentPath and canonicalPath exist → merge branch
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       const s = String(p)
       return s === "/media/collections/Old MCU" || s === "/media/collections/Marvel Cinematic Universe"
     })
-    vi.mocked(fs.readdirSync).mockReturnValue([] as any)  // empty after move → rmSync branch
+    vi.mocked(fs.readdirSync).mockReturnValue([] as unknown as DirEntries)  // empty after move → rmSync branch
     mockUpdate()
 
     const result = await normalizeFolders()
@@ -1122,11 +1130,11 @@ describe("normalizeFolders — collection-type folder", () => {
     ])
 
     // canonical does NOT exist (triggers mkdirSync); stale paths exist
-    vi.mocked(fs.existsSync).mockImplementation((p: any) => {
+    vi.mocked(fs.existsSync).mockImplementation((p: fs.PathLike) => {
       const s = String(p)
       return s === "/media/collections/MCU" || s === "/media/collections/MCU Films"
     })
-    vi.mocked(fs.readdirSync).mockReturnValue([] as any)  // empty after move → rmSync branch
+    vi.mocked(fs.readdirSync).mockReturnValue([] as unknown as DirEntries)  // empty after move → rmSync branch
     mockInsert()    // insert canonical row (db.insert call inside multi-entry group)
     mockDelete()    // delete stale rows (two iterations, mockReturnValue covers both)
 

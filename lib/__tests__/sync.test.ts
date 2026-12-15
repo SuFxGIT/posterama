@@ -64,19 +64,21 @@ import { syncFolder, syncAllFolders, upsertSeasonPosterStates } from "@/lib/sync
 
 const FOLDER = { id: "f1", path: "/media/movies", type: "movie", plexLibraryKeys: '["1"]' }
 const SETTINGS = { tmdbApiKey: "key123", plexUrl: "http://plex:32400", plexToken: "tok" }
+// readdirSync is overloaded; the mocked entries are partial Dirents or plain names.
+type DirEntries = ReturnType<typeof readdirSync>
 
 function mockSelect(returnValue: unknown) {
   const all = vi.fn().mockReturnValue(returnValue)
   const where = vi.fn().mockReturnValue({ all, get: vi.fn().mockReturnValue(returnValue) })
   const from = vi.fn().mockReturnValue({ where, all })
-  vi.mocked(db.select).mockReturnValueOnce({ from } as any)
+  vi.mocked(db.select).mockReturnValueOnce({ from } as unknown as ReturnType<typeof db.select>)
   return { from, where, all }
 }
 
 function mockDelete() {
   const run = vi.fn().mockReturnValue({ changes: 5 })
   const where = vi.fn().mockReturnValue({ run })
-  vi.mocked(db.delete).mockReturnValue({ where } as any)
+  vi.mocked(db.delete).mockReturnValue({ where } as unknown as ReturnType<typeof db.delete>)
   return { where, run }
 }
 
@@ -103,13 +105,13 @@ function mockSelectJoin(returnValue: unknown) {
   const where = vi.fn().mockReturnValue({ all })
   const innerJoin = vi.fn().mockReturnValue({ where })
   const from = vi.fn().mockReturnValue({ innerJoin })
-  vi.mocked(db.select).mockReturnValueOnce({ from } as any)
+  vi.mocked(db.select).mockReturnValueOnce({ from } as unknown as ReturnType<typeof db.select>)
 }
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(getSettings).mockReturnValue(SETTINGS as any)
-  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as any)
+  vi.mocked(getSettings).mockReturnValue(SETTINGS as unknown as ReturnType<typeof getSettings>)
+  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as unknown as ReturnType<typeof getAssetFolderById>)
   vi.mocked(parsePlexKeys).mockReturnValue(["1"])
   vi.mocked(fetchPlexTmdbMap).mockResolvedValue({})
 })
@@ -125,7 +127,7 @@ describe("syncFolder — orphan pruning", () => {
     mockSelect([]) // second db.select: plexCollections — always called by syncFolder
     vi.mocked(readdirSync).mockReturnValue([
       { name: "Present Movie", isDirectory: () => true },
-    ] as any)
+    ] as unknown as DirEntries)
     const del = mockDelete()
     mockSelectJoin([]) // season pass: no matched TV titles (movie folder)
 
@@ -146,7 +148,7 @@ describe("syncFolder — orphan pruning", () => {
     mockSelect([]) // second db.select: plexCollections — always called by syncFolder
     vi.mocked(readdirSync).mockReturnValue([
       { name: "Present Movie", isDirectory: () => true },
-    ] as any)
+    ] as unknown as DirEntries)
     const del = mockDelete()
     mockSelectJoin([]) // season pass: no matched TV titles (movie folder)
 
@@ -161,7 +163,7 @@ describe("syncFolder — orphan pruning", () => {
     ]
     mockSelect(existingRows)
     mockSelect([]) // second db.select: plexCollections
-    vi.mocked(readdirSync).mockReturnValue([] as any)
+    vi.mocked(readdirSync).mockReturnValue([] as unknown as DirEntries)
     const del = mockDelete()
     mockSelectJoin([]) // season pass: no matched TV titles (movie folder)
 
@@ -175,7 +177,7 @@ describe("syncAllFolders — destructive mode", () => {
   beforeEach(() => {
     // Folder list returns empty so the pre-pass and main loop don't run
     mockSelect([]) // db.select for folders list
-    vi.mocked(readdirSync).mockReturnValue([] as any)
+    vi.mocked(readdirSync).mockReturnValue([] as unknown as DirEntries)
   })
 
   it("deletes all non-manual rows upfront when force=true", async () => {
@@ -230,12 +232,12 @@ describe("upsertSeasonPosterStates", () => {
 describe("syncFolder — TV season pass", () => {
   it("calls upsertSeasonPosterStates for all matched TV titles after the targets loop", async () => {
     const tvFolder = { id: "f2", path: "/media/tv", type: "tv", label: "TV", plexLibraryKeys: "[]" }
-    vi.mocked(getAssetFolderById).mockReturnValueOnce(tvFolder as any)
+    vi.mocked(getAssetFolderById).mockReturnValueOnce(tvFolder as unknown as ReturnType<typeof getAssetFolderById>)
     vi.mocked(parsePlexKeys).mockReturnValueOnce([]) // no plex libraries — skip plexMap fetch
 
     vi.mocked(readdirSync)
-      .mockReturnValueOnce([{ name: "Breaking Bad (2008)", isDirectory: () => true }] as any) // allTitles
-      .mockReturnValueOnce(["Season1.jpg"] as any) // fileList inside season pass loop
+      .mockReturnValueOnce([{ name: "Breaking Bad (2008)", isDirectory: () => true }] as unknown as DirEntries) // allTitles
+      .mockReturnValueOnce(["Season1.jpg"] as unknown as DirEntries) // fileList inside season pass loop
 
     // existingRows — already matched (so targets = [])
     mockSelect([{ title: "Breaking Bad (2008)", matchSource: "plex" }])
@@ -260,9 +262,9 @@ describe("syncFolder — TV season pass", () => {
 
   it("skips titles with null seasons", async () => {
     const tvFolder = { id: "f2", path: "/media/tv", type: "tv", label: "TV", plexLibraryKeys: "[]" }
-    vi.mocked(getAssetFolderById).mockReturnValueOnce(tvFolder as any)
+    vi.mocked(getAssetFolderById).mockReturnValueOnce(tvFolder as unknown as ReturnType<typeof getAssetFolderById>)
     vi.mocked(parsePlexKeys).mockReturnValueOnce([])
-    vi.mocked(readdirSync).mockReturnValueOnce([] as any) // allTitles
+    vi.mocked(readdirSync).mockReturnValueOnce([] as unknown as DirEntries) // allTitles
 
     mockSelect([]) // existingRows
     mockSelect([]) // plexCollections

@@ -67,6 +67,11 @@ import { syncAllFolders } from "@/lib/sync"
 import { clearThumbnails } from "@/lib/thumbnails"
 import { normalizeFolders } from "@/lib/normalize"
 
+// Mocked task results resolve with undefined: the scheduler discards them.
+type SyncResult = Awaited<ReturnType<typeof syncAllFolders>>
+type ThumbnailResult = Awaited<ReturnType<typeof clearThumbnails>>
+type NormalizeResult = Awaited<ReturnType<typeof normalizeFolders>>
+
 // The scheduler stores state on global to survive HMR. Clear between tests
 // using .clear() so the module's captured references stay valid.
 const g = global as typeof globalThis & {
@@ -86,7 +91,7 @@ describe("runTask — same-task deduplication (existing behaviour)", () => {
   it("returns the same promise when the task is already running", async () => {
     let resolve!: () => void
     vi.mocked(syncAllFolders).mockImplementationOnce(
-      () => new Promise<any>((r) => { resolve = r })
+      () => new Promise<SyncResult>((r) => { resolve = () => r(undefined as unknown as SyncResult) })
     )
     const p1 = runTask("library-sync")
     const p2 = runTask("library-sync")
@@ -100,8 +105,8 @@ describe("runTask — mutex groups", () => {
   it("library-resync waits for library-sync to finish before running", async () => {
     let resolveSyncFolders!: () => void
     vi.mocked(syncAllFolders)
-      .mockImplementationOnce(() => new Promise<any>((r) => { resolveSyncFolders = r }))
-      .mockResolvedValueOnce(undefined as any)
+      .mockImplementationOnce(() => new Promise<SyncResult>((r) => { resolveSyncFolders = () => r(undefined as unknown as SyncResult) }))
+      .mockResolvedValueOnce(undefined as unknown as SyncResult)
 
     const syncPromise = runTask("library-sync")
     expect(isTaskRunning("library-sync")).toBe(true)
@@ -123,8 +128,8 @@ describe("runTask — mutex groups", () => {
   it("library-sync waits for library-resync to finish before running", async () => {
     let resolveResync!: () => void
     vi.mocked(syncAllFolders)
-      .mockImplementationOnce(() => new Promise<any>((r) => { resolveResync = r }))
-      .mockResolvedValueOnce(undefined as any)
+      .mockImplementationOnce(() => new Promise<SyncResult>((r) => { resolveResync = () => r(undefined as unknown as SyncResult) }))
+      .mockResolvedValueOnce(undefined as unknown as SyncResult)
 
     const resyncPromise = runTask("library-resync")
     expect(isTaskRunning("library-resync")).toBe(true)
@@ -144,8 +149,8 @@ describe("runTask — mutex groups", () => {
   it("multiple callers of the waiting task receive the same chained promise", async () => {
     let resolveSyncFolders!: () => void
     vi.mocked(syncAllFolders)
-      .mockImplementationOnce(() => new Promise<any>((r) => { resolveSyncFolders = r }))
-      .mockResolvedValueOnce(undefined as any)
+      .mockImplementationOnce(() => new Promise<SyncResult>((r) => { resolveSyncFolders = () => r(undefined as unknown as SyncResult) }))
+      .mockResolvedValueOnce(undefined as unknown as SyncResult)
 
     runTask("library-sync")
     const p1 = runTask("library-resync")
@@ -159,9 +164,9 @@ describe("runTask — mutex groups", () => {
   it("non-grouped tasks run concurrently without waiting for sync tasks", async () => {
     let resolveSyncFolders!: () => void
     vi.mocked(syncAllFolders).mockImplementationOnce(
-      () => new Promise<any>((r) => { resolveSyncFolders = r })
+      () => new Promise<SyncResult>((r) => { resolveSyncFolders = () => r(undefined as unknown as SyncResult) })
     )
-    vi.mocked(clearThumbnails).mockResolvedValueOnce(undefined as any)
+    vi.mocked(clearThumbnails).mockResolvedValueOnce(undefined as unknown as ThumbnailResult)
 
     const syncPromise = runTask("library-sync")
     const thumbsPromise = runTask("clear-thumbnails")
@@ -178,8 +183,8 @@ describe("runTask — mutex groups", () => {
   it("waiter still runs even if the blocker task is cancelled mid-run", async () => {
     let resolveSyncFolders!: () => void
     vi.mocked(syncAllFolders)
-      .mockImplementationOnce(() => new Promise<any>((r) => { resolveSyncFolders = r }))
-      .mockResolvedValueOnce(undefined as any)
+      .mockImplementationOnce(() => new Promise<SyncResult>((r) => { resolveSyncFolders = () => r(undefined as unknown as SyncResult) }))
+      .mockResolvedValueOnce(undefined as unknown as SyncResult)
 
     const syncPromise = runTask("library-sync")
     const resyncPromise = runTask("library-resync")
@@ -199,8 +204,8 @@ describe("runTask — mutex groups", () => {
 
 describe("runTask — normalize-folders auto-run after library-sync", () => {
   it("fires normalize-folders when runAfterLibrarySync is set", async () => {
-    vi.mocked(syncAllFolders).mockResolvedValue(undefined as any)
-    vi.mocked(normalizeFolders).mockResolvedValue(undefined as any)
+    vi.mocked(syncAllFolders).mockResolvedValue(undefined as unknown as SyncResult)
+    vi.mocked(normalizeFolders).mockResolvedValue(undefined as unknown as NormalizeResult)
 
     // Mock db.select for the auto-run check: return { runAfterLibrarySync: 1 }
     const { db } = await import("@/lib/db")
@@ -210,7 +215,7 @@ describe("runTask — normalize-folders auto-run after library-sync", () => {
           get: vi.fn().mockReturnValue({ runAfterLibrarySync: 1 }),
         }),
       }),
-    } as any)
+    } as unknown as ReturnType<typeof db.select>)
 
     await runTask("library-sync")
     // normalize-folders is fired with void — flush microtask queue
@@ -219,8 +224,8 @@ describe("runTask — normalize-folders auto-run after library-sync", () => {
   })
 
   it("does not fire normalize-folders when runAfterLibrarySync is 0", async () => {
-    vi.mocked(syncAllFolders).mockResolvedValue(undefined as any)
-    vi.mocked(normalizeFolders).mockResolvedValue(undefined as any)
+    vi.mocked(syncAllFolders).mockResolvedValue(undefined as unknown as SyncResult)
+    vi.mocked(normalizeFolders).mockResolvedValue(undefined as unknown as NormalizeResult)
 
     const { db } = await import("@/lib/db")
     vi.mocked(db.select).mockReturnValueOnce({
@@ -229,7 +234,7 @@ describe("runTask — normalize-folders auto-run after library-sync", () => {
           get: vi.fn().mockReturnValue({ runAfterLibrarySync: 0 }),
         }),
       }),
-    } as any)
+    } as unknown as ReturnType<typeof db.select>)
 
     await runTask("library-sync")
     await new Promise(process.nextTick)

@@ -49,8 +49,8 @@ export function ValueOverridesDialog({ open, onClose, onConfirm, initialValues }
     year: "", seasonNumber: "",
   })
 
-  React.useEffect(() => {
-    if (!open) return
+  // Snapshot initialValues only when the dialog opens; later parent changes are ignored.
+  const loadInitialValues = React.useEffectEvent(() => {
     setFields({
       title:         initialValues.title         ?? "",
       tagline:       initialValues.tagline       ?? "",
@@ -63,7 +63,11 @@ export function ValueOverridesDialog({ open, onClose, onConfirm, initialValues }
       year:          initialValues.year          != null ? String(initialValues.year)         : "",
       seasonNumber:  initialValues.seasonNumber  != null ? String(initialValues.seasonNumber) : "",
     })
-  }, [open]) // initialValues intentionally omitted — snapshot taken from parent at open time
+  })
+
+  React.useEffect(() => {
+    if (open) loadInitialValues()
+  }, [open])
 
   function set(key: FieldKey, value: string) {
     setFields((prev) => ({ ...prev, [key]: value }))

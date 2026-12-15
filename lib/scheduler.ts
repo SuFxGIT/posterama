@@ -32,7 +32,7 @@ const TASK_HANDLERS: Record<
   "plex-recently-added":   (sig, onP) => plexRecentlyAddedSync(sig, onP),
   "plex-collection-sync":  (sig, onP) => plexCollectionSync(sig, onP),
   "normalize-folders":     (sig, onP) => normalizeFolders(sig, onP).then(() => undefined),
-  "repos-sync":            (_sig, _onP) => syncAllTemplateRepos(),
+  "repos-sync":            () => syncAllTemplateRepos(),
 }
 
 // Store both guard flag and jobs Map on global so they survive HMR module reloads.

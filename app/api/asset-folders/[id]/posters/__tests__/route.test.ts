@@ -43,6 +43,17 @@ import { GET } from "../route"
 
 const FOLDER = { id: "f1", path: "/media/movies" }
 
+// readdir/stat are overloaded; the mocks return partial Dirents, plain names and partial Stats.
+type DirListing = Awaited<ReturnType<typeof readdir>>
+type Stats = Awaited<ReturnType<typeof stat>>
+
+type PosterEntry = { dirTitle: string; hasPoster: boolean; thumbUrl: string | null }
+
+// NextResponse.json is mocked above to return { _data, _status }.
+function unwrap<T = unknown>(res: unknown) {
+  return res as { _data: T; _status: number }
+}
+
 function makeDirent(name: string) {
   return { name, isDirectory: () => true }
 }
@@ -57,8 +68,8 @@ function makeFluentQuery(rows: unknown[]) {
 
 function setupEmptyDb() {
   vi.mocked(db.select)
-    .mockReturnValueOnce(makeFluentQuery([]) as any) // matchRows
-    .mockReturnValueOnce(makeFluentQuery([]) as any) // collectionRows
+    .mockReturnValueOnce(makeFluentQuery([]) as unknown as ReturnType<typeof db.select>) // matchRows
+    .mockReturnValueOnce(makeFluentQuery([]) as unknown as ReturnType<typeof db.select>) // collectionRows
 }
 
 async function callGet(folderId = "f1") {
@@ -67,12 +78,12 @@ async function callGet(folderId = "f1") {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as any)
+  vi.mocked(getAssetFolderById).mockReturnValue(FOLDER as unknown as ReturnType<typeof getAssetFolderById>)
   vi.mocked(parseDirectoryTitle).mockReturnValue({
     strategy: "search",
     title: "Mock Title",
     year: 2000,
-  } as any)
+  })
 })
 
 describe("GET /api/asset-folders/[id]/posters — race-condition paths", () => {
@@ -83,18 +94,18 @@ describe("GET /api/asset-folders/[id]/posters — race-condition paths", () => {
         makeDirent("dir-a"),
         makeDirent("dir-b"),
         makeDirent("dir-c"),
-      ] as any) // outer readdir
+      ] as unknown as DirListing) // outer readdir
       .mockRejectedValueOnce(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) // dir-a vanishes
-      .mockResolvedValueOnce(["poster.jpg"] as any) // dir-b
-      .mockResolvedValueOnce(["poster.jpg"] as any) // dir-c
+      .mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing) // dir-b
+      .mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing) // dir-c
     vi.mocked(stat)
-      .mockResolvedValueOnce({ mtimeMs: 1000 } as any) // dir-b
-      .mockResolvedValueOnce({ mtimeMs: 2000 } as any) // dir-c
+      .mockResolvedValueOnce({ mtimeMs: 1000 } as unknown as Stats) // dir-b
+      .mockResolvedValueOnce({ mtimeMs: 2000 } as unknown as Stats) // dir-c
 
     const res = await callGet()
-    const data = (res as any)._data
+    const data = unwrap<PosterEntry[]>(res)._data
 
-    expect((res as any)._status).toBe(200)
+    expect(unwrap(res)._status).toBe(200)
     expect(data).toHaveLength(2)
     expect(data.map((d: { dirTitle: string }) => d.dirTitle)).toEqual(["dir-b", "dir-c"])
   })
@@ -102,17 +113,17 @@ describe("GET /api/asset-folders/[id]/posters — race-condition paths", () => {
   it("silently drops a directory when stat throws (ENOENT)", async () => {
     setupEmptyDb()
     vi.mocked(readdir)
-      .mockResolvedValueOnce([makeDirent("dir-x"), makeDirent("dir-y")] as any) // outer
-      .mockResolvedValueOnce(["poster.jpg"] as any) // dir-x
-      .mockResolvedValueOnce(["poster.jpg"] as any) // dir-y
+      .mockResolvedValueOnce([makeDirent("dir-x"), makeDirent("dir-y")] as unknown as DirListing) // outer
+      .mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing) // dir-x
+      .mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing) // dir-y
     vi.mocked(stat)
       .mockRejectedValueOnce(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) // dir-x vanishes
-      .mockResolvedValueOnce({ mtimeMs: 1000 } as any) // dir-y
+      .mockResolvedValueOnce({ mtimeMs: 1000 } as unknown as Stats) // dir-y
 
     const res = await callGet()
-    const data = (res as any)._data
+    const data = unwrap<PosterEntry[]>(res)._data
 
-    expect((res as any)._status).toBe(200)
+    expect(unwrap(res)._status).toBe(200)
     expect(data).toHaveLength(1)
     expect(data[0].dirTitle).toBe("dir-y")
   })
@@ -121,17 +132,17 @@ describe("GET /api/asset-folders/[id]/posters — race-condition paths", () => {
     setupEmptyDb()
     // Intentionally reversed order so the sort is exercised
     vi.mocked(readdir)
-      .mockResolvedValueOnce([makeDirent("Zorro (2001)"), makeDirent("Alien (1979)")] as any)
-      .mockResolvedValueOnce(["poster.jpg"] as any) // Zorro
-      .mockResolvedValueOnce(["poster.jpg"] as any) // Alien
+      .mockResolvedValueOnce([makeDirent("Zorro (2001)"), makeDirent("Alien (1979)")] as unknown as DirListing)
+      .mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing) // Zorro
+      .mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing) // Alien
     vi.mocked(stat)
-      .mockResolvedValueOnce({ mtimeMs: 1000 } as any) // Zorro
-      .mockResolvedValueOnce({ mtimeMs: 2000 } as any) // Alien
+      .mockResolvedValueOnce({ mtimeMs: 1000 } as unknown as Stats) // Zorro
+      .mockResolvedValueOnce({ mtimeMs: 2000 } as unknown as Stats) // Alien
 
     const res = await callGet()
-    const data = (res as any)._data
+    const data = unwrap<PosterEntry[]>(res)._data
 
-    expect((res as any)._status).toBe(200)
+    expect(unwrap(res)._status).toBe(200)
     expect(data).toHaveLength(2)
     expect(data[0].dirTitle).toBe("Alien (1979)")
     expect(data[1].dirTitle).toBe("Zorro (2001)")
@@ -144,24 +155,24 @@ describe("GET /api/asset-folders/[id]/posters — race-condition paths", () => {
   it("returns hasPoster false and stats the directory when no poster file exists", async () => {
     setupEmptyDb()
     vi.mocked(readdir)
-      .mockResolvedValueOnce([makeDirent("With Poster (2000)"), makeDirent("No Poster (2001)")] as any) // outer
-      .mockResolvedValueOnce(["poster.jpg"] as any) // With Poster — has poster
-      .mockResolvedValueOnce(["fanart.jpg", "backdrop.jpg"] as any) // No Poster — no poster filenames
+      .mockResolvedValueOnce([makeDirent("With Poster (2000)"), makeDirent("No Poster (2001)")] as unknown as DirListing) // outer
+      .mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing) // With Poster — has poster
+      .mockResolvedValueOnce(["fanart.jpg", "backdrop.jpg"] as unknown as DirListing) // No Poster — no poster filenames
     vi.mocked(stat)
-      .mockResolvedValueOnce({ mtimeMs: 1000 } as any) // With Poster — stat on poster file
-      .mockResolvedValueOnce({ mtimeMs: 2000 } as any) // No Poster — stat on directory
+      .mockResolvedValueOnce({ mtimeMs: 1000 } as unknown as Stats) // With Poster — stat on poster file
+      .mockResolvedValueOnce({ mtimeMs: 2000 } as unknown as Stats) // No Poster — stat on directory
 
     const res = await callGet()
-    const data = (res as any)._data
+    const data = unwrap<PosterEntry[]>(res)._data
 
-    expect((res as any)._status).toBe(200)
+    expect(unwrap(res)._status).toBe(200)
     expect(data).toHaveLength(2)
 
     const withPoster = data.find((d: { dirTitle: string }) => d.dirTitle === "With Poster (2000)")
     const noPoster = data.find((d: { dirTitle: string }) => d.dirTitle === "No Poster (2001)")
 
-    expect(withPoster.hasPoster).toBe(true)
-    expect(noPoster.hasPoster).toBe(false)
+    expect(withPoster?.hasPoster).toBe(true)
+    expect(noPoster?.hasPoster).toBe(false)
     // stat is called twice — once per directory (on file or dir respectively)
     expect(vi.mocked(stat)).toHaveBeenCalledTimes(2)
     // for the no-poster directory, stat is called on the directory path itself
