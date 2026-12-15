@@ -5,7 +5,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-import { fetchPagedItems, fetchPlexTmdbMap, fetchRecentlyAdded } from "@/lib/plex"
+import { fetchPagedItems, fetchPlexCollectionMembers, fetchPlexCollections, fetchPlexTmdbMap, fetchRecentlyAdded, plexBase } from "@/lib/plex"
 
 type MockPage = { totalSize: number; Metadata: unknown[] }
 
@@ -366,5 +366,25 @@ describe("fetchRecentlyAdded — movie", () => {
 
     // single pass — only one fetch call
     expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("Plex base URL with a trailing slash", () => {
+  const json = (body: unknown) => ({ ok: true, json: async () => body })
+
+  it("plexBase drops trailing slashes only", () => {
+    expect(plexBase("http://plex:32400/")).toBe("http://plex:32400")
+    expect(plexBase("http://plex:32400//")).toBe("http://plex:32400")
+    expect(plexBase("http://plex:32400")).toBe("http://plex:32400")
+  })
+
+  it("collection members and collection lists never request '//library'", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(json({ MediaContainer: { totalSize: 0, Metadata: [] } }))
+    vi.stubGlobal("fetch", mockFetch)
+    await fetchPlexCollectionMembers("http://plex:32400/", "tok", "124314")
+    await fetchPlexCollections("http://plex:32400/", "tok", "1")
+    const urls = mockFetch.mock.calls.map((c) => String(c[0]))
+    expect(urls).toHaveLength(2)
+    expect(urls.every((u) => u.startsWith("http://plex:32400/library/"))).toBe(true)
   })
 })

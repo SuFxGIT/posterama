@@ -27,6 +27,11 @@ type PlexAllResponse = {
  * Extracts a TMDB numeric ID from a Plex GUID array.
  * Returns null if no tmdb:// GUID is present or if the ID is not a valid integer.
  */
+/** Plex answers 404 to "//library/…", so a saved URL like "http://host:32400/" must lose its trailing slash. */
+export function plexBase(url: string): string {
+  return url.replace(/\/+$/, "")
+}
+
 export function parseTmdbGuid(guids: string[]): number | null {
   const guid = guids.find((g) => g.startsWith("tmdb://"))
   if (!guid) return null
@@ -49,6 +54,7 @@ async function fetchPlexPage(
   offset: number,
   pageSize: number = PAGE_SIZE
 ): Promise<{ total: number; metadata: PlexMetadata[] }> {
+  baseUrl = plexBase(baseUrl)
   const url = new URL(`${baseUrl}/library/sections/${key}/all`)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
   url.searchParams.set("X-Plex-Container-Start", String(offset))
@@ -82,6 +88,7 @@ export async function fetchPagedItems(
   pageSize: number,
   folderType: "movie" | "tv"
 ): Promise<{ items: Array<{ dirName: string; guids: string[] }>; total: number }> {
+  baseUrl = plexBase(baseUrl)
   const { total, metadata } = await fetchPlexPage(
     baseUrl, token, libraryKey,
     { type: folderType === "movie" ? "1" : "4", includeGuids: "1" },
@@ -114,6 +121,7 @@ export async function fetchRecentlyAdded(
   sinceSeconds: number,
   folderType: "movie" | "tv"
 ): Promise<Array<{ dirName: string; guids: string[] }>> {
+  baseUrl = plexBase(baseUrl)
   // Movie path: single-pass, type=1, raw URL to preserve addedAt>>= operator.
   if (folderType === "movie") {
     const results: Array<{ dirName: string; guids: string[] }> = []
@@ -230,6 +238,7 @@ export async function fetchPlexCollections(
   token: string,
   libraryKey: string
 ): Promise<Array<{ title: string; ratingKey: string; summary: string | null; thumbUrl: string }>> {
+  baseUrl = plexBase(baseUrl)
   const results: Array<{ title: string; ratingKey: string; summary: string | null; thumbUrl: string }> = []
   let offset = 0
 
@@ -263,6 +272,7 @@ export async function fetchPlexCollectionMembers(
   token: string,
   ratingKey: string
 ): Promise<Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }>> {
+  baseUrl = plexBase(baseUrl)
   const results: Array<{ title: string; tmdbId: number | null; mediaType: "movie" | "tv" | null }> = []
   let offset = 0
 
@@ -314,6 +324,7 @@ async function buildShowRatingKeyMap(
   token: string,
   libraryKey: string
 ): Promise<Map<string, number>> {
+  baseUrl = plexBase(baseUrl)
   const map = new Map<string, number>()
   let offset = 0
   let total = Infinity
@@ -352,6 +363,7 @@ export async function fetchPlexTmdbMap(
   libraryKeys: string[],
   folderType: "movie" | "tv"
 ): Promise<Record<string, number>> {
+  baseUrl = plexBase(baseUrl)
   if (!baseUrl || !token || libraryKeys.length === 0) return {}
 
   const map: Record<string, number> = {}

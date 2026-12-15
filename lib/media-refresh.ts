@@ -3,10 +3,10 @@
 import { readdirSync, existsSync, unlinkSync } from "fs"
 import { and, eq } from "drizzle-orm"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
-import { posterMatches, seasonPosterStates, plexCollections } from "@/lib/schema"
+import { posterMatches, seasonPosterStates, plexCollections, parsePlexKeys } from "@/lib/schema"
 import { getMovieDetails, getTvDetails, getCollectionDetails, TmdbConfigError } from "@/lib/tmdb"
-import { fetchPlexCollectionMembers } from "@/lib/plex"
-import { replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
+import { fetchPlexCollectionMembers, fetchPlexCollections } from "@/lib/plex"
+import { replaceCollectionMembersInTx, sanitizeDirName } from "@/lib/plex-collection-sync"
 import { upsertMediaItem, upsertSeasonPosterStates } from "@/lib/sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath } from "@/lib/thumbnails"
@@ -56,10 +56,29 @@ export async function refreshCardData(folderId: string, rawTitle: string, bypass
   if (collectionRow) {
     const settings = getSettings()
 
-    // Re-fetch members from Plex
+    // Re-fetch members from Plex. Plex gives a collection a new ratingKey when it is
+    // rebuilt (Kometa does this), so a 404 means: find it again by name and keep the
+    // new key. Plex trouble never fails the refresh; the stored members stay.
     if (collectionRow.plexRatingKey && settings?.plexUrl && settings?.plexToken) {
-      const members = await fetchPlexCollectionMembers(settings.plexUrl, settings.plexToken, collectionRow.plexRatingKey)
-      db.transaction((tx) => replaceCollectionMembersInTx(tx, collectionRow.id, members))
+      const { plexUrl, plexToken } = settings
+      try {
+        let ratingKey = collectionRow.plexRatingKey
+        let members
+        try {
+          members = await fetchPlexCollectionMembers(plexUrl, plexToken, ratingKey)
+        } catch (err) {
+          if (!(err instanceof Error && /HTTP 404/.test(err.message))) throw err
+          const newKey = await findCollectionKey(folderId, decodedTitle, plexUrl, plexToken)
+          if (!newKey) throw err
+          logger.info({ msg: "collection_rating_key_updated", folderId, title: decodedTitle, from: ratingKey, to: newKey })
+          ratingKey = newKey
+          db.update(plexCollections).set({ plexRatingKey: newKey }).where(eq(plexCollections.id, collectionRow.id)).run()
+          members = await fetchPlexCollectionMembers(plexUrl, plexToken, ratingKey)
+        }
+        db.transaction((tx) => replaceCollectionMembersInTx(tx, collectionRow.id, members))
+      } catch (err) {
+        logger.warn({ msg: "collection_members_refresh_skipped", folderId, title: decodedTitle, err: err instanceof Error ? err.message : String(err) })
+      }
     }
 
     // Re-fetch TMDB poster path
@@ -127,4 +146,14 @@ export async function refreshCardData(folderId: string, rawTitle: string, bypass
   }
 
   logger.debug({ msg: "refresh_card_completed", folderId, decodedTitle })
+}
+
+/** The current ratingKey of the folder's Plex collection whose folder name is `dirTitle`. */
+async function findCollectionKey(folderId: string, dirTitle: string, plexUrl: string, plexToken: string): Promise<string | null> {
+  const folder = getAssetFolderById(folderId)
+  for (const key of parsePlexKeys(folder?.plexLibraryKeys)) {
+    const found = (await fetchPlexCollections(plexUrl, plexToken, key)).find((c) => sanitizeDirName(c.title) === dirTitle)
+    if (found) return found.ratingKey
+  }
+  return null
 }

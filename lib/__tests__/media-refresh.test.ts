@@ -25,6 +25,7 @@ vi.mock("@/lib/schema", () => ({
   seasonPosterStates: {},
   plexCollections: {},
   collectionMembers: {},
+  parsePlexKeys: (raw: string | null | undefined) => (raw ? raw.split(",") : []),
 }))
 
 vi.mock("@/lib/tmdb", () => ({
@@ -41,10 +42,12 @@ vi.mock("@/lib/tmdb", () => ({
 
 vi.mock("@/lib/plex", () => ({
   fetchPlexCollectionMembers: vi.fn(),
+  fetchPlexCollections: vi.fn(),
 }))
 
 vi.mock("@/lib/plex-collection-sync", () => ({
   replaceCollectionMembersInTx: vi.fn(),
+  sanitizeDirName: (t: string) => t,
 }))
 
 vi.mock("@/lib/api-utils", () => ({
@@ -64,7 +67,7 @@ vi.mock("@/lib/sync", () => ({
 import { readdirSync, existsSync, unlinkSync } from "fs"
 import { db, getAssetFolderById, getSettings } from "@/lib/db"
 import { getMovieDetails, getTvDetails, getCollectionDetails } from "@/lib/tmdb"
-import { fetchPlexCollectionMembers } from "@/lib/plex"
+import { fetchPlexCollectionMembers, fetchPlexCollections } from "@/lib/plex"
 import { replaceCollectionMembersInTx } from "@/lib/plex-collection-sync"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { thumbCachePath } from "@/lib/thumbnails"
@@ -305,6 +308,42 @@ describe("refreshCardData — collection branch", () => {
     expect(db.update).toHaveBeenCalled()
     expect(getMovieDetails).not.toHaveBeenCalled()
     expect(getTvDetails).not.toHaveBeenCalled()
+  })
+
+  it("finds a rebuilt collection by name when its old ratingKey 404s, and keeps the new key", async () => {
+    const members = [{ title: "Film A", tmdbId: 1, mediaType: "movie" as const }]
+    mockSelect(COLLECTION_ROW)
+    vi.mocked(getAssetFolderById).mockReturnValue({ id: "f1", plexLibraryKeys: "1,2" } as ReturnType<typeof getAssetFolderById>)
+    vi.mocked(fetchPlexCollectionMembers)
+      .mockRejectedValueOnce(new Error("Plex returned HTTP 404 for collection plex123 children"))
+      .mockResolvedValueOnce(members)
+    vi.mocked(fetchPlexCollections)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ title: DECODED, ratingKey: "plex999", summary: null, thumbUrl: "" }])
+    mockTransaction()
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg", name: "Test Collection", overview: "", parts: [] })
+    const keyUpdate = mockUpdate() // new ratingKey
+    mockUpdate() // TMDB poster path
+
+    await refreshCardData("f1", RAW_TITLE)
+
+    expect(keyUpdate.set).toHaveBeenCalledWith({ plexRatingKey: "plex999" })
+    expect(fetchPlexCollectionMembers).toHaveBeenLastCalledWith("http://plex", "tok", "plex999")
+    expect(replaceCollectionMembersInTx).toHaveBeenCalledWith(expect.anything(), "col1", members)
+    expect(getCollectionDetails).toHaveBeenCalled()
+  })
+
+  it("doesn't fail the refresh when Plex can't find the collection at all", async () => {
+    mockSelect(COLLECTION_ROW)
+    vi.mocked(getAssetFolderById).mockReturnValue({ id: "f1", plexLibraryKeys: "1" } as ReturnType<typeof getAssetFolderById>)
+    vi.mocked(fetchPlexCollectionMembers).mockRejectedValueOnce(new Error("Plex returned HTTP 404 for collection plex123 children"))
+    vi.mocked(fetchPlexCollections).mockResolvedValueOnce([])
+    vi.mocked(getCollectionDetails).mockResolvedValue({ tmdbPosterPath: "/new.jpg", name: "Test Collection", overview: "", parts: [] })
+    mockUpdate()
+
+    await expect(refreshCardData("f1", RAW_TITLE)).resolves.toBeUndefined()
+    expect(replaceCollectionMembersInTx).not.toHaveBeenCalled()
+    expect(getCollectionDetails).toHaveBeenCalled()
   })
 
   it("skips member fetch when plexRatingKey is absent", async () => {
