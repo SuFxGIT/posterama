@@ -1,21 +1,63 @@
-# Next.js template
+# Posterama
 
-This is a Next.js template with shadcn/ui.
+Self-hosted poster manager for Plex libraries. Point it at your Kometa-style asset folders
+(`<Title (Year)>/poster.*`, `Season01.*`, collection folders) and it scans them, matches each
+folder to Plex and TMDB, and shows everything in a fast virtualised poster grid.
 
-## Adding components
+Originally written by [Alsharad](https://github.com/Alsharad); continued here with his permission.
 
-To add components to your app, run the following command:
+## Features
+
+- **Poster grid** for movie, TV and collection folders: search, filters, sort, adjustable card size
+- **Matching** against Plex libraries and TMDB, with matched / unmatched / missing-poster counts
+- **Poster editor**: pick TMDB posters, backdrops and logos, crop, and render through templates
+  (ImageMagick) with a live preview; per-season posters for TV; value overrides for unmatched items
+- **Templates** loaded from local folders or git template repositories
+  (see [docs/guides/template-authoring.md](docs/guides/template-authoring.md))
+- **Plex sync**: recently added, collection sync into asset folders
+- **Normalize**: renames/merges asset folders to Plex's canonical names (replaced files go to trash)
+- **Scheduler** for sync, normalize, cache and repo tasks; cached WebP thumbnails via sharp
+
+## Run with Docker
+
+```yaml
+services:
+  posterama:
+    image: ghcr.io/sufxgit/posterama:latest
+    container_name: posterama
+    ports:
+      - "5174:5174"
+    volumes:
+      - /path/to/config:/config        # database, thumbnails, templates, trash
+      - /path/to/assets:/assets:rw     # your poster asset folders
+    environment:
+      TZ: UTC
+      LOG_LEVEL: info
+    user: "99:100"
+    restart: unless-stopped
+```
+
+Then open `http://<host>:5174`, add your Plex and TMDB details in Settings, and register asset
+folders (paths under `/assets`). An Unraid template is in [unraid/posterama.xml](unraid/posterama.xml).
+
+## Development
+
+Node 24 (glibc, not Alpine: better-sqlite3 and sharp are native modules).
 
 ```bash
-npx shadcn@latest add button
+npm ci
+npm run dev        # http://localhost:5174
+npm run typecheck
+npm test
+npm run build
 ```
 
-This will place the ui components in the `components` directory.
+`docker-compose.dev.yml` runs the dev server in a container with the source mounted.
 
-## Using components
+Stack: Next.js 16 (App Router), TypeScript, shadcn/ui + Tailwind v4, TanStack Query,
+drizzle-orm + better-sqlite3, sharp, ImageMagick.
 
-To use the components in your app, import them as follows:
+## Releases
 
-```tsx
-import { Button } from "@/components/ui/button";
-```
+Every push to `main` builds `ghcr.io/sufxgit/posterama:latest` (and a commit-sha tag) via
+GitHub Actions. Tag `v1.2.3` to also publish `1.2.3`, `1.2` and `1`.

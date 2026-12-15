@@ -1,18 +1,18 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>Posterama</Name>
-  <Repository>ghcr.io/alsharad/posterama:latest</Repository>
-  <Registry>https://ghcr.io/alsharad/posterama</Registry>
+  <Repository>ghcr.io/sufxgit/posterama:latest</Repository>
+  <Registry>https://ghcr.io/sufxgit/posterama</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/Alsharad/posterama/issues</Support>
-  <Project>https://github.com/Alsharad/posterama</Project>
+  <Support>https://github.com/SuFxGIT/posterama/issues</Support>
+  <Project>https://github.com/SuFxGIT/posterama</Project>
   <Overview>Self-hosted media poster browser. Register asset folders (movie/TV), scan them for poster files, generate cached WebP thumbnails, and browse your collection in a virtualised poster grid.</Overview>
   <Category>MediaApp:Other</Category>
   <WebUI>http://[IP]:[PORT:5174]/</WebUI>
-  <Icon>https://raw.githubusercontent.com/Alsharad/posterama/main/public/icon.png</Icon>
-  <TemplateURL>https://raw.githubusercontent.com/Alsharad/posterama/main/unraid/posterama.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/SuFxGIT/posterama/main/public/icon.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/SuFxGIT/posterama/main/unraid/posterama.xml</TemplateURL>
   <ExtraParams>--user 99:100</ExtraParams>
   <Description>Self-hosted media poster browser. Register asset folders (movie/TV), scan them for poster files, generate cached WebP thumbnails, and browse your collection in a virtualised poster grid.</Description>
 
