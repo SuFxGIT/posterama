@@ -53,10 +53,10 @@ under **Repositories** and they show up in every template picker.
 Collection templates show the collection's name or logo with the number of titles. A
 collection without a logo of its own borrows one from the film that carries its name.
 
-To make your own, fork the starter repo
+To make your own, click **Use this template** on the starter repo
 [SuFxGIT/posterama-templates](https://github.com/SuFxGIT/posterama-templates) and follow its
-[sharing guide](https://github.com/SuFxGIT/posterama-templates/blob/main/SHARING.md). Once you
-push, your repo shows up in everyone's Community tab. The full reference is the
+[sharing guide](https://github.com/SuFxGIT/posterama-templates/blob/main/SHARING.md). With the
+`posterama-templates` topic, your repo shows up in everyone's Community tab. The full reference is the
 [template authoring guide](docs/guides/template-authoring.md).
 
 ## Screenshots

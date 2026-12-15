@@ -180,12 +180,11 @@ export default function CommunityPage() {
 
       <main id="main-content" className="flex flex-1 flex-col gap-4 p-6">
         <p className="text-xs text-muted-foreground max-w-3xl">
-          Template repositories people share on GitHub. To share yours, fork the{" "}
+          Template repositories people share on GitHub. To share yours, start from the{" "}
           <a href={STARTER_URL} target="_blank" rel="noreferrer" className="underline">
             starter repo
-          </a>
-          , add your templates and push. Forks show up here once they have changes, and any repo with
-          the <span className="font-mono">posterama-templates</span> topic does too.
+          </a>{" "}
+          and give your repo the <span className="font-mono">posterama-templates</span> topic.
         </p>
 
         {community.isLoading ? (
@@ -218,7 +217,7 @@ export default function CommunityPage() {
               </EmptyMedia>
               <EmptyTitle>{q ? "Nothing matches" : "No shared templates yet"}</EmptyTitle>
               <EmptyDescription>
-                {q ? "Try a different search." : "Be the first: fork the starter repo and add a template."}
+                {q ? "Try a different search." : "Be the first: start from the starter repo and add a template."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
