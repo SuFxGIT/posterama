@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { LayoutTemplate, Search, ArrowUpAZ, ArrowDownAZ, X, ChevronDown } from "lucide-react"
+import { LayoutTemplate, Search, ArrowUpAZ, ArrowDownAZ, X, ChevronDown, Layers, HardDrive, GitBranch } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -11,12 +11,12 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -30,6 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { fetchRepos } from "@/lib/template-repos-client"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -45,7 +46,11 @@ interface TemplateEntry {
   error?: string
 }
 
-type FilterValue = "all" | "local" | "repos"
+/** "all", "local", "repos" (every repository) or "repo:<owner/repo>" for one repository. */
+type FilterValue = "all" | "local" | "repos" | `repo:${string}`
+
+/** "repos/<owner>/<repo>/<template>" → "<owner>/<repo>"; null for local templates. */
+const repoDirOf = (id: string) => (id.startsWith("repos/") ? id.split("/").slice(1, 3).join("/") : null)
 type SortValue = "asc" | "desc"
 
 const SORT_OPTIONS: { value: SortValue; icon: React.ElementType; label: string }[] = [
@@ -92,7 +97,7 @@ interface TemplateCardProps {
 function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
   const [imgError, setImgError] = React.useState(false)
   const isLocal = template.id.startsWith("local/")
-  const repoDir = isLocal ? null : (template.id.split("/").slice(1, 3).join("/") || null)
+  const repoDir = repoDirOf(template.id)
 
   return (
     <div
@@ -185,7 +190,7 @@ function TemplateCardSkeleton() {
 // Empty state messages per filter
 // ---------------------------------------------------------------------------
 
-const EMPTY_MESSAGES: Record<FilterValue, { title: string; description: string }> = {
+const EMPTY_MESSAGES: Record<"all" | "local" | "repos", { title: string; description: string }> = {
   all: {
     title: "No templates found",
     description:
@@ -217,6 +222,24 @@ export default function TemplatesPage() {
     queryFn: fetchTemplates,
     staleTime: 30_000,
   })
+  const { data: repos = [] } = useQuery({ queryKey: ["template-repos"], queryFn: fetchRepos })
+
+  // One entry per repository that has templates, named after its label in Repositories.
+  const sources = Object.entries(
+    templates.reduce<Record<string, number>>((acc, t) => {
+      const dir = repoDirOf(t.id)
+      if (dir) acc[dir] = (acc[dir] ?? 0) + 1
+      return acc
+    }, {}),
+  )
+    .map(([dir, count]) => ({ dir, count, label: repos.find((r) => r.dirName === dir)?.label ?? dir }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+  const localCount = templates.filter((t) => t.id.startsWith("local/")).length
+  const sourceLabel =
+    filter === "all" ? "All sources"
+    : filter === "local" ? "Local"
+    : filter === "repos" ? "All repositories"
+    : (sources.find((src) => `repo:${src.dir}` === filter)?.label ?? filter.slice(5))
 
   const deleteMutation = useMutation({
     mutationFn: deleteTemplate,
@@ -241,6 +264,7 @@ export default function TemplatesPage() {
     .filter((t) => {
       if (filter === "local") return t.id.startsWith("local/")
       if (filter === "repos") return t.id.startsWith("repos/")
+      if (filter.startsWith("repo:")) return repoDirOf(t.id) === filter.slice(5)
       return true
     })
     .filter((t) => search === "" || t.name.toLowerCase().includes(search.toLowerCase()))
@@ -251,7 +275,7 @@ export default function TemplatesPage() {
   const ActiveSortIcon = activeSort.icon
   const emptyMsg = search
     ? { title: "No templates match", description: "Try a different search term or clear the filters." }
-    : EMPTY_MESSAGES[filter]
+    : EMPTY_MESSAGES[filter.startsWith("repo:") ? "repos" : (filter as keyof typeof EMPTY_MESSAGES)]
 
   return (
     <div className="flex flex-1 flex-col">
@@ -304,17 +328,38 @@ export default function TemplatesPage() {
 
         <Separator orientation="vertical" className="h-6" />
 
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={filter}
-          onValueChange={(v) => v && setFilter(v as FilterValue)}
-          aria-label="Filter by source"
-        >
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          <ToggleGroupItem value="local">Local</ToggleGroupItem>
-          <ToggleGroupItem value="repos">From Repos</ToggleGroupItem>
-        </ToggleGroup>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="max-w-64" aria-label="Filter by source">
+              {filter === "local" ? <HardDrive data-icon="inline-start" /> : filter === "all" ? <Layers data-icon="inline-start" /> : <GitBranch data-icon="inline-start" />}
+              <span className="truncate">{sourceLabel}</span>
+              <ChevronDown data-icon="inline-end" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+            <DropdownMenuRadioGroup value={filter} onValueChange={(v) => setFilter(v as FilterValue)}>
+              <DropdownMenuRadioItem value="all">
+                All sources
+                <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{templates.length}</span>
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="local">
+                Local
+                <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{localCount}</span>
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="repos">
+                All repositories
+                <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{templates.length - localCount}</span>
+              </DropdownMenuRadioItem>
+              {sources.length > 0 && <DropdownMenuSeparator />}
+              {sources.map((src) => (
+                <DropdownMenuRadioItem key={src.dir} value={`repo:${src.dir}`}>
+                  <span className="truncate">{src.label}</span>
+                  <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{src.count}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <Button
           variant="ghost"
