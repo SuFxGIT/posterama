@@ -15,6 +15,8 @@ type FilterState = {
   matchFilter: MatchFilter | null
   typeFilter: TypeFilter | null
   posterFilter: PosterFilter | null
+  /** Hide titles that belong to a collection (the collections themselves stay). */
+  hideInCollections: boolean
 }
 
 const DEFAULT_FILTERS: FilterState = {
@@ -23,6 +25,7 @@ const DEFAULT_FILTERS: FilterState = {
   matchFilter: null,
   typeFilter: null,
   posterFilter: null,
+  hideInCollections: false,
 }
 
 const oneOf = <T extends string>(v: unknown, opts: readonly T[]): v is T =>
@@ -37,6 +40,7 @@ function isFilterState(v: unknown): v is FilterState {
     && orNull(f.matchFilter, ["matched", "unmatched"] as const)
     && orNull(f.typeFilter, ["collection", "title"] as const)
     && orNull(f.posterFilter, ["has-poster", "missing"] as const)
+    && (f.hideInCollections === undefined || typeof f.hideInCollections === "boolean")
 }
 
 /**
@@ -47,6 +51,8 @@ export function usePosterFilters(posters: PosterItem[], folderId?: string) {
   const storageKey = folderId ? `posterama:filters:${folderId}` : "posterama:filters"
   const [filters, setFilters] = usePersistentState("session", storageKey, DEFAULT_FILTERS, isFilterState)
   const { searchQuery, sortKey, matchFilter, typeFilter, posterFilter } = filters
+  // Saved before this filter existed: treat as off
+  const hideInCollections = filters.hideInCollections ?? false
 
   const setField = React.useCallback(
     <K extends keyof FilterState>(key: K) => (value: FilterState[K]) =>
@@ -58,7 +64,8 @@ export function usePosterFilters(posters: PosterItem[], folderId?: string) {
     !!searchQuery.trim() ||
     matchFilter  !== null ||
     typeFilter   !== null ||
-    posterFilter !== null
+    posterFilter !== null ||
+    hideInCollections
 
   function clearFilters() {
     setFilters((prev) => ({ ...DEFAULT_FILTERS, sortKey: prev.sortKey }))
@@ -74,6 +81,7 @@ export function usePosterFilters(posters: PosterItem[], folderId?: string) {
     if (typeFilter  === "title")       result = result.filter((p) => !p.isCollection)
     if (posterFilter === "has-poster") result = result.filter((p) => p.hasPoster)
     if (posterFilter === "missing")    result = result.filter((p) => !p.hasPoster)
+    if (hideInCollections)             result = result.filter((p) => !p.inCollection)
     return result.slice().sort((a, b) => {
       switch (sortKey) {
         case "asc":    return a.displayTitle.localeCompare(b.displayTitle)
@@ -82,7 +90,7 @@ export function usePosterFilters(posters: PosterItem[], folderId?: string) {
         case "oldest": return a.modifiedAt - b.modifiedAt
       }
     })
-  }, [posters, searchQuery, sortKey, matchFilter, typeFilter, posterFilter])
+  }, [posters, searchQuery, sortKey, matchFilter, typeFilter, posterFilter, hideInCollections])
 
   return {
     searchQuery,  setSearchQuery:  setField("searchQuery"),
@@ -90,6 +98,7 @@ export function usePosterFilters(posters: PosterItem[], folderId?: string) {
     matchFilter,  setMatchFilter:  setField("matchFilter"),
     typeFilter,   setTypeFilter:   setField("typeFilter"),
     posterFilter, setPosterFilter: setField("posterFilter"),
+    hideInCollections, setHideInCollections: setField("hideInCollections"),
     clearFilters,
     isFiltered,
     displayPosters,

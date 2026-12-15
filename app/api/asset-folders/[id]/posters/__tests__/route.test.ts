@@ -26,6 +26,7 @@ vi.mock("@/lib/schema", () => ({
   mediaItems: {},
   posterMatches: {},
   plexCollections: {},
+  collectionMembers: {},
 }))
 
 vi.mock("@/lib/posters", () => ({
@@ -70,6 +71,7 @@ function setupEmptyDb() {
   vi.mocked(db.select)
     .mockReturnValueOnce(makeFluentQuery([]) as unknown as ReturnType<typeof db.select>) // matchRows
     .mockReturnValueOnce(makeFluentQuery([]) as unknown as ReturnType<typeof db.select>) // collectionRows
+    .mockReturnValueOnce(makeFluentQuery([]) as unknown as ReturnType<typeof db.select>) // collection members
 }
 
 async function callGet(folderId = "f1") {
@@ -177,5 +179,34 @@ describe("GET /api/asset-folders/[id]/posters — race-condition paths", () => {
     expect(vi.mocked(stat)).toHaveBeenCalledTimes(2)
     // for the no-poster directory, stat is called on the directory path itself
     expect(vi.mocked(stat)).toHaveBeenCalledWith("/media/movies/No Poster (2001)")
+  })
+})
+
+describe("GET /api/asset-folders/[id]/posters — collection membership", () => {
+  it("flags titles whose TMDB match belongs to one of the folder's collections", async () => {
+    const q = (rows: unknown[]) => makeFluentQuery(rows) as unknown as ReturnType<typeof db.select>
+    vi.mocked(db.select)
+      .mockReturnValueOnce(q([]))                                            // matchRows
+      .mockReturnValueOnce(q([{ title: "Alien" }]))                          // collectionRows
+      .mockReturnValueOnce(q([{ tmdbId: 348, type: "movie" }, { tmdbId: 7, type: null }])) // members
+      .mockReturnValueOnce(q([
+        { title: "Alien (1979)", tmdbId: 348, type: "movie" },               // member
+        { title: "Heat (1995)", tmdbId: 949, type: "movie" },                // not a member
+        { title: "Show (2001)", tmdbId: 348, type: "tv" },                   // same id, other kind
+        { title: "Typeless (2002)", tmdbId: 7, type: "tv" },                 // member without a kind
+      ]))
+    const names = ["Alien", "Alien (1979)", "Heat (1995)", "Show (2001)", "Typeless (2002)"]
+    vi.mocked(readdir).mockResolvedValueOnce(names.map(makeDirent) as unknown as DirListing)
+    for (let i = 0; i < names.length; i++) vi.mocked(readdir).mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing)
+    vi.mocked(stat).mockResolvedValue({ mtimeMs: 1 } as unknown as Stats)
+
+    const data = unwrap<{ dirTitle: string; inCollection: boolean }[]>(await callGet())._data
+    expect(Object.fromEntries(data.map((p) => [p.dirTitle, p.inCollection]))).toEqual({
+      "Alien": false,              // the collection itself is never "in a collection"
+      "Alien (1979)": true,
+      "Heat (1995)": false,
+      "Show (2001)": false,
+      "Typeless (2002)": true,
+    })
   })
 })

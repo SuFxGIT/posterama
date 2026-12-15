@@ -7,6 +7,7 @@ export type PosterItem = {
   thumbUrl: string
   hasPoster: boolean
   hasOriginal: boolean    // Posterama replaced this poster and kept the original (restorable)
+  inCollection: boolean   // a title that belongs to one of this folder's Plex collections
   modifiedAt: number
 }
 

@@ -10,6 +10,7 @@ const make = (overrides: Partial<PosterItem>): PosterItem => ({
   isCollection: false,
   hasPoster: true,
   hasOriginal: false,
+  inCollection: false,
   thumbUrl: "/thumb",
   modifiedAt: 1000,
   ...overrides,
@@ -142,5 +143,26 @@ describe("usePosterFilters", () => {
     const { result } = renderHook(() => usePosterFilters(all))
     act(() => result.current.setSearchQuery("coll"))
     expect(result.current.displayPosters).toEqual([collection])
+  })
+
+  it("hideInCollections hides member titles but keeps the collections", () => {
+    const member = make({ displayTitle: "Member", isMatched: true, inCollection: true })
+    const { result } = renderHook(() => usePosterFilters([...all, member]))
+    expect(result.current.displayPosters).toContain(member)
+    act(() => result.current.setHideInCollections(true))
+    expect(result.current.isFiltered).toBe(true)
+    expect(result.current.displayPosters).toEqual([collection, matched, missing, unmatched])
+    act(() => result.current.clearFilters())
+    expect(result.current.hideInCollections).toBe(false)
+    expect(result.current.displayPosters).toContain(member)
+  })
+
+  it("reads filters saved before hideInCollections existed", () => {
+    sessionStorage.setItem("posterama:filters:old", JSON.stringify({
+      searchQuery: "", sortKey: "asc", matchFilter: "matched", typeFilter: null, posterFilter: null,
+    }))
+    const { result } = renderHook(() => usePosterFilters(all, "old"))
+    expect(result.current.matchFilter).toBe("matched")
+    expect(result.current.hideInCollections).toBe(false)
   })
 })

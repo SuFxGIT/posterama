@@ -6,7 +6,7 @@ import {
   ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
   Link, Unlink, Library, Clapperboard, X,
   Image as ImageIcon, ImageOff,
-  Grid3x3, LayoutGrid, Columns2, ListChecks,
+  Grid3x3, LayoutGrid, Columns2, ListChecks, EyeOff,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
+import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 import type { SortKey, MatchFilter, TypeFilter, PosterFilter } from "@/hooks/use-poster-filters"
@@ -31,6 +32,8 @@ type PosterToolbarProps = {
   onTypeFilterChange: (value: TypeFilter | null) => void
   posterFilter: PosterFilter | null
   onPosterFilterChange: (value: PosterFilter | null) => void
+  hideInCollections: boolean
+  onHideInCollectionsChange: (value: boolean) => void
   isFiltered: boolean
   onClearFilters: () => void
   cardSize: CardSize
@@ -62,6 +65,7 @@ export function PosterToolbar({
   matchFilter, onMatchFilterChange,
   typeFilter, onTypeFilterChange,
   posterFilter, onPosterFilterChange,
+  hideInCollections, onHideInCollectionsChange,
   isFiltered, onClearFilters,
   cardSize, onSizeChange,
   total, displayed,
@@ -160,6 +164,18 @@ export function PosterToolbar({
         <ToggleGroupItem value="title"><Clapperboard data-icon="inline-start" aria-hidden="true" />Titles</ToggleGroupItem>
         <ToggleGroupItem value="collection"><Library data-icon="inline-start" aria-hidden="true" />Collections</ToggleGroupItem>
       </ToggleGroup>
+
+      {/* Titles already covered by a collection */}
+      <Toggle
+        variant="outline"
+        size="sm"
+        pressed={hideInCollections}
+        onPressedChange={onHideInCollectionsChange}
+        disabled={disabled}
+      >
+        <EyeOff data-icon="inline-start" aria-hidden="true" />
+        Hide titles in collections
+      </Toggle>
 
       <Button
         variant="ghost"

@@ -6,9 +6,36 @@ import { and, eq } from "drizzle-orm"
 import { db, getAssetFolderById } from "@/lib/db"
 import { POSTER_FILENAMES } from "@/lib/posters"
 import type { PosterItem } from "@/lib/posters"
-import { mediaItems, posterMatches, plexCollections } from "@/lib/schema"
+import { collectionMembers, mediaItems, posterMatches, plexCollections } from "@/lib/schema"
 import { parseDirectoryTitle } from "@/lib/utils"
 import { titlesWithOriginal } from "@/lib/poster-files"
+
+/**
+ * Title folders whose TMDB match is a member of one of the folder's Plex collections.
+ * A member without a media type matches either kind.
+ */
+function titlesInCollections(folderId: string): Set<string> {
+  const keys = new Set<string>()
+  for (const m of db
+    .select({ tmdbId: collectionMembers.memberTmdbId, type: collectionMembers.memberMediaType })
+    .from(collectionMembers)
+    .innerJoin(plexCollections, eq(collectionMembers.collectionId, plexCollections.id))
+    .where(eq(plexCollections.folderId, folderId))
+    .all()) {
+    if (m.tmdbId === null) continue
+    if (m.type) keys.add(`${m.type}:${m.tmdbId}`)
+    else keys.add(`movie:${m.tmdbId}`).add(`tv:${m.tmdbId}`)
+  }
+  if (keys.size === 0) return new Set()
+  return new Set(
+    db.select({ title: posterMatches.title, tmdbId: posterMatches.tmdbId, type: posterMatches.mediaType })
+      .from(posterMatches)
+      .where(eq(posterMatches.folderId, folderId))
+      .all()
+      .filter((r) => keys.has(`${r.type}:${r.tmdbId}`))
+      .map((r) => r.title),
+  )
+}
 
 export async function GET(
   _request: Request,
@@ -50,6 +77,7 @@ export async function GET(
       .all()
 
     const collectionSet = new Set(collectionRows.map((r) => r.title))
+    const inCollection = titlesInCollections(id)
     const originals = titlesWithOriginal(id)
 
     const posters = (
@@ -108,6 +136,7 @@ export async function GET(
               thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}?v=${mtime}`,
               hasPoster: !!posterFile,
               hasOriginal: originals.has(e.name),
+              inCollection: !isCollection && inCollection.has(e.name),
               modifiedAt: mtime,
             } satisfies PosterItem
           })

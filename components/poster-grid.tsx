@@ -198,6 +198,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     matchFilter, setMatchFilter,
     typeFilter, setTypeFilter,
     posterFilter, setPosterFilter,
+    hideInCollections, setHideInCollections,
     clearFilters,
     isFiltered,
     displayPosters,
@@ -299,6 +300,8 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
         onTypeFilterChange={setTypeFilter}
         posterFilter={posterFilter}
         onPosterFilterChange={setPosterFilter}
+        hideInCollections={hideInCollections}
+        onHideInCollectionsChange={setHideInCollections}
         isFiltered={isFiltered}
         onClearFilters={clearFilters}
         cardSize={cardSize}
