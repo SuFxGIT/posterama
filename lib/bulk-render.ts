@@ -70,6 +70,56 @@ async function memberPoster(collection: PlexCollection, apiKey: string): Promise
   return null
 }
 
+const normName = (s: string) =>
+  s.toLowerCase().replace(/\bcollection\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim()
+
+/**
+ * Members whose title carries the collection's name, best logo source first: an exact
+ * name ("Alien" → Alien), else titles that start with it, oldest first ("Harry Potter" →
+ * Harry Potter and the Philosopher's Stone). Studio and list collections ("A24",
+ * "Top IMDB Movies") match nothing, so they keep their text.
+ */
+export function logoMemberCandidates<T extends { title: string; year: number | null }>(
+  collectionTitle: string,
+  members: T[],
+): T[] {
+  const name = normName(collectionTitle)
+  if (!name) return []
+  const oldestFirst = (a: T, b: T) => (a.year ?? 9999) - (b.year ?? 9999)
+  const exact = members.filter((m) => normName(m.title) === name).sort(oldestFirst)
+  const prefixed = members.filter((m) => normName(m.title).startsWith(name + " ")).sort(oldestFirst)
+  return [...exact, ...prefixed]
+}
+
+/** TMDB has no collection logos: borrow one from a member that carries the collection's name. */
+async function collectionLogo(collection: PlexCollection, apiKey: string): Promise<string | null> {
+  const members = db
+    .select({
+      title: collectionMembers.memberTitle,
+      tmdbId: collectionMembers.memberTmdbId,
+      mediaType: collectionMembers.memberMediaType,
+      year: mediaItems.year,
+    })
+    .from(collectionMembers)
+    .leftJoin(
+      mediaItems,
+      sql`${mediaItems.tmdbId} = ${collectionMembers.memberTmdbId} AND ${mediaItems.mediaType} = ${collectionMembers.memberMediaType}`,
+    )
+    .where(eq(collectionMembers.collectionId, collection.id))
+    .all()
+    .filter((m): m is { title: string; tmdbId: number; mediaType: "movie" | "tv"; year: number | null } =>
+      m.tmdbId != null && (m.mediaType === "movie" || m.mediaType === "tv"))
+  for (const m of logoMemberCandidates(collection.title, members).slice(0, MEMBER_TRIES)) {
+    try {
+      const logo = pickImages(await fetchTmdbImages(m.mediaType, m.tmdbId, apiKey)).logo
+      if (logo) return logo
+    } catch (err) {
+      logger.warn({ msg: "bulk_member_logo_failed", title: collection.title, tmdbId: m.tmdbId, err: String(err) })
+    }
+  }
+  return null
+}
+
 export async function renderForTitle(opts: {
   folder: AssetFolder
   dirTitle: string
@@ -83,7 +133,8 @@ export async function renderForTitle(opts: {
   const ctx = resolveRenderContext(folder.id, dirTitle)
   const apiKey = getSettings()?.tmdbApiKey ?? ""
 
-  // TMDB images: the title's own, or the TMDB collection's (collections have no logos).
+  // TMDB images: the title's own, or the TMDB collection's (collections have no logos:
+  // collectionLogo() borrows a member's).
   // An unlinked collection is looked up by name first.
   let images: TmdbImagesResponse | null = null
   let collectionTmdbId = ctx.collection?.tmdbId ?? null
@@ -105,6 +156,9 @@ export async function renderForTitle(opts: {
   const picked = images ? pickImages(images) : { poster: null, logo: null }
   if (apiKey && ctx.collection && startFrom === "tmdb" && !picked.poster) {
     picked.poster = await memberPoster(ctx.collection, apiKey)
+  }
+  if (apiKey && ctx.collection && withLogo && !picked.logo) {
+    picked.logo = await collectionLogo(ctx.collection, apiKey)
   }
 
   // Base image: textless TMDB poster when asked and available, else the original poster
