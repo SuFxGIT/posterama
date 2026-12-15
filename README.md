@@ -35,6 +35,8 @@ to Plex and TMDB.
   Right-click → **Restore Original Poster** puts it back.
 - **Use shared templates.** Templates are plain YAML on top of ImageMagick, loaded from a
   local folder or any git repository, so you can share them or write your own.
+- **Browse the community.** The Community tab lists template repos people share on GitHub,
+  with thumbnails, and adds one in a click.
 - **Stay in sync.** Plex and TMDB matching, collection sync, recently added titles and a
   scheduler for every background task.
 
@@ -52,7 +54,9 @@ Collection templates show the collection's name or logo with the number of title
 collection without a logo of its own borrows one from the film that carries its name.
 
 To make your own, fork the starter repo
-[SuFxGIT/posterama-templates](https://github.com/SuFxGIT/posterama-templates), and see the
+[SuFxGIT/posterama-templates](https://github.com/SuFxGIT/posterama-templates) and follow its
+[sharing guide](https://github.com/SuFxGIT/posterama-templates/blob/main/SHARING.md). Once you
+push, your repo shows up in everyone's Community tab. The full reference is the
 [template authoring guide](docs/guides/template-authoring.md).
 
 ## Screenshots

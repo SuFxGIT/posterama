@@ -64,13 +64,15 @@ function RepoCard({ repo, added, adding, onAdd }: { repo: CommunityRepo; added: 
         </CardTitle>
         <CardDescription className="flex flex-col gap-1">
           {repo.description && <span className="line-clamp-2">{repo.description}</span>}
-          <span className="flex items-center gap-1 text-xs">
-            <Star className="size-3" aria-hidden="true" />
-            {repo.stars}
+          <span className="flex flex-wrap items-center gap-x-1 text-xs [&>span]:whitespace-nowrap">
+            <span className="flex items-center gap-1">
+              <Star className="size-3" aria-hidden="true" />
+              {repo.stars}
+            </span>
             <span aria-hidden="true">·</span>
-            {repo.templates.length} {repo.templates.length === 1 ? "template" : "templates"}
+            <span>{repo.templates.length} {repo.templates.length === 1 ? "template" : "templates"}</span>
             <span aria-hidden="true">·</span>
-            updated {formatDistanceToNow(Date.parse(repo.pushedAt), { addSuffix: true })}
+            <span>updated {formatDistanceToNow(Date.parse(repo.pushedAt), { addSuffix: true })}</span>
           </span>
         </CardDescription>
         <CardAction>
