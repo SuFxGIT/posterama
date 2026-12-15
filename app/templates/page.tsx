@@ -114,7 +114,7 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
         )}
       </div>
 
-      {/* Metadata — right 60% */}
+      {/* Metadata */}
       <div className="flex flex-col gap-1 p-3 min-w-0 flex-1">
         <p className="font-semibold text-sm leading-tight line-clamp-1">{template.name}</p>
 
@@ -147,24 +147,22 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
             Version: {template.version ?? "—"}&nbsp;·&nbsp;Author: {template.author ?? "—"}
           </p>
 
-          {/* Step count */}
-          {template.stepCount !== undefined && (
-            <p className="text-xs text-muted-foreground">{template.stepCount} steps</p>
-          )}
+          {/* Step count + action */}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {template.stepCount !== undefined ? `${template.stepCount} steps` : ""}
+            </p>
+            {isLocal ? (
+              <Button variant="secondary" size="xs" onClick={() => onDelete(template.id)}>
+                Delete
+              </Button>
+            ) : (
+              <Button variant="secondary" size="xs" onClick={() => onCopy(template.id)}>
+                Copy to Local
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
-
-      {/* Action */}
-      <div className="absolute top-2 right-2">
-        {isLocal ? (
-          <Button variant="secondary" size="xs" onClick={() => onDelete(template.id)}>
-            Delete
-          </Button>
-        ) : (
-          <Button variant="secondary" size="xs" onClick={() => onCopy(template.id)}>
-            Copy to Local
-          </Button>
-        )}
       </div>
     </div>
   )
