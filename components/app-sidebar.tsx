@@ -6,7 +6,7 @@ import { PosteramaLogo } from "@/components/posterama-logo"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv, LibraryBig, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch, Activity } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LibraryBig, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch, Activity, Users } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -184,6 +184,18 @@ export function AppSidebar() {
                   <Link href="/repositories">
                     <GitBranch aria-hidden="true" />
                     <span>Repositories</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/community"}
+                  tooltip="Community"
+                >
+                  <Link href="/community">
+                    <Users aria-hidden="true" />
+                    <span>Community</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

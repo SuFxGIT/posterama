@@ -7,6 +7,8 @@ import { apiCache, apiCacheStats } from "@/lib/schema"
 // Registry of all named caches — add entries here when adding new external API caches
 export const CACHE_REGISTRY: Record<string, { label: string; ttl: string }> = {
   tmdb: { label: "TMDB API", ttl: "Search 24h · Details & Find 7d" },
+  community: { label: "Community repos", ttl: "1h" },
+  "community-repos": { label: "Community templates", ttl: "Until the repo changes" },
 }
 
 export type CacheStats = {

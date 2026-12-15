@@ -1,0 +1,17 @@
+export const dynamic = "force-dynamic"
+import { NextResponse } from "next/server"
+import { cacheFlush } from "@/lib/cache"
+import { getCommunityRepos, GitHubError } from "@/lib/community"
+import { logger } from "@/lib/logger"
+
+// GET /api/community — shared template repos on GitHub; ?refresh=1 skips the hour-long list cache.
+export async function GET(request: Request) {
+  try {
+    if (new URL(request.url).searchParams.get("refresh") === "1") cacheFlush("community")
+    return NextResponse.json({ repos: await getCommunityRepos() })
+  } catch (err) {
+    const message = err instanceof GitHubError ? err.message : "Could not reach GitHub"
+    logger.warn({ msg: "community_list_failed", err: err instanceof Error ? err.message : String(err) })
+    return NextResponse.json({ error: message }, { status: 502 })
+  }
+}

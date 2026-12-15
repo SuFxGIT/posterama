@@ -33,44 +33,8 @@ import {
 import { Field, FieldGroup, FieldLabel, FieldError } from "@/components/ui/field"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import type { TemplateRepo } from "@/lib/schema"
+import { fetchRepos, addRepo, deleteRepo, syncRepo } from "@/lib/template-repos-client"
 import { formatDistanceToNow } from "date-fns"
-
-// ---------------------------------------------------------------------------
-// Fetch helpers
-// ---------------------------------------------------------------------------
-
-async function fetchRepos(): Promise<TemplateRepo[]> {
-  const res = await fetch("/api/template-repos")
-  if (!res.ok) throw new Error("Failed to load repositories")
-  const data = (await res.json()) as { repos: TemplateRepo[] }
-  return data.repos
-}
-
-async function addRepo(body: { url: string; label: string }): Promise<TemplateRepo> {
-  const res = await fetch("/api/template-repos", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) {
-    const data = (await res.json()) as { error?: string }
-    throw new Error(data.error ?? "Failed to add repository")
-  }
-  const data = (await res.json()) as { repo: TemplateRepo }
-  return data.repo
-}
-
-async function deleteRepo(id: string): Promise<void> {
-  const res = await fetch(`/api/template-repos/${id}`, { method: "DELETE" })
-  if (!res.ok && res.status !== 404) throw new Error("Failed to delete repository")
-}
-
-async function syncRepo(id: string): Promise<TemplateRepo> {
-  const res = await fetch(`/api/template-repos/${id}/sync`, { method: "POST" })
-  const data = (await res.json()) as { repo: TemplateRepo; error?: string }
-  if (!res.ok) throw new Error(data.error ?? "Sync failed")
-  return data.repo
-}
 
 // ---------------------------------------------------------------------------
 // Add Repository form schema
