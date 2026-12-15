@@ -35,7 +35,6 @@ db.insert(scheduledTasks)
     { id: "clear-thumbnails",      label: "Clear Thumbnail Cache",      enabled: 0, cronExpr: "0 4 * * 0"    },
     { id: "plex-recently-added",   label: "Plex Recently Added",        enabled: 1, cronExpr: "0 * * * *"    },
     { id: "plex-collection-sync",  label: "Plex Collection Sync",       enabled: 1, cronExpr: "0 3 * * *"    },
-    { id: "normalize-folders",     label: "Normalize Folders",          enabled: 1, cronExpr: "0 3 * * *"    },
     { id: "repos-sync",            label: "Sync Template Repositories", enabled: 0, cronExpr: "0 4 * * *"    },
   ])
   .onConflictDoNothing()
@@ -47,8 +46,10 @@ db.update(scheduledTasks).set({ label: "Full Sync" }).where(eq(scheduledTasks.id
 db.update(scheduledTasks).set({ label: "Clear Thumbnail Cache" }).where(eq(scheduledTasks.id, "clear-thumbnails")).run()
 db.update(scheduledTasks).set({ label: "Plex Recently Added" }).where(eq(scheduledTasks.id, "plex-recently-added")).run()
 db.update(scheduledTasks).set({ label: "Plex Collection Sync" }).where(eq(scheduledTasks.id, "plex-collection-sync")).run()
-db.update(scheduledTasks).set({ label: "Normalize Folders" }).where(eq(scheduledTasks.id, "normalize-folders")).run()
 db.update(scheduledTasks).set({ label: "Sync Template Repositories" }).where(eq(scheduledTasks.id, "repos-sync")).run()
+
+// Normalize Folders was removed (folder housekeeping belongs to Assetory); drop its row on existing installs
+db.delete(scheduledTasks).where(eq(scheduledTasks.id, "normalize-folders")).run()
 
 export function getAssetFolderById(id: string) {
   return db.select().from(assetFolders).where(eq(assetFolders.id, id)).get()

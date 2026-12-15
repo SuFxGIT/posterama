@@ -15,8 +15,7 @@ Originally written by [Alsharad](https://github.com/Alsharad); continued here wi
 - **Templates** loaded from local folders or git template repositories
   (see [docs/guides/template-authoring.md](docs/guides/template-authoring.md))
 - **Plex sync**: recently added, collection sync into asset folders
-- **Normalize**: renames/merges asset folders to Plex's canonical names (replaced files go to trash)
-- **Scheduler** for sync, normalize, cache and repo tasks; cached WebP thumbnails via sharp
+- **Scheduler** for sync, Plex, cache and repo tasks; cached WebP thumbnails via sharp
 
 ## Run with Docker
 
@@ -28,7 +27,7 @@ services:
     ports:
       - "5174:5174"
     volumes:
-      - /path/to/config:/config        # database, thumbnails, templates, trash
+      - /path/to/config:/config        # database, thumbnails, templates
       - /path/to/assets:/assets:rw     # your poster asset folders
     environment:
       TZ: UTC

@@ -18,7 +18,6 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Checkbox } from "@/components/ui/checkbox"
 import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
 import { formatDistanceToNow } from "date-fns"
 import { formatAbsolute } from "@/lib/format-date"
@@ -110,8 +109,6 @@ function MaintenanceSkeleton() {
   return (
     <SkeletonCard>
       <TaskSectionSkeleton />
-      <Separator />
-      <TaskSectionSkeleton />
     </SkeletonCard>
   )
 }
@@ -154,7 +151,7 @@ type TaskSectionProps = {
   isCancelling: boolean
   onRun: (id: string) => void
   onCancel: (id: string) => void
-  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean }) => void
+  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string}) => void
   extraControls?: React.ReactNode
 }
 
@@ -387,7 +384,6 @@ const SYNC_DESCRIPTIONS: Record<string, string> = {
   "library-resync":      "Clear all non-manual matches and re-match every poster directory from scratch. Same priority chain as Quick Sync. Use after bulk folder renames or when matches are stale.",
   "plex-recently-added": "Fetch items added to Plex since the last run. Creates missing poster folders, matches via Plex GUID, and upgrades any existing search/TMDB matches to Plex.",
   "plex-collection-sync": "Pull all collections from Plex, create their poster folders, link member movies, and attempt TMDB enrichment. Removes DB entries for collections no longer in Plex.",
-  "normalize-folders":   "Rename poster directories to Plex canonical names and merge duplicates that resolve to the same TMDB ID. Requires Plex credentials and library keys to be configured.",
 }
 
 function SyncCard({
@@ -482,7 +478,6 @@ function PlexCard({
 // ---------- MaintenanceCard ----------
 
 function MaintenanceCard({
-  normalizeTask,
   clearTask,
   isCancelling,
   cancelVariables,
@@ -490,41 +485,15 @@ function MaintenanceCard({
   onCancel,
   onPatch,
 }: {
-  normalizeTask: ScheduledTaskResponse
   clearTask: ScheduledTaskResponse
   isCancelling: boolean
   cancelVariables: string | undefined
   onRun: (id: string) => void
   onCancel: (id: string) => void
-  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean }) => void
+  onPatch: (id: string, patch: { enabled?: boolean; cronExpr?: string }) => void
 }) {
   return (
     <TaskCard icon={Wrench} title="Maintenance">
-      <TaskSection
-        task={normalizeTask}
-        icon={RefreshCw}
-        description={SYNC_DESCRIPTIONS["normalize-folders"]!}
-        presets={LONG_SCHEDULE_PRESETS}
-        isCancelling={isCancelling && cancelVariables === normalizeTask.id}
-        onRun={onRun}
-        onCancel={onCancel}
-        onPatch={onPatch}
-        extraControls={
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="normalize-auto-run"
-              checked={normalizeTask.runAfterLibrarySync === 1}
-              onCheckedChange={(checked) =>
-                onPatch(normalizeTask.id, { runAfterLibrarySync: !!checked })
-              }
-            />
-            <label htmlFor="normalize-auto-run" className="text-xs text-muted-foreground cursor-pointer">
-              Auto-run after library sync
-            </label>
-          </div>
-        }
-      />
-      <Separator />
       <TaskSection
         task={clearTask}
         icon={Trash2}
@@ -575,7 +544,7 @@ export default function SchedulePage() {
   const tmdbCache = cacheStats.find((c) => c.name === "tmdb") ?? null
 
   const patchMutation = useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: { enabled?: boolean; cronExpr?: string; runAfterLibrarySync?: boolean } }) => {
+    mutationFn: async ({ id, patch }: { id: string; patch: { enabled?: boolean; cronExpr?: string} }) => {
       const r = await fetch(`/api/schedule/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -668,7 +637,6 @@ export default function SchedulePage() {
   const syncTask         = tasks.find((t) => t.id === "library-sync")
   const resyncTask       = tasks.find((t) => t.id === "library-resync")
   const clearTask        = tasks.find((t) => t.id === "clear-thumbnails")
-  const normalizeTask    = tasks.find((t) => t.id === "normalize-folders")
   const plexWatcherTask  = tasks.find((t) => t.id === "plex-recently-added")
   const plexCollectionTask = tasks.find((t) => t.id === "plex-collection-sync")
 
@@ -715,9 +683,8 @@ export default function SchedulePage() {
                   onPatch={(id, patch) => patchMutation.mutate({ id, patch })}
                 />
               )}
-              {normalizeTask && clearTask && (
+              {clearTask && (
                 <MaintenanceCard
-                  normalizeTask={normalizeTask}
                   clearTask={clearTask}
                   isCancelling={cancelMutation.isPending}
                   cancelVariables={cancelMutation.variables}

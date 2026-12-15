@@ -5,7 +5,6 @@ import { db } from "@/lib/db"
 import { scheduledTasks } from "@/lib/schema"
 import { syncAllFolders } from "@/lib/sync"
 import { clearThumbnails } from "@/lib/thumbnails"
-import { normalizeFolders } from "@/lib/normalize"
 import { plexRecentlyAddedSync } from "@/lib/plex-watcher"
 import { plexCollectionSync } from "@/lib/plex-collection-sync"
 import { syncAllTemplateRepos } from "@/lib/template-repos"
@@ -18,7 +17,6 @@ import { logger } from "@/lib/logger"
 const TASK_MUTEX_GROUPS: Record<string, string> = {
   "library-sync":      "library",
   "library-resync":    "library",
-  "normalize-folders": "library",
 }
 
 // Task registry — add new tasks here only
@@ -31,7 +29,6 @@ const TASK_HANDLERS: Record<
   "clear-thumbnails":      (sig, onP) => clearThumbnails(onP, sig).then(() => undefined),
   "plex-recently-added":   (sig, onP) => plexRecentlyAddedSync(sig, onP),
   "plex-collection-sync":  (sig, onP) => plexCollectionSync(sig, onP),
-  "normalize-folders":     (sig, onP) => normalizeFolders(sig, onP).then(() => undefined),
   "repos-sync":            () => syncAllTemplateRepos(),
 }
 
@@ -102,17 +99,6 @@ export function runTask(id: string): Promise<void> {
           .where(eq(scheduledTasks.id, id))
           .run()
         logger.info({ msg: "task_completed", taskId: id })
-        // Auto-chain: fire normalize-folders after library sync if configured
-        if (id === "library-sync" || id === "library-resync") {
-          const normalizeRow = db
-            .select({ runAfterLibrarySync: scheduledTasks.runAfterLibrarySync })
-            .from(scheduledTasks)
-            .where(eq(scheduledTasks.id, "normalize-folders"))
-            .get()
-          if (normalizeRow?.runAfterLibrarySync) {
-            void runTask("normalize-folders")
-          }
-        }
       } else {
         logger.info({ msg: "task_cancelled", taskId: id })
       }

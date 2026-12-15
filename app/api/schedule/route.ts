@@ -16,7 +16,6 @@ export type ScheduledTaskResponse = {
   lastRunAt: number | null
   lastRunStatus: string | null
   lastRunError: string | null
-  runAfterLibrarySync: number
   nextRun: string | null
   running: boolean
   progress: { current: number; total: number } | null

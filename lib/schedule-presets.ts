@@ -4,7 +4,7 @@
 // The UI dropdown renders: ["Disabled", ...presets, "Custom"]
 //
 // SHORT_SCHEDULE_PRESETS — for polling tasks (plex-recently-added)
-// LONG_SCHEDULE_PRESETS  — for heavy tasks (library sync, normalize, collection sync)
+// LONG_SCHEDULE_PRESETS  — for heavy tasks (library sync, collection sync)
 
 import { CronExpressionParser } from "cron-parser"
 
