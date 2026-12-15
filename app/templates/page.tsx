@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { LayoutTemplate, MoreHorizontal, Search, ArrowUpAZ, ArrowDownAZ, X, ChevronDown } from "lucide-react"
+import { LayoutTemplate, Search, ArrowUpAZ, ArrowDownAZ, X, ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -15,8 +15,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -103,10 +101,10 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
     >
       {/* Thumbnail — left 40% */}
       <div className="w-[40%] shrink-0 bg-muted flex items-center justify-center overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         {imgError ? (
           <LayoutTemplate className="size-10 text-muted-foreground" aria-hidden="true" />
         ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- dynamic API thumbnail with onError fallback
           <img
             src={`/api/templates/${encodeURIComponent(template.id)}/thumb`}
             alt=""
@@ -156,31 +154,17 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
         </div>
       </div>
 
-      {/* Dropdown trigger */}
+      {/* Action */}
       <div className="absolute top-2 right-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-7" aria-label="Template actions">
-              <MoreHorizontal aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              {isLocal ? (
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => onDelete(template.id)}
-                >
-                  Delete
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem onSelect={() => onCopy(template.id)}>
-                  Copy to Local
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {isLocal ? (
+          <Button variant="secondary" size="xs" onClick={() => onDelete(template.id)}>
+            Delete
+          </Button>
+        ) : (
+          <Button variant="secondary" size="xs" onClick={() => onCopy(template.id)}>
+            Copy to Local
+          </Button>
+        )}
       </div>
     </div>
   )

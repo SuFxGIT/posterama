@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { FolderOpen, FolderX, FolderPlus, Loader2, MoreHorizontal, Plus, Pencil, Trash2, Film, Tv, LibraryBig } from "lucide-react"
+import { FolderOpen, FolderPlus, Loader2, Plus, Pencil, Trash2, Film, Tv, LibraryBig } from "lucide-react"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -11,10 +11,6 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardHeader, CardTitle, CardAction, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatsGrid, StatsGridSkeleton } from "@/components/stats-grid"
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup,
-  DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,7 +46,7 @@ function FolderSkeletonCard() {
           <Skeleton className="h-4 w-40" />
         </CardTitle>
         <CardAction>
-          <Skeleton className="h-8 w-8" />
+          <Skeleton className="h-7 w-48" />
         </CardAction>
       </CardHeader>
       <Separator />
@@ -72,7 +68,6 @@ export default function AssetFoldersPage() {
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [editFolder, setEditFolder] = React.useState<AssetFolder | null>(null)
   const [deleteTarget, setDeleteTarget] = React.useState<AssetFolder | null>(null)
-  const [cleanTarget, setCleanTarget] = React.useState<AssetFolder | null>(null)
   const [createTarget, setCreateTarget] = React.useState<AssetFolder | null>(null)
 
   const { data: folders = [], isLoading } = useQuery({
@@ -84,30 +79,11 @@ export default function AssetFoldersPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteFolder(id),
     onSuccess: () => {
-      toast.success("Folder deleted")
+      toast.success("Folder removed from Posterama")
       void qc.invalidateQueries({ queryKey: ["asset-folders"] })
       setDeleteTarget(null)
     },
-    onError: () => { toast.error("Failed to delete folder") },
-  })
-
-  const cleanMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await fetch(`/api/asset-folders/${id}/clean-empty`, { method: "POST" })
-      if (!res.ok) throw new Error("Failed to clean empty folders")
-      return (await res.json()) as { deleted: number }
-    },
-    onSuccess: ({ deleted }, id) => {
-      toast.success(
-        deleted > 0
-          ? `Deleted ${deleted} empty folder${deleted === 1 ? "" : "s"}`
-          : "No empty folders found"
-      )
-      void qc.invalidateQueries({ queryKey: ["posters", id] })
-      void qc.invalidateQueries({ queryKey: ["asset-folders"] })
-      setCleanTarget(null)
-    },
-    onError: () => { toast.error("Failed to clean empty folders") },
+    onError: () => { toast.error("Failed to remove folder") },
   })
 
   const createMutation = useMutation({
@@ -201,45 +177,30 @@ export default function AssetFoldersPage() {
                   </CardTitle>
                   <CardAction>
                     {(deleteMutation.isPending && deleteMutation.variables === folder.id) ||
-                     (cleanMutation.isPending && cleanMutation.variables === folder.id) ||
                      (createMutation.isPending && createMutation.variables === folder.id) ? (
-                      <div className="flex size-8 items-center justify-center">
+                      <div className="flex h-7 items-center justify-center">
                         <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
                       </div>
                     ) : (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="size-8" aria-label={`Options for ${folder.label}`}>
-                            <MoreHorizontal className="size-4" aria-hidden="true" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuGroup>
-                            <DropdownMenuItem onSelect={() => openEdit(folder)}>
-                              <Pencil />
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() => setCreateTarget(folder)}
-                              disabled={parsePlexKeys(folder.plexLibraryKeys).length === 0}
-                            >
-                              <FolderPlus />
-                              Create Empty Folders
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setCleanTarget(folder)}>
-                              <FolderX />
-                              Delete Empty Folders
-                            </DropdownMenuItem>
-                          </DropdownMenuGroup>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuGroup>
-                            <DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(folder)}>
-                              <Trash2 />
-                              Remove
-                            </DropdownMenuItem>
-                          </DropdownMenuGroup>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(folder)}>
+                          <Pencil data-icon="inline-start" aria-hidden="true" />
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setCreateTarget(folder)}
+                          disabled={parsePlexKeys(folder.plexLibraryKeys).length === 0}
+                        >
+                          <FolderPlus data-icon="inline-start" aria-hidden="true" />
+                          Create Folders
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(folder)}>
+                          <Trash2 data-icon="inline-start" aria-hidden="true" />
+                          Remove
+                        </Button>
+                      </div>
                     )}
                   </CardAction>
                 </CardHeader>
@@ -312,32 +273,11 @@ export default function AssetFoldersPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Delete empty folders confirmation */}
-      <AlertDialog open={!!cleanTarget} onOpenChange={(o) => { if (!o) setCleanTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete empty folders in &ldquo;{cleanTarget?.label}&rdquo;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              All title subdirectories with no poster file will be permanently deleted from disk. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => cleanTarget && cleanMutation.mutate(cleanTarget.id)}
-              variant="destructive"
-            >
-              {cleanMutation.isPending ? "Deleting…" : "Delete Empty Folders"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       {/* Delete confirmation */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null) }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete &ldquo;{deleteTarget?.label}&rdquo;?</AlertDialogTitle>
+            <AlertDialogTitle>Remove &ldquo;{deleteTarget?.label}&rdquo; from Posterama?</AlertDialogTitle>
             <AlertDialogDescription>
               This will remove the folder from Posterama. Your files on disk won&apos;t be affected.
             </AlertDialogDescription>
@@ -348,7 +288,7 @@ export default function AssetFoldersPage() {
               onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
               variant="destructive"
             >
-              {deleteMutation.isPending ? "Deleting…" : "Delete"}
+              {deleteMutation.isPending ? "Removing…" : "Remove"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

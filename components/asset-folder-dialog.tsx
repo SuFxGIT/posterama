@@ -4,7 +4,7 @@ import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Film, Tv, LibraryBig, Check, ChevronsUpDown, FolderPlus, X } from "lucide-react"
+import { Film, Tv, LibraryBig, Check, ChevronsUpDown, FolderPlus } from "lucide-react"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
@@ -311,8 +311,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon"
-                        aria-label="Back to folder list"
+                        size="sm"
                         onClick={() => {
                           setNewFolderMode(false)
                           setNewFolderName("")
@@ -320,7 +319,7 @@ export function AssetFolderDialog(props: AssetFolderDialogProps) {
                           form.setValue("createDir", undefined)
                         }}
                       >
-                        <X aria-hidden="true" />
+                        Cancel
                       </Button>
                     </div>
                   ) : (

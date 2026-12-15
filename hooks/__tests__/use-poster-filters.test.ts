@@ -22,6 +22,34 @@ const missing    = make({ displayTitle: "Missing",    isMatched: false, isCollec
 const all = [matched, unmatched, collection, missing]
 
 describe("usePosterFilters", () => {
+  // Filter state persists in sessionStorage; start every test clean.
+  beforeEach(() => sessionStorage.clear())
+
+  it("typeFilter=title filters to non-collections only", () => {
+    const { result } = renderHook(() => usePosterFilters(all))
+    act(() => result.current.setTypeFilter("title"))
+    expect(result.current.displayPosters).toEqual([matched, missing, unmatched]) // A→Z
+  })
+
+  it("restores filters per folder from sessionStorage", () => {
+    const first = renderHook(() => usePosterFilters(all, "folder-a"))
+    act(() => first.result.current.setMatchFilter("unmatched"))
+    first.unmount()
+
+    const again = renderHook(() => usePosterFilters(all, "folder-a"))
+    expect(again.result.current.matchFilter).toBe("unmatched")
+
+    const other = renderHook(() => usePosterFilters(all, "folder-b"))
+    expect(other.result.current.matchFilter).toBeNull()
+  })
+
+  it("clearFilters keeps the sort order", () => {
+    const { result } = renderHook(() => usePosterFilters(all))
+    act(() => { result.current.setSortKey("desc"); result.current.setTypeFilter("collection") })
+    act(() => result.current.clearFilters())
+    expect(result.current.sortKey).toBe("desc")
+    expect(result.current.typeFilter).toBeNull()
+  })
   it("returns all posters by default", () => {
     const { result } = renderHook(() => usePosterFilters(all))
     expect(result.current.displayPosters).toHaveLength(4)

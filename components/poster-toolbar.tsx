@@ -4,7 +4,7 @@ import * as React from "react"
 import {
   Search, ChevronDown,
   ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
-  Link, Unlink, Library, X,
+  Link, Unlink, Library, Clapperboard, X,
   Image as ImageIcon, ImageOff,
   Grid3x3, LayoutGrid, Columns2,
 } from "lucide-react"
@@ -16,7 +16,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import type { SortKey, MatchFilter, TypeFilter, PosterFilter } from "@/hooks/use-poster-filters"
 import type { CardSize } from "@/lib/posters"
@@ -39,6 +38,7 @@ type PosterToolbarProps = {
   total: number
   displayed: number
   disabled?: boolean
+  searchInputRef?: React.Ref<HTMLInputElement>
 }
 
 const SORT_OPTIONS = [
@@ -46,6 +46,12 @@ const SORT_OPTIONS = [
   { value: "desc" as SortKey, icon: ArrowDownAZ, label: "Z → A" },
   { value: "newest" as SortKey, icon: ArrowDown10, label: "Newest first" },
   { value: "oldest" as SortKey, icon: ArrowUp01, label: "Oldest first" },
+]
+
+const SIZE_OPTIONS = [
+  { value: "sm" as CardSize, icon: Grid3x3, label: "Small" },
+  { value: "md" as CardSize, icon: LayoutGrid, label: "Medium" },
+  { value: "lg" as CardSize, icon: Columns2, label: "Large" },
 ]
 
 export function PosterToolbar({
@@ -58,9 +64,12 @@ export function PosterToolbar({
   cardSize, onSizeChange,
   total, displayed,
   disabled = false,
+  searchInputRef,
 }: PosterToolbarProps) {
   const activeSort = SORT_OPTIONS.find((o) => o.value === sortKey)!
   const SortIcon = activeSort.icon
+  const activeSize = SIZE_OPTIONS.find((o) => o.value === cardSize)!
+  const SizeIcon = activeSize.icon
 
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b shrink-0">
@@ -70,9 +79,10 @@ export function PosterToolbar({
           aria-hidden="true"
         />
         <Input
+          ref={searchInputRef}
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search…"
+          placeholder="Search…  ( / )"
           className="pl-8"
           aria-label="Search posters"
           disabled={disabled}
@@ -110,38 +120,42 @@ export function PosterToolbar({
       <ToggleGroup
         type="single"
         variant="outline"
+        size="sm"
         value={matchFilter ?? ""}
         onValueChange={(v) => onMatchFilterChange(v ? v as MatchFilter : null)}
         aria-label="Filter by match status"
         disabled={disabled}
       >
-        <ToggleGroupItem value="matched" aria-label="Matched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Link /></span></TooltipTrigger><TooltipContent>Matched</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="unmatched" aria-label="Unmatched"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Unlink /></span></TooltipTrigger><TooltipContent>Unmatched</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="matched"><Link data-icon="inline-start" aria-hidden="true" />Matched</ToggleGroupItem>
+        <ToggleGroupItem value="unmatched"><Unlink data-icon="inline-start" aria-hidden="true" />Unmatched</ToggleGroupItem>
       </ToggleGroup>
 
       {/* Poster state filter */}
       <ToggleGroup
         type="single"
         variant="outline"
+        size="sm"
         value={posterFilter ?? ""}
         onValueChange={(v) => onPosterFilterChange(v ? v as PosterFilter : null)}
         aria-label="Filter by poster state"
         disabled={disabled}
       >
-        <ToggleGroupItem value="has-poster" aria-label="Has poster"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><ImageIcon /></span></TooltipTrigger><TooltipContent>Has poster</TooltipContent></Tooltip></ToggleGroupItem>
-        <ToggleGroupItem value="missing" aria-label="Missing poster"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><ImageOff /></span></TooltipTrigger><TooltipContent>Missing poster</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="has-poster"><ImageIcon data-icon="inline-start" aria-hidden="true" />Has poster</ToggleGroupItem>
+        <ToggleGroupItem value="missing"><ImageOff data-icon="inline-start" aria-hidden="true" />Missing poster</ToggleGroupItem>
       </ToggleGroup>
 
       {/* Type filter */}
       <ToggleGroup
         type="single"
         variant="outline"
+        size="sm"
         value={typeFilter ?? ""}
         onValueChange={(v) => onTypeFilterChange(v ? v as TypeFilter : null)}
         aria-label="Filter by type"
         disabled={disabled}
       >
-        <ToggleGroupItem value="collection" aria-label="Collection"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Library /></span></TooltipTrigger><TooltipContent>Collection</TooltipContent></Tooltip></ToggleGroupItem>
+        <ToggleGroupItem value="title"><Clapperboard data-icon="inline-start" aria-hidden="true" />Titles</ToggleGroupItem>
+        <ToggleGroupItem value="collection"><Library data-icon="inline-start" aria-hidden="true" />Collections</ToggleGroupItem>
       </ToggleGroup>
 
       <Button
@@ -165,17 +179,28 @@ export function PosterToolbar({
       <div className="ml-auto flex items-center gap-2">
         <Separator orientation="vertical" className="h-6" />
 
-        <ToggleGroup
-          type="single"
-          value={cardSize}
-          onValueChange={(v) => { if (v) onSizeChange(v as CardSize) }}
-          aria-label="Poster size"
-          disabled={disabled}
-        >
-          <ToggleGroupItem value="sm" aria-label="Small"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Grid3x3 /></span></TooltipTrigger><TooltipContent>Small</TooltipContent></Tooltip></ToggleGroupItem>
-          <ToggleGroupItem value="md" aria-label="Medium"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><LayoutGrid /></span></TooltipTrigger><TooltipContent>Medium</TooltipContent></Tooltip></ToggleGroupItem>
-          <ToggleGroupItem value="lg" aria-label="Large"><Tooltip><TooltipTrigger asChild><span className="flex p-2 -m-2" aria-hidden="true"><Columns2 /></span></TooltipTrigger><TooltipContent>Large</TooltipContent></Tooltip></ToggleGroupItem>
-        </ToggleGroup>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" disabled={disabled} aria-label="Poster size">
+              <SizeIcon data-icon="inline-start" />
+              Size: {activeSize.label}
+              <ChevronDown data-icon="inline-end" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup
+              value={cardSize}
+              onValueChange={(v) => onSizeChange(v as CardSize)}
+            >
+              {SIZE_OPTIONS.map(({ value, icon: Icon, label }) => (
+                <DropdownMenuRadioItem key={value} value={value}>
+                  <Icon />
+                  {label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   )

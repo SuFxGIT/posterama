@@ -46,7 +46,7 @@ export default async function FolderDetailPage({
       </header>
 
       <main id="main-content" className="flex-1 min-h-0 overflow-hidden">
-        <PosterGrid folderId={id} folderType={folder.type} />
+        <PosterGrid key={id} folderId={id} folderType={folder.type} />
       </main>
     </div>
   )

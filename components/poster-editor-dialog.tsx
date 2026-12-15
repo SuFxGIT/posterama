@@ -42,7 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import type { TmdbImage, TmdbImagesResponse } from "@/lib/tmdb-images"
+import type { TmdbImagesResponse } from "@/lib/tmdb-images"
 import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE, TMDB_IMAGE_BASE } from "@/lib/constants"
 import Cropper from "react-easy-crop"
 import type { Point, Area } from "react-easy-crop"
@@ -1023,11 +1023,10 @@ export function PosterEditorDialog({
             {metadataOverrides !== null && (
               <Button
                 variant="ghost"
-                size="icon"
-                aria-label="Clear value overrides"
                 onClick={() => setMetadataOverrides(null)}
               >
-                <X />
+                <X data-icon="inline-start" />
+                Clear overrides
               </Button>
             )}
             <Button

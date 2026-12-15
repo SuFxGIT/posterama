@@ -14,22 +14,21 @@ import { PosterInfoDialog } from "@/components/poster-info-dialog"
 import { PosterEditorDialog } from "@/components/poster-editor-dialog"
 import type { CollectionMatchEntry } from "@/components/collection-match-dialog"
 import { parseDirectoryTitle } from "@/lib/utils"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { PosterToolbar } from "@/components/poster-toolbar"
 import { usePosterFilters } from "@/hooks/use-poster-filters"
+import { usePersistentState, readStored, writeStored } from "@/hooks/use-persistent-state"
 import { PosterLoadingContext } from "@/components/poster-loading-context"
 import type { PosterItem } from "@/lib/posters"
 import { CARD_GAP, CARD_META_HEIGHT, GRID_PADDING, CARD_SIZE_MIN_WIDTH } from "@/lib/posters"
 import type { CardSize } from "@/lib/posters"
+
+const isCardSize = (v: unknown): v is CardSize => v === "sm" || v === "md" || v === "lg"
+
+/** True when a key press should go to a text field or an open dialog, not the grid. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+}
 
 type PosterGridProps = {
   folderId: string
@@ -40,14 +39,6 @@ async function fetchPosters(folderId: string, signal: AbortSignal): Promise<Post
   const res = await fetch(`/api/asset-folders/${folderId}/posters`, { signal })
   if (!res.ok) throw new Error("Failed to load posters")
   return (await res.json()) as PosterItem[]
-}
-
-async function deletePosterTitle(folderId: string, title: string): Promise<void> {
-  const res = await fetch(
-    `/api/asset-folders/${folderId}/posters/${encodeURIComponent(title)}`,
-    { method: "DELETE" }
-  )
-  if (!res.ok) throw new Error("Failed to delete title")
 }
 
 type MatchEntry = {
@@ -80,8 +71,9 @@ async function fetchCollectionMatches(
 
 export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
+  const searchInputRef = React.useRef<HTMLInputElement>(null)
   const [containerWidth, setContainerWidth] = React.useState(0)
-  const [cardSize, setCardSize] = React.useState<CardSize>("sm")
+  const [cardSize, setCardSize] = usePersistentState<CardSize>("local", "posterama:card-size", "sm", isCardSize)
 
   const { data: posters = [], isLoading, isError } = useQuery({
     queryKey: ["posters", folderId],
@@ -101,7 +93,6 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     staleTime: 5 * 60 * 1000,
   })
 
-  const [pendingDelete, setPendingDelete] = React.useState<string | null>(null)
   const [infoDialogTitle, setInfoDialogTitle] = React.useState<string | null>(null)
   const [editPosterTitle, setEditPosterTitle] = React.useState<string | null>(null)
   const [matchDialogTitle, setMatchDialogTitle] = React.useState<string | null>(null)
@@ -121,19 +112,6 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   }, [qc, folderId])
 
   const ctxValue = React.useMemo(() => ({ refreshCard }), [refreshCard])
-
-  const deleteMutation = useMutation({
-    mutationFn: (title: string) => deletePosterTitle(folderId, title),
-    onSuccess: () => {
-      toast.success("Title deleted")
-      void qc.invalidateQueries({ queryKey: ["posters", folderId] })
-      setPendingDelete(null)
-    },
-    onError: () => {
-      toast.error("Failed to delete title")
-      setPendingDelete(null)
-    },
-  })
 
   const refreshMutation = useMutation({
     mutationFn: async ({ title }: { title: string }) => {
@@ -162,7 +140,19 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     clearFilters,
     isFiltered,
     displayPosters,
-  } = usePosterFilters(posters)
+  } = usePosterFilters(posters, folderId)
+
+  // "/" focuses search, unless the user is typing somewhere or a dialog is open.
+  React.useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return
+      if (isTypingTarget(e.target) || document.querySelector("[role=dialog], [role=alertdialog]")) return
+      e.preventDefault()
+      searchInputRef.current?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [])
 
   // Measure scroll container width. rAF-debounced so rapid resize events
   // are coalesced into one update per animation frame (~60fps max).
@@ -205,6 +195,35 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
     useFlushSync: false,
   })
 
+  // Scroll position per folder (sessionStorage): saved while scrolling, restored
+  // once the grid has laid out with real data.
+  const scrollKey = `posterama:scroll:${folderId}`
+  const gridReady = !isLoading && !isError && containerWidth > 0 && displayPosters.length > 0
+  const scrollRestored = React.useRef(false)
+
+  React.useEffect(() => {
+    if (!gridReady || scrollRestored.current) return
+    scrollRestored.current = true
+    const saved = readStored<number>("session", scrollKey)
+    if (typeof saved === "number" && saved > 0) virtualizer.scrollToOffset(saved)
+  }, [gridReady, scrollKey, virtualizer])
+
+  React.useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onScroll = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        // Ignore scroll events before restore, or the initial top-of-page
+        // position would overwrite the saved one.
+        if (scrollRestored.current) writeStored("session", scrollKey, el.scrollTop)
+      }, 150)
+    }
+    el.addEventListener("scroll", onScroll, { passive: true })
+    return () => { el.removeEventListener("scroll", onScroll); clearTimeout(timer) }
+  }, [scrollKey])
+
   return (
     <PosterLoadingContext.Provider value={ctxValue}>
       <div className="flex h-full flex-col">
@@ -226,6 +245,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
         total={posters.length}
         displayed={displayPosters.length}
         disabled={isLoading || isError || posters.length === 0}
+        searchInputRef={searchInputRef}
       />
 
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
@@ -294,7 +314,6 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     isRefreshing={loadingTitles.has(poster.dirTitle)}
                     numberOfSeasons={matches[poster.dirTitle]?.numberOfSeasons ?? null}
                     seasonPosterCount={matches[poster.dirTitle]?.seasonPosterCount ?? null}
-                    onDeleteFolder={() => setPendingDelete(poster.dirTitle)}
                     isMatchEligible={!poster.isCollection && (poster.isMatched || parseDirectoryTitle(poster.dirTitle).strategy !== "none")}
                     onInfoClick={() => setInfoDialogTitle(poster.dirTitle)}
                     onMatchClick={() => setMatchDialogTitle(poster.dirTitle)}
@@ -308,29 +327,6 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           </div>
         )}
       </div>
-      <AlertDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete &quot;{pendingDelete}&quot;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              &quot;{pendingDelete}&quot; and its poster will be permanently deleted from disk. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPendingDelete(null)}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteMutation.isPending}
-              onClick={() => { if (pendingDelete) deleteMutation.mutate(pendingDelete) }}
-            >
-              {deleteMutation.isPending ? "Deleting…" : "Delete"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       {matchDialogTitle !== null && (
         <MatchDialog
           open

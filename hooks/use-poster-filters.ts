@@ -2,18 +2,57 @@
 
 import * as React from "react"
 import type { PosterItem } from "@/lib/posters"
+import { usePersistentState } from "@/hooks/use-persistent-state"
 
 export type SortKey      = "asc" | "desc" | "newest" | "oldest"
 export type MatchFilter  = "matched" | "unmatched"
-export type TypeFilter   = "collection"
+export type TypeFilter   = "collection" | "title"
 export type PosterFilter = "has-poster" | "missing"
 
-export function usePosterFilters(posters: PosterItem[]) {
-  const [searchQuery,  setSearchQuery]  = React.useState("")
-  const [sortKey,      setSortKey]      = React.useState<SortKey>("asc")
-  const [matchFilter,  setMatchFilter]  = React.useState<MatchFilter | null>(null)
-  const [typeFilter,   setTypeFilter]   = React.useState<TypeFilter | null>(null)
-  const [posterFilter, setPosterFilter] = React.useState<PosterFilter | null>(null)
+type FilterState = {
+  searchQuery: string
+  sortKey: SortKey
+  matchFilter: MatchFilter | null
+  typeFilter: TypeFilter | null
+  posterFilter: PosterFilter | null
+}
+
+const DEFAULT_FILTERS: FilterState = {
+  searchQuery: "",
+  sortKey: "asc",
+  matchFilter: null,
+  typeFilter: null,
+  posterFilter: null,
+}
+
+const oneOf = <T extends string>(v: unknown, opts: readonly T[]): v is T =>
+  typeof v === "string" && (opts as readonly string[]).includes(v)
+const orNull = <T extends string>(v: unknown, opts: readonly T[]) => v === null || oneOf(v, opts)
+
+function isFilterState(v: unknown): v is FilterState {
+  if (typeof v !== "object" || v === null) return false
+  const f = v as Record<string, unknown>
+  return typeof f.searchQuery === "string"
+    && oneOf(f.sortKey, ["asc", "desc", "newest", "oldest"] as const)
+    && orNull(f.matchFilter, ["matched", "unmatched"] as const)
+    && orNull(f.typeFilter, ["collection", "title"] as const)
+    && orNull(f.posterFilter, ["has-poster", "missing"] as const)
+}
+
+/**
+ * Search, sort and filter state for a poster grid. With a folderId the state is
+ * kept per folder in sessionStorage, so it survives in-tab navigation.
+ */
+export function usePosterFilters(posters: PosterItem[], folderId?: string) {
+  const storageKey = folderId ? `posterama:filters:${folderId}` : "posterama:filters"
+  const [filters, setFilters] = usePersistentState("session", storageKey, DEFAULT_FILTERS, isFilterState)
+  const { searchQuery, sortKey, matchFilter, typeFilter, posterFilter } = filters
+
+  const setField = React.useCallback(
+    <K extends keyof FilterState>(key: K) => (value: FilterState[K]) =>
+      setFilters((prev) => ({ ...prev, [key]: value })),
+    [setFilters],
+  )
 
   const isFiltered =
     !!searchQuery.trim() ||
@@ -22,10 +61,7 @@ export function usePosterFilters(posters: PosterItem[]) {
     posterFilter !== null
 
   function clearFilters() {
-    setSearchQuery("")
-    setMatchFilter(null)
-    setTypeFilter(null)
-    setPosterFilter(null)
+    setFilters((prev) => ({ ...DEFAULT_FILTERS, sortKey: prev.sortKey }))
   }
 
   const displayPosters = React.useMemo(() => {
@@ -35,6 +71,7 @@ export function usePosterFilters(posters: PosterItem[]) {
     if (matchFilter === "matched")     result = result.filter((p) => p.isMatched)
     if (matchFilter === "unmatched")   result = result.filter((p) => !p.isMatched)
     if (typeFilter  === "collection")  result = result.filter((p) => p.isCollection)
+    if (typeFilter  === "title")       result = result.filter((p) => !p.isCollection)
     if (posterFilter === "has-poster") result = result.filter((p) => p.hasPoster)
     if (posterFilter === "missing")    result = result.filter((p) => !p.hasPoster)
     return result.slice().sort((a, b) => {
@@ -48,11 +85,11 @@ export function usePosterFilters(posters: PosterItem[]) {
   }, [posters, searchQuery, sortKey, matchFilter, typeFilter, posterFilter])
 
   return {
-    searchQuery,  setSearchQuery,
-    sortKey,      setSortKey,
-    matchFilter,  setMatchFilter,
-    typeFilter,   setTypeFilter,
-    posterFilter, setPosterFilter,
+    searchQuery,  setSearchQuery:  setField("searchQuery"),
+    sortKey,      setSortKey:      setField("sortKey"),
+    matchFilter,  setMatchFilter:  setField("matchFilter"),
+    typeFilter,   setTypeFilter:   setField("typeFilter"),
+    posterFilter, setPosterFilter: setField("posterFilter"),
     clearFilters,
     isFiltered,
     displayPosters,

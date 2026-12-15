@@ -1,19 +1,18 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, Info, Library, Link, MoreHorizontal, Pencil, RefreshCw, Trash2, Unlink } from "lucide-react"
+import { ImageOff, Info, Library, Link, Pencil, RefreshCw, Unlink } from "lucide-react"
 import { SiPlex, SiThemoviedatabase } from "react-icons/si"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { YEAR_BADGE_MIN_WIDTH } from "@/lib/posters"
@@ -25,6 +24,11 @@ import { YEAR_BADGE_MIN_WIDTH } from "@/lib/posters"
 // when browsing normally.
 const LOAD_DELAY_MS = 150
 
+// Small buttons in the poster's top corners: shown on hover, and always on
+// touch screens (no hover there).
+const HOVER_BUTTON_CLASS =
+  "absolute top-1.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+
 // "waiting" = mounted but debounce not yet fired (no request made)
 // "loading" = request in flight
 // "loaded"  = image displayed
@@ -33,7 +37,7 @@ const LOAD_DELAY_MS = 150
 type ImgState = "waiting" | "loading" | "loaded" | "error" | "missing"
 
 type PosterCardProps = {
-  dirTitle: string       // used for: img alt, delete, match dialog key — never rendered
+  dirTitle: string       // used for: img alt, match dialog key — never rendered
   displayTitle: string   // rendered in the <p> title element
   year: number | null
   isCollection: boolean
@@ -46,7 +50,6 @@ type PosterCardProps = {
   isRefreshing?: boolean
   numberOfSeasons?: number | null
   seasonPosterCount?: number | null
-  onDeleteFolder?: () => void
   onEditPoster?: () => void
   isMatchEligible?: boolean
   onInfoClick?: () => void
@@ -60,16 +63,15 @@ export function PosterCard({
   isCollection, matchSource, plexMatched, tmdbMatched,
   thumbUrl, cardWidth, hasPoster, isRefreshing,
   numberOfSeasons, seasonPosterCount,
-  onDeleteFolder, onEditPoster,
+  onEditPoster,
   isMatchEligible, onInfoClick, onMatchClick, onCollectionMatchClick,
   onRefreshData,
 }: PosterCardProps) {
-  // Derived for dropdown menu labels only
+  // Derived for context menu labels only
   const isMatched = isCollection
     ? (plexMatched ?? false) || (tmdbMatched ?? false)
     : matchSource != null
   const [imgState, setImgState] = React.useState<ImgState>(hasPoster ? "waiting" : "missing")
-  const [menuOpen, setMenuOpen] = React.useState(false)
   const imgHeight = Math.round(cardWidth * 1.5)
 
   React.useEffect(() => {
@@ -92,10 +94,13 @@ export function PosterCard({
 
   return (
     <div style={{ width: cardWidth }} className="group flex flex-col shrink-0">
-      {/* Poster image */}
+      {/* Poster image — click opens the editor, right-click opens the action menu */}
+      <ContextMenu>
+      <ContextMenuTrigger asChild>
       <div
         style={{ height: imgHeight }}
-        className="relative overflow-hidden rounded-none"
+        className={cn("relative overflow-hidden rounded-none", onEditPoster && "cursor-pointer")}
+        onClick={onEditPoster}
       >
         {(imgState === "loading" || imgState === "loaded") && (
           // Virtualiser controls exact px dimensions; next/image would
@@ -124,7 +129,70 @@ export function PosterCard({
           </div>
         )}
 
+        {onEditPoster && (
+          <Button
+            variant="secondary"
+            size="icon-xs"
+            className={HOVER_BUTTON_CLASS + " left-1.5"}
+            onClick={(e) => { e.stopPropagation(); onEditPoster() }}
+            aria-label="Edit poster"
+            title="Edit poster"
+          >
+            <Pencil />
+          </Button>
+        )}
+        {onInfoClick && (
+          <Button
+            variant="secondary"
+            size="icon-xs"
+            className={HOVER_BUTTON_CLASS + " right-1.5"}
+            onClick={(e) => { e.stopPropagation(); onInfoClick() }}
+            aria-label="Info"
+            title="Info"
+          >
+            <Info />
+          </Button>
+        )}
       </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuGroup>
+          {onEditPoster && (
+            <ContextMenuItem onSelect={onEditPoster}>
+              <Pencil />
+              Edit Poster
+            </ContextMenuItem>
+          )}
+          {onInfoClick && (
+            <ContextMenuItem onSelect={onInfoClick}>
+              <Info />
+              Info
+            </ContextMenuItem>
+          )}
+          {onRefreshData && (
+            <ContextMenuItem onSelect={onRefreshData}>
+              <RefreshCw />
+              Refresh Data
+            </ContextMenuItem>
+          )}
+          {isCollection ? (
+            onCollectionMatchClick && (
+              <ContextMenuItem onSelect={onCollectionMatchClick}>
+                <Library />
+                {isMatched ? "Fix Match" : "Match Collection"}
+              </ContextMenuItem>
+            )
+          ) : (
+            isMatchEligible && onMatchClick && (
+              <ContextMenuItem onSelect={onMatchClick}>
+                <Link />
+                {isMatched ? "Fix Match" : "Match"}
+              </ContextMenuItem>
+            )
+          )}
+        </ContextMenuGroup>
+      </ContextMenuContent>
+      </ContextMenu>
 
       {/* Metadata */}
       <div className="mt-2 flex flex-col gap-1">
@@ -138,18 +206,9 @@ export function PosterCard({
             <Badge variant="secondary">{seasonPosterCount} / {numberOfSeasons}</Badge>
           )}
           {isCollection ? (
+            // Collections are matched against Plex; a TMDB collection link is a
+            // bonus (extra artwork in the editor), so only show it when present.
             <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="flex shrink-0 items-center">
-                    {tmdbMatched
-                      ? <SiThemoviedatabase className="size-3.5 text-[var(--brand-tmdb)]" aria-hidden="true" />
-                      : <Unlink className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                    }
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>{tmdbMatched ? "Matched via TMDB" : "No TMDB match"}</TooltipContent>
-              </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="flex shrink-0 items-center">
@@ -159,8 +218,18 @@ export function PosterCard({
                     }
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>{plexMatched ? "Matched via Plex" : "No Plex match"}</TooltipContent>
+                <TooltipContent>{plexMatched ? "Plex collection" : "Not found in Plex"}</TooltipContent>
               </Tooltip>
+              {tmdbMatched && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="flex shrink-0 items-center">
+                      <SiThemoviedatabase className="size-3.5 text-[var(--brand-tmdb)]" aria-hidden="true" />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>TMDB collection linked</TooltipContent>
+                </Tooltip>
+              )}
             </>
           ) : (
             <Tooltip>
@@ -184,61 +253,6 @@ export function PosterCard({
               </TooltipContent>
             </Tooltip>
           )}
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  "ml-auto size-6 transition-opacity",
-                  menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-                )}
-                aria-label="Poster options"
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                {onInfoClick && (
-                  <DropdownMenuItem onSelect={onInfoClick}>
-                    <Info />
-                    Info
-                  </DropdownMenuItem>
-                )}
-                {onEditPoster && (
-                  <DropdownMenuItem onSelect={onEditPoster}>
-                    <Pencil />
-                    Edit Poster
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={onRefreshData}>
-                  <RefreshCw />
-                  Refresh Data
-                </DropdownMenuItem>
-                {isCollection ? (
-                  <DropdownMenuItem onSelect={onCollectionMatchClick}>
-                    <Library />
-                    {isMatched ? "Fix Match" : "Match Collection"}
-                  </DropdownMenuItem>
-                ) : (
-                  isMatchEligible && (
-                    <DropdownMenuItem onSelect={onMatchClick}>
-                      <Link />
-                      {isMatched ? "Fix Match" : "Match"}
-                    </DropdownMenuItem>
-                  )
-                )}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem variant="destructive" onSelect={onDeleteFolder}>
-                  <Trash2 />
-                  Delete Folder
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </div>
     </div>
