@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { PosteramaLogo } from "@/components/posterama-logo"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
@@ -97,9 +98,7 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip="Posterama">
               <Link href="/dashboard">
-                <div className="flex size-8 items-center justify-center rounded-none bg-primary text-primary-foreground shrink-0">
-                  <FolderOpen className="size-4" aria-hidden="true" />
-                </div>
+                <PosteramaLogo className="size-7 group-data-[collapsible=icon]:size-8" />
                 <span className="font-semibold tracking-tight">Posterama</span>
               </Link>
             </SidebarMenuButton>
