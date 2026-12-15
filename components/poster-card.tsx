@@ -1,10 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { ImageOff, Info, Library, Link, Pencil, RefreshCw, Unlink } from "lucide-react"
+import { ImageOff, Info, Layers, Library, Link, Pencil, RefreshCw, Undo2, Unlink } from "lucide-react"
 import { SiPlex, SiThemoviedatabase } from "react-icons/si"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   ContextMenu,
@@ -56,6 +57,12 @@ type PosterCardProps = {
   onMatchClick?: () => void
   onCollectionMatchClick?: () => void
   onRefreshData?: () => void
+  onApplyToCollection?: () => void   // collections only
+  onRestoreOriginal?: () => void     // only when Posterama kept an original
+  // Selection mode: clicking the poster toggles selection instead of opening the editor
+  selectable?: boolean
+  selected?: boolean
+  onToggleSelect?: () => void
 }
 
 export function PosterCard({
@@ -65,7 +72,8 @@ export function PosterCard({
   numberOfSeasons, seasonPosterCount,
   onEditPoster,
   isMatchEligible, onInfoClick, onMatchClick, onCollectionMatchClick,
-  onRefreshData,
+  onRefreshData, onApplyToCollection, onRestoreOriginal,
+  selectable = false, selected = false, onToggleSelect,
 }: PosterCardProps) {
   // Derived for context menu labels only
   const isMatched = isCollection
@@ -99,8 +107,12 @@ export function PosterCard({
       <ContextMenuTrigger asChild>
       <div
         style={{ height: imgHeight }}
-        className={cn("relative overflow-hidden rounded-none", onEditPoster && "cursor-pointer")}
-        onClick={onEditPoster}
+        className={cn(
+          "relative overflow-hidden rounded-none",
+          (selectable || onEditPoster) && "cursor-pointer",
+          selected && "ring-2 ring-primary ring-inset",
+        )}
+        onClick={selectable ? onToggleSelect : onEditPoster}
       >
         {(imgState === "loading" || imgState === "loaded") && (
           // Virtualiser controls exact px dimensions; next/image would
@@ -129,7 +141,16 @@ export function PosterCard({
           </div>
         )}
 
-        {onEditPoster && (
+        {selectable && (
+          <Checkbox
+            checked={selected}
+            onClick={(e) => e.stopPropagation()}
+            onCheckedChange={() => onToggleSelect?.()}
+            className="absolute top-1.5 left-1.5 bg-background shadow-sm"
+            aria-label={`Select ${displayTitle}`}
+          />
+        )}
+        {!selectable && onEditPoster && (
           <Button
             variant="secondary"
             size="icon-xs"
@@ -141,7 +162,7 @@ export function PosterCard({
             <Pencil />
           </Button>
         )}
-        {onInfoClick && (
+        {!selectable && onInfoClick && (
           <Button
             variant="secondary"
             size="icon-xs"
@@ -173,6 +194,18 @@ export function PosterCard({
             <ContextMenuItem onSelect={onRefreshData}>
               <RefreshCw />
               Refresh Data
+            </ContextMenuItem>
+          )}
+          {onApplyToCollection && (
+            <ContextMenuItem onSelect={onApplyToCollection}>
+              <Layers />
+              Apply Template to Collection…
+            </ContextMenuItem>
+          )}
+          {onRestoreOriginal && (
+            <ContextMenuItem onSelect={onRestoreOriginal}>
+              <Undo2 />
+              Restore Original Poster
             </ContextMenuItem>
           )}
           {isCollection ? (

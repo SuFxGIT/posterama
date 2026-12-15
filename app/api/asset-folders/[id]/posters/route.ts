@@ -8,6 +8,7 @@ import { POSTER_FILENAMES } from "@/lib/posters"
 import type { PosterItem } from "@/lib/posters"
 import { mediaItems, posterMatches, plexCollections } from "@/lib/schema"
 import { parseDirectoryTitle } from "@/lib/utils"
+import { titlesWithOriginal } from "@/lib/poster-files"
 
 export async function GET(
   _request: Request,
@@ -49,6 +50,7 @@ export async function GET(
       .all()
 
     const collectionSet = new Set(collectionRows.map((r) => r.title))
+    const originals = titlesWithOriginal(id)
 
     const posters = (
       await Promise.all(
@@ -105,6 +107,7 @@ export async function GET(
               isCollection,
               thumbUrl: `/api/asset-folders/${id}/thumb/${encodeURIComponent(e.name)}?v=${mtime}`,
               hasPoster: !!posterFile,
+              hasOriginal: originals.has(e.name),
               modifiedAt: mtime,
             } satisfies PosterItem
           })

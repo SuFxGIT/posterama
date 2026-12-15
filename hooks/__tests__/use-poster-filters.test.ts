@@ -9,6 +9,7 @@ const make = (overrides: Partial<PosterItem>): PosterItem => ({
   isMatched: false,
   isCollection: false,
   hasPoster: true,
+  hasOriginal: false,
   thumbUrl: "/thumb",
   modifiedAt: 1000,
   ...overrides,

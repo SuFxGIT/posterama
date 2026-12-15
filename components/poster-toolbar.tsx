@@ -6,7 +6,7 @@ import {
   ArrowUpAZ, ArrowDownAZ, ArrowDown10, ArrowUp01,
   Link, Unlink, Library, Clapperboard, X,
   Image as ImageIcon, ImageOff,
-  Grid3x3, LayoutGrid, Columns2,
+  Grid3x3, LayoutGrid, Columns2, ListChecks,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -39,6 +39,8 @@ type PosterToolbarProps = {
   displayed: number
   disabled?: boolean
   searchInputRef?: React.Ref<HTMLInputElement>
+  selecting: boolean
+  onToggleSelecting: () => void
 }
 
 const SORT_OPTIONS = [
@@ -65,6 +67,7 @@ export function PosterToolbar({
   total, displayed,
   disabled = false,
   searchInputRef,
+  selecting, onToggleSelecting,
 }: PosterToolbarProps) {
   const activeSort = SORT_OPTIONS.find((o) => o.value === sortKey)!
   const SortIcon = activeSort.icon
@@ -178,6 +181,16 @@ export function PosterToolbar({
 
       <div className="ml-auto flex items-center gap-2">
         <Separator orientation="vertical" className="h-6" />
+
+        <Button
+          variant={selecting ? "default" : "outline"}
+          size="sm"
+          onClick={onToggleSelecting}
+          disabled={disabled}
+        >
+          <ListChecks data-icon="inline-start" />
+          {selecting ? "Selecting" : "Select"}
+        </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

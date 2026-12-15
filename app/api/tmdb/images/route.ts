@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { getSettings } from "@/lib/db"
 import { logger } from "@/lib/logger"
-import { mapImages, sortByVoteDesc } from "@/lib/tmdb-images"
+import { fetchTmdbImages } from "@/lib/tmdb-images"
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -30,25 +30,14 @@ export async function GET(request: Request) {
   }
 
   const allLogoLangs = searchParams.get("allLogoLangs") === "true"
-  const langParam = allLogoLangs ? "" : "&include_image_language=en,null"
-  const url = `https://api.themoviedb.org/3/${mediaType}/${tmdbIdNum}/images?api_key=${apiKey}${langParam}`
   const t0 = Date.now()
-  const res = await fetch(url)
-  if (!res.ok) {
-    logger.warn({ msg: "tmdb_images_upstream_error", tmdbId: tmdbIdNum, mediaType, status: res.status, ms: Date.now() - t0 })
-    return NextResponse.json({ error: "TMDB upstream error" }, { status: res.status })
+  try {
+    const images = await fetchTmdbImages(mediaType, tmdbIdNum, apiKey, allLogoLangs)
+    logger.debug({ msg: "tmdb_images_ok", tmdbId: tmdbIdNum, mediaType, allLogoLangs, ms: Date.now() - t0 })
+    return NextResponse.json(images)
+  } catch (err) {
+    const status = (err as { status?: number }).status ?? 502
+    logger.warn({ msg: "tmdb_images_upstream_error", tmdbId: tmdbIdNum, mediaType, status, ms: Date.now() - t0 })
+    return NextResponse.json({ error: "TMDB upstream error" }, { status })
   }
-  logger.debug({ msg: "tmdb_images_ok", tmdbId: tmdbIdNum, mediaType, allLogoLangs, ms: Date.now() - t0 })
-
-  const data = (await res.json()) as {
-    posters?: Record<string, unknown>[]
-    backdrops?: Record<string, unknown>[]
-    logos?: Record<string, unknown>[]
-  }
-
-  return NextResponse.json({
-    posters: sortByVoteDesc(mapImages(data.posters ?? [])),
-    backdrops: sortByVoteDesc(mapImages(data.backdrops ?? [])),
-    logos: sortByVoteDesc(mapImages(data.logos ?? [])),
-  })
 }

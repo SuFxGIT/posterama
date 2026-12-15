@@ -12,6 +12,11 @@ Originally written by [Alsharad](https://github.com/Alsharad); continued here wi
 - **Matching** against Plex libraries and TMDB, with matched / unmatched / missing-poster counts
 - **Poster editor**: pick TMDB posters, backdrops and logos, crop, and render through templates
   (ImageMagick) with a live preview; per-season posters for TV; value overrides for unmatched items
+- **Bulk templates**: apply a template to a whole Plex collection (right-click → Apply Template to
+  Collection) or to any selection (Select), starting from a clean textless TMDB poster or the original
+  poster, with a preview first
+- **Originals kept**: the first time Posterama replaces a poster it keeps the original in
+  `/config/originals`; right-click → Restore Original Poster puts it back
 - **Templates** loaded from local folders or git template repositories
   (see [docs/guides/template-authoring.md](docs/guides/template-authoring.md))
 - **Plex sync**: recently added, collection sync into asset folders

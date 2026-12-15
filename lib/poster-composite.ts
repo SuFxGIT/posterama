@@ -15,6 +15,7 @@ const execFile = promisify(execFileCb)
 export type ImageSource =
   | { kind: "tmdb"; path: string }   // TMDB path e.g. "/abc.jpg" — downloaded from CDN
   | { kind: "local"; key: string }   // _upload_ key already saved in THUMBS_DIR
+  | { kind: "file"; path: string }   // server-side only: absolute path resolved by Posterama itself, never from a request
 
 export type CompositeParams = {
   image: ImageSource
@@ -51,6 +52,19 @@ function validateLocalKey(key: string): string {
   return resolved
 }
 
+/** Local path of an image source; TMDB images are downloaded to `downloadPath`. */
+async function resolveImage(source: ImageSource, downloadPath: string): Promise<string> {
+  switch (source.kind) {
+    case "tmdb":
+      await downloadTo(TMDB_IMAGE_BASE + source.path, downloadPath)
+      return downloadPath
+    case "local":
+      return validateLocalKey(source.key)
+    case "file":
+      return source.path
+  }
+}
+
 export async function posterComposite(params: CompositeParams): Promise<void> {
   const {
     image, logo, outPath,
@@ -62,24 +76,8 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
   logger.debug({ msg: "poster_composite_start", outPath, templateId: templateId ?? null, hasLogo: !!logo })
   try {
     // Resolve base image
-    let basePath: string
-    if (image.kind === "tmdb") {
-      basePath = join(tempDir, "base.jpg")
-      await downloadTo(TMDB_IMAGE_BASE + image.path, basePath)
-    } else {
-      basePath = validateLocalKey(image.key)
-    }
-
-    // Resolve logo (optional)
-    let logoPath: string | undefined
-    if (logo) {
-      if (logo.kind === "tmdb") {
-        logoPath = join(tempDir, "logo.png")
-        await downloadTo(TMDB_IMAGE_BASE + logo.path, logoPath)
-      } else {
-        logoPath = validateLocalKey(logo.key)
-      }
-    }
+    const basePath = await resolveImage(image, join(tempDir, "base.jpg"))
+    const logoPath = logo ? await resolveImage(logo, join(tempDir, "logo.png")) : undefined
 
     let args: string[]
 

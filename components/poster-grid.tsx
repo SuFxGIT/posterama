@@ -15,6 +15,8 @@ import { PosterEditorDialog } from "@/components/poster-editor-dialog"
 import type { CollectionMatchEntry } from "@/components/collection-match-dialog"
 import { parseDirectoryTitle } from "@/lib/utils"
 import { PosterToolbar } from "@/components/poster-toolbar"
+import { BulkApplyDialog, type BulkItem } from "@/components/bulk-apply-dialog"
+import { Button } from "@/components/ui/button"
 import { usePosterFilters } from "@/hooks/use-poster-filters"
 import { usePersistentState, readStored, writeStored } from "@/hooks/use-persistent-state"
 import { PosterLoadingContext } from "@/components/poster-loading-context"
@@ -97,6 +99,9 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
   const [editPosterTitle, setEditPosterTitle] = React.useState<string | null>(null)
   const [matchDialogTitle, setMatchDialogTitle] = React.useState<string | null>(null)
   const [collectionMatchTitle, setCollectionMatchTitle] = React.useState<string | null>(null)
+  const [selecting, setSelecting] = React.useState(false)
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set<string>())
+  const [bulk, setBulk] = React.useState<{ heading: string; items: BulkItem[] } | null>(null)
 
   const qc = useQueryClient()
 
@@ -130,6 +135,57 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
       toast.error("Refresh failed")
     },
   })
+
+  const restoreMutation = useMutation({
+    mutationFn: async (title: string) => {
+      const res = await fetch(
+        `/api/asset-folders/${folderId}/posters/${encodeURIComponent(title)}/restore`,
+        { method: "POST" }
+      )
+      if (!res.ok) throw new Error("Restore failed")
+      return title
+    },
+    onSuccess: (title) => {
+      void refreshCard(title)
+      toast.success("Original poster restored")
+    },
+    onError: () => toast.error("Restore failed"),
+  })
+
+  function toBulkItems(dirTitles: string[]): BulkItem[] {
+    const byDir = new Map(posters.map((p) => [p.dirTitle, p]))
+    return dirTitles
+      .filter((d) => byDir.has(d))
+      .map((d) => ({ dirTitle: d, displayTitle: byDir.get(d)!.displayTitle }))
+  }
+
+  async function applyToCollection(collectionTitle: string) {
+    try {
+      const res = await fetch(
+        `/api/asset-folders/${folderId}/collections/members?title=${encodeURIComponent(collectionTitle)}`
+      )
+      if (!res.ok) throw new Error()
+      const { dirTitles } = (await res.json()) as { dirTitles: string[] }
+      // The collection's own poster first, then its members found in this folder
+      setBulk({ heading: collectionTitle, items: toBulkItems([collectionTitle, ...dirTitles]) })
+    } catch {
+      toast.error("Could not load the collection's members")
+    }
+  }
+
+  function toggleSelected(dirTitle: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(dirTitle)) next.delete(dirTitle)
+      else next.add(dirTitle)
+      return next
+    })
+  }
+
+  function stopSelecting() {
+    setSelecting(false)
+    setSelected(new Set<string>())
+  }
 
   const {
     searchQuery, setSearchQuery,
@@ -246,6 +302,8 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
         displayed={displayPosters.length}
         disabled={isLoading || isError || posters.length === 0}
         searchInputRef={searchInputRef}
+        selecting={selecting}
+        onToggleSelecting={() => (selecting ? stopSelecting() : setSelecting(true))}
       />
 
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
@@ -320,6 +378,11 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     onCollectionMatchClick={() => setCollectionMatchTitle(poster.dirTitle)}
                     onRefreshData={() => refreshMutation.mutate({ title: poster.dirTitle })}
                     onEditPoster={() => setEditPosterTitle(poster.dirTitle)}
+                    onApplyToCollection={poster.isCollection ? () => void applyToCollection(poster.dirTitle) : undefined}
+                    onRestoreOriginal={poster.hasOriginal ? () => restoreMutation.mutate(poster.dirTitle) : undefined}
+                    selectable={selecting}
+                    selected={selected.has(poster.dirTitle)}
+                    onToggleSelect={() => toggleSelected(poster.dirTitle)}
                   />
                 </div>
               )
@@ -327,6 +390,41 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           </div>
         )}
       </div>
+      {selecting && (
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-t shrink-0">
+          <span className="text-xs text-muted-foreground tabular-nums">{selected.size} selected</span>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set(displayPosters.map((p) => p.dirTitle)))}>
+            Select All Shown
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set<string>())} disabled={selected.size === 0}>
+            Clear Selection
+          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={stopSelecting}>
+              Done
+            </Button>
+            <Button
+              size="sm"
+              disabled={selected.size === 0}
+              onClick={() => setBulk({
+                heading: `${selected.size} selected`,
+                items: toBulkItems(displayPosters.map((p) => p.dirTitle).filter((d) => selected.has(d))),
+              })}
+            >
+              Apply Template…
+            </Button>
+          </div>
+        </div>
+      )}
+      {bulk && (
+        <BulkApplyDialog
+          open
+          onOpenChange={(open) => { if (!open) setBulk(null) }}
+          folderId={folderId}
+          heading={bulk.heading}
+          items={bulk.items}
+        />
+      )}
       {matchDialogTitle !== null && (
         <MatchDialog
           open

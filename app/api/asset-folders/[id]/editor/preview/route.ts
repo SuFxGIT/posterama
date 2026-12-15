@@ -4,9 +4,8 @@ import { NextResponse } from "next/server"
 import { join } from "path"
 import { z } from "zod"
 import { nanoid } from "nanoid"
-import { eq, and, sql } from "drizzle-orm"
-import { db, getAssetFolderById } from "@/lib/db"
-import { posterMatches, mediaItems, plexCollections, collectionMembers } from "@/lib/schema"
+import { getAssetFolderById } from "@/lib/db"
+import { resolveRenderContext } from "@/lib/render-context"
 import { THUMBS_DIR, PREVIEW_FILE_PREFIX, UPLOAD_FILE_PREFIX } from "@/lib/constants"
 import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
 import { posterComposite, type ImageSource } from "@/lib/poster-composite"
@@ -73,47 +72,9 @@ export async function POST(
   const { image, logo, title, templateId, seasonNumber, stepOverrides, metadataOverrides } = parsed.data
 
   // Resolve DB context for template rendering
-  let mediaItem = null
-  let collection = null
-  let collectionMemberCount = null
-
-  if (templateId && title) {
-    const posterMatch = db
-      .select()
-      .from(posterMatches)
-      .where(and(eq(posterMatches.folderId, id), eq(posterMatches.title, title)))
-      .get()
-
-    if (posterMatch) {
-      mediaItem =
-        db
-          .select()
-          .from(mediaItems)
-          .where(
-            and(
-              eq(mediaItems.tmdbId, posterMatch.tmdbId),
-              eq(mediaItems.mediaType, posterMatch.mediaType),
-            ),
-          )
-          .get() ?? null
-    } else {
-      collection =
-        db
-          .select()
-          .from(plexCollections)
-          .where(and(eq(plexCollections.folderId, id), eq(plexCollections.title, title)))
-          .get() ?? null
-
-      if (collection) {
-        const result = db
-          .select({ count: sql<number>`COUNT(*)` })
-          .from(collectionMembers)
-          .where(eq(collectionMembers.collectionId, collection.id))
-          .get()
-        collectionMemberCount = result?.count ?? null
-      }
-    }
-  }
+  const { mediaItem, collection, collectionMemberCount } = templateId && title
+    ? resolveRenderContext(id, title)
+    : { mediaItem: null, collection: null, collectionMemberCount: null }
 
   const previewKey = PREVIEW_FILE_PREFIX + nanoid(10)
   const outPath = join(THUMBS_DIR, previewKey + ".png")

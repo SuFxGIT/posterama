@@ -2,22 +2,8 @@
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
-import { Ban, Check, CheckCircle2, ChevronsUpDown, ImageOff, SlidersHorizontal, Upload, X, XCircle } from "lucide-react"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command"
-
-import { PosterThumb } from "@/components/ui/poster-thumb"
+import { Ban, Check, CheckCircle2, ImageOff, SlidersHorizontal, Upload, X, XCircle } from "lucide-react"
+import { TemplatePicker } from "@/components/template-picker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -89,13 +75,6 @@ type PosterInfoResponse = {
   } | null
   seasons: { seasonNumber: number; name: string | null; hasPoster: boolean; tmdbVerified: boolean }[]
   syncedAt: number | null
-}
-
-type TemplateEntry = {
-  id: string
-  name: string
-  description?: string
-  error?: string
 }
 
 type PosterEditorDialogProps = {
@@ -271,7 +250,6 @@ export function PosterEditorDialog({
   const [selectedTemplateId, setSelectedTemplateId] = React.useState(
     () => localStorage.getItem("posterama:selectedTemplateId") ?? "",
   )
-  const [templateOpen, setTemplateOpen] = React.useState(false)
   const [selectedSeasonNumber, setSelectedSeasonNumber] = React.useState<number | null>(null)
   const [seasonImagesFilter, setSeasonImagesFilter] = React.useState(true)
   const [originalImageError, setOriginalImageError] = React.useState(false)
@@ -523,16 +501,6 @@ export function PosterEditorDialog({
     return items
   }, [hasSeasonsForEditor, info])
 
-  const { data: templatesData, isLoading: templatesLoading } = useQuery({
-    queryKey: ["templates"],
-    queryFn: () =>
-      fetch("/api/templates")
-        .then((r) => r.json() as Promise<{ templates: TemplateEntry[] }>)
-        .then((d) => d.templates),
-    staleTime: 5 * 60 * 1000,
-  })
-  const templates = templatesData ?? []
-  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId)
 
   const previewMutation = useMutation({
     mutationFn: async () => {
@@ -681,81 +649,7 @@ export function PosterEditorDialog({
           {/* Left column — image browser */}
           <div className="flex flex-col gap-3 w-[70%] min-w-0">
             {/* Template selector */}
-            {templatesLoading ? (
-              <Skeleton className="h-9 w-full" />
-            ) : (
-              <Popover open={templateOpen} onOpenChange={setTemplateOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    role="combobox"
-                    aria-expanded={templateOpen}
-                    className="w-full justify-between"
-                  >
-                    <span className="truncate">
-                      {selectedTemplate?.name ?? "No template"}
-                    </span>
-                    <ChevronsUpDown data-icon="inline-end" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search templates..." />
-                    <CommandList className="max-h-64" onWheel={(e) => e.stopPropagation()}>
-                      <CommandEmpty>No templates found.</CommandEmpty>
-                      <CommandGroup>
-                        <CommandItem
-                          value="No template"
-                          data-checked={selectedTemplateId === ""}
-                          onSelect={() => {
-                            selectTemplate("")
-                            setTemplateOpen(false)
-                          }}
-                        >
-                          No template
-                        </CommandItem>
-                        {templates.map((t) => (
-                          <CommandItem
-                            key={t.id}
-                            value={t.id}
-                            keywords={[t.name]}
-                            disabled={!!t.error}
-                            data-checked={selectedTemplateId === t.id}
-                            onSelect={() => {
-                              selectTemplate(t.id)
-                              setTemplateOpen(false)
-                            }}
-                          >
-                            <PosterThumb
-                              url={`/api/templates/${encodeURIComponent(t.id)}/thumb`}
-                              title={t.name}
-                            />
-                            <div className="flex flex-col min-w-0">
-                              <span className="truncate">{t.name}</span>
-                              {(t.description || t.error) && (
-                                <span
-                                  className={cn(
-                                    "text-xs truncate",
-                                    t.error ? "text-destructive" : "text-muted-foreground",
-                                  )}
-                                >
-                                  {t.error ?? t.description}
-                                </span>
-                              )}
-                              {t.id.startsWith("local/") ? (
-                                <Badge variant="default">Local</Badge>
-                              ) : (
-                                <Badge variant="secondary">{t.id.split("/").slice(1, 3).join("/")}</Badge>
-                              )}
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            )}
+            <TemplatePicker value={selectedTemplateId} onChange={selectTemplate} allowNone />
 
             {/* Season selector — TV only */}
             {hasSeasonsForEditor && (

@@ -6,6 +6,7 @@ export type PosterItem = {
   isCollection: boolean   // true when this directory is in plex_collections
   thumbUrl: string
   hasPoster: boolean
+  hasOriginal: boolean    // Posterama replaced this poster and kept the original (restorable)
   modifiedAt: number
 }
 

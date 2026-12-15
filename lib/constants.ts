@@ -11,3 +11,6 @@ export const UPLOAD_FILE_PREFIX = "_upload_"
 export const TEMPLATES_DIR = process.env.TEMPLATES_PATH ?? "/config/templates"
 export const TEMPLATES_LOCAL_DIR = join(TEMPLATES_DIR, "local")
 export const TEMPLATES_REPOS_DIR = join(TEMPLATES_DIR, "repos")
+// First-seen copy of every poster Posterama overwrites, so changes can be undone
+// and templates are re-applied to the original instead of stacking.
+export const ORIGINALS_DIR = process.env.ORIGINALS_PATH ?? "/config/originals"

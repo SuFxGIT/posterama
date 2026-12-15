@@ -58,3 +58,29 @@ export function dedupeByFilePath<T extends { filePath: string }>(images: T[]): T
     return true
   })
 }
+
+/**
+ * Fetches the images of a TMDB movie, show or collection, each list sorted by votes.
+ * Without allLogoLangs, only English and language-less (textless) images are requested.
+ * Throws on a non-OK response; `status` carries the upstream HTTP status.
+ */
+export async function fetchTmdbImages(
+  kind: "movie" | "tv" | "collection",
+  tmdbId: number,
+  apiKey: string,
+  allLogoLangs = false,
+): Promise<TmdbImagesResponse> {
+  const langParam = allLogoLangs ? "" : "&include_image_language=en,null"
+  const res = await fetch(`https://api.themoviedb.org/3/${kind}/${tmdbId}/images?api_key=${apiKey}${langParam}`)
+  if (!res.ok) throw Object.assign(new Error(`TMDB images HTTP ${res.status}`), { status: res.status })
+  const data = (await res.json()) as {
+    posters?: Record<string, unknown>[]
+    backdrops?: Record<string, unknown>[]
+    logos?: Record<string, unknown>[]
+  }
+  return {
+    posters: sortByVoteDesc(mapImages(data.posters ?? [])),
+    backdrops: sortByVoteDesc(mapImages(data.backdrops ?? [])),
+    logos: sortByVoteDesc(mapImages(data.logos ?? [])),
+  }
+}
