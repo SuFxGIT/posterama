@@ -41,17 +41,19 @@ to Plex and TMDB.
 ## Templates
 
 21 ready-made templates live in
-[SuFxGIT/poster-templates](https://github.com/SuFxGIT/poster-templates). Add that repo
+[posterama/posterama-templates](https://github.com/posterama/posterama-templates). Add that repo
 under **Repositories** and they show up in every template picker.
 
 <p align="center">
-  <img src="docs/screenshots/templates-gallery.jpg" alt="All 21 templates from the poster-templates repository" width="900">
+  <img src="docs/screenshots/templates-gallery.jpg" alt="All 21 default templates" width="900">
 </p>
 
 Collection templates show the collection's name or logo with the number of titles. A
 collection without a logo of its own borrows one from the film that carries its name.
 
-To write your own, see the [template authoring guide](docs/guides/template-authoring.md).
+To make your own, fork the starter repo
+[SuFxGIT/posterama-templates](https://github.com/SuFxGIT/posterama-templates), and see the
+[template authoring guide](docs/guides/template-authoring.md).
 
 ## Screenshots
 
@@ -115,7 +117,7 @@ Run it as `99:100` on Unraid, so saved posters belong to `nobody:users`.
 1. Open **Settings** and enter your **Plex URL**, **Plex token** and **TMDB API key**.
 2. Under **System → Asset Folders**, add each asset folder (a folder under `/assets`) with
    its label and type.
-3. Under **Repositories**, add `https://github.com/SuFxGIT/poster-templates` for the
+3. Under **Repositories**, add `https://github.com/posterama/posterama-templates` for the
    ready-made templates.
 4. Open a folder. Posterama scans it, matches each title and builds thumbnails.
 
