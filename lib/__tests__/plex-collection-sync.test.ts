@@ -25,7 +25,7 @@ vi.mock("@/lib/tmdb", () => ({
   findBestCollectionMatch: vi.fn(),
 }))
 
-import { getClaimedLibraryKeys } from "@/lib/plex-collection-sync"
+import { getClaimedLibraryKeys, sanitizeDirName } from "@/lib/plex-collection-sync"
 import type { AssetFolder } from "@/lib/schema"
 
 function folder(overrides: Partial<AssetFolder> & { id: string }): AssetFolder {
@@ -94,5 +94,24 @@ describe("getClaimedLibraryKeys", () => {
     let result!: Map<string, AssetFolder>
     expect(() => { result = getClaimedLibraryKeys([col]) }).not.toThrow()
     expect(result.size).toBe(0)
+  })
+})
+
+describe("sanitizeDirName", () => {
+  it("matches Kometa's asset folder names", () => {
+    expect(sanitizeDirName("Mission: Impossible")).toBe("Mission Impossible")
+    expect(sanitizeDirName("Spider-Man: Spider-Verse")).toBe("Spider-Man Spider-Verse")
+    expect(sanitizeDirName("Monsters, Inc.")).toBe("Monsters, Inc")
+    expect(sanitizeDirName("Before...")).toBe("Before")
+    expect(sanitizeDirName("28... Later")).toBe("28... Later")
+    expect(sanitizeDirName("AC/DC")).toBe("ACDC")
+  })
+  it("leaves ordinary titles alone", () => {
+    expect(sanitizeDirName("Scream")).toBe("Scream")
+    expect(sanitizeDirName("I Know What You Did Last Summer")).toBe("I Know What You Did Last Summer")
+    expect(sanitizeDirName("Child's Play")).toBe("Child's Play")
+  })
+  it("never returns an empty name", () => {
+    expect(sanitizeDirName("???")).toBe("_")
   })
 })

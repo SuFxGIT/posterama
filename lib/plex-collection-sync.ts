@@ -10,9 +10,15 @@ import { findBestCollectionMatch } from "@/lib/tmdb"
 import { logger } from "@/lib/logger"
 import { refreshFolderStats } from "@/lib/folder-stats"
 
-/** Replaces characters invalid as filesystem directory names (Linux: only '/'). */
+/**
+ * The asset folder name Kometa uses for a collection title: characters Windows
+ * forbids in file names are dropped and trailing dots and spaces trimmed
+ * ("Mission: Impossible" → "Mission Impossible", "Before..." → "Before").
+ */
 export function sanitizeDirName(title: string): string {
-  return title.replace(/\//g, "-")
+  // eslint-disable-next-line no-control-regex
+  const name = title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "").trim().replace(/[. ]+$/, "")
+  return name || "_"
 }
 
 /** Replaces all collectionMembers rows for a collection inside an existing transaction. */
