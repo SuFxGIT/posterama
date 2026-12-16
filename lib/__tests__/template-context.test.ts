@@ -464,3 +464,26 @@ describe("buildTemplateContext — metadataOverrides", () => {
     expect(ctx1.isSeason).toBe(ctx2.isSeason)
   })
 })
+
+describe("buildTemplateContext — seasonLabel", () => {
+  it("says Season N from the number, whatever TMDB named the season", () => {
+    const item = { ...BASE_ITEM, seasons: JSON.stringify([{ season_number: 2, episode_count: 10, air_date: "2023-06-22", name: "The Swamp Arc" }]) }
+    const ctx = buildTemplateContext({ templateDir: TEMPLATE_DIR, mediaItem: item, collection: null, logoPath: null, seasonNumber: 2 })
+    expect(ctx.seasonName).toBe("The Swamp Arc")
+    expect(ctx.seasonLabel).toBe("Season 2")
+  })
+  it("says Specials for season 0 and null off a season", () => {
+    expect(buildTemplateContext({ templateDir: TEMPLATE_DIR, mediaItem: BASE_ITEM, collection: null, logoPath: null, seasonNumber: 0 }).seasonLabel).toBe("Specials")
+    expect(buildTemplateContext({ templateDir: TEMPLATE_DIR, mediaItem: BASE_ITEM, collection: null, logoPath: null }).seasonLabel).toBeNull()
+  })
+  it("keeps a season poster a season poster without a TMDB match", () => {
+    const ctx = buildTemplateContext({ templateDir: TEMPLATE_DIR, mediaItem: null, collection: null, logoPath: null, seasonNumber: 3, fallbackMediaType: "tv" })
+    expect(ctx.isSeason).toBe(true)
+    expect(ctx.seasonLabel).toBe("Season 3")
+  })
+  it("follows a season number override and takes a typed label", () => {
+    const base = { templateDir: TEMPLATE_DIR, mediaItem: BASE_ITEM, collection: null, logoPath: null, seasonNumber: 1 }
+    expect(buildTemplateContext({ ...base, metadataOverrides: { seasonNumber: 4 } }).seasonLabel).toBe("Season 4")
+    expect(buildTemplateContext({ ...base, metadataOverrides: { seasonLabel: "Final Season" } }).seasonLabel).toBe("Final Season")
+  })
+})

@@ -393,6 +393,8 @@ export function PosterEditorDialog({
       delete updated.seasonNumber
       delete updated.seasonName
     }
+    // A label typed for one season never carries over to another.
+    delete updated.seasonLabel
     setMetadataOverrides(Object.keys(updated).length > 0 ? updated : null)
   // metadataOverrides excluded: would cause infinite loop (effect calls setMetadataOverrides).
   // info excluded: should fire on season changes only; re-running on info reload would overwrite fields unexpectedly.

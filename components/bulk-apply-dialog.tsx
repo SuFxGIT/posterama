@@ -18,8 +18,10 @@ import { usePersistentState } from "@/hooks/use-persistent-state"
 export type BulkItem = { dirTitle: string; displayTitle: string }
 
 type StartFrom = "tmdb" | "original"
+type Targets = "posters" | "both" | "seasons"
 
 type PreviewResponse = {
+  seasonNumber?: number
   base?: StartFrom
   logo?: boolean
   previewKey?: string
@@ -32,6 +34,19 @@ const PREVIEW_COUNT = 3
 const isString = (v: unknown): v is string => typeof v === "string"
 const isStartFrom = (v: unknown): v is StartFrom => v === "tmdb" || v === "original"
 const isBoolean = (v: unknown): v is boolean => typeof v === "boolean"
+const isTargets = (v: unknown): v is Targets => v === "posters" || v === "both" || v === "seasons"
+
+/** What the preview tiles show: the first titles, or the first show's poster and seasons. */
+type PreviewSlot = { item: BulkItem; seasonIndex?: number }
+
+function previewSlots(items: BulkItem[], targets: Targets): PreviewSlot[] {
+  const first = items[0]
+  if (targets === "posters" || !first) return items.slice(0, PREVIEW_COUNT).map((item) => ({ item }))
+  if (targets === "both") return [{ item: first }, { item: first, seasonIndex: 0 }, { item: first, seasonIndex: 1 }]
+  return [0, 1, 2].map((seasonIndex) => ({ item: first, seasonIndex }))
+}
+
+const seasonCaption = (n: number) => (n === 0 ? "Specials" : `Season ${n}`)
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -57,6 +72,7 @@ export function BulkApplyDialog({
   heading,
   scope,
   items,
+  hasSeasons = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -65,19 +81,25 @@ export function BulkApplyDialog({
   /** What the Activity entry names: a collection; omitted for a selection (the library is named). */
   scope?: string
   items: BulkItem[]
+  /** A TV library: offers season posters too. */
+  hasSeasons?: boolean
 }) {
   const qc = useQueryClient()
   const [templateId, setTemplateId] = usePersistentState("local", "posterama:bulk-template", "", isString)
   const [startFrom, setStartFrom] = usePersistentState<StartFrom>("local", "posterama:bulk-start-from", "tmdb", isStartFrom)
   const [withLogo, setWithLogo] = usePersistentState("local", "posterama:bulk-logo", true, isBoolean)
+  const [storedTargets, setTargets] = usePersistentState<Targets>("local", "posterama:bulk-targets", "posters", isTargets)
+  const targets: Targets = hasSeasons ? storedTargets : "posters"
   const router = useRouter()
   const [starting, setStarting] = React.useState(false)
 
-  const previewItems = items.slice(0, PREVIEW_COUNT)
+  const slots = previewSlots(items, targets)
   const previews = useQueries({
-    queries: previewItems.map((item) => ({
-      queryKey: ["bulk-preview", folderId, item.dirTitle, templateId, startFrom, withLogo],
-      queryFn: () => postJson<PreviewResponse>(`/api/asset-folders/${folderId}/bulk-apply`, { title: item.dirTitle, templateId, startFrom, withLogo }),
+    queries: slots.map(({ item, seasonIndex }) => ({
+      queryKey: ["bulk-preview", folderId, item.dirTitle, seasonIndex ?? null, templateId, startFrom, withLogo],
+      queryFn: () => postJson<PreviewResponse>(`/api/asset-folders/${folderId}/bulk-apply`, {
+        title: item.dirTitle, templateId, startFrom, withLogo, ...(seasonIndex !== undefined ? { seasonIndex } : {}),
+      }),
       enabled: open && !!templateId,
       staleTime: Infinity,
       retry: false,
@@ -88,10 +110,12 @@ export function BulkApplyDialog({
     setStarting(true)
     try {
       await postJson(`/api/asset-folders/${folderId}/bulk-jobs`, {
-        scope, titles: items.map((i) => i.dirTitle), templateId, startFrom, withLogo,
+        scope, titles: items.map((i) => i.dirTitle), templateId, startFrom, withLogo, targets,
       })
       void qc.invalidateQueries({ queryKey: ["activity-status"] })
-      toast.success(`Applying to ${items.length} poster${items.length === 1 ? "" : "s"} in the background`, {
+      toast.success(targets === "posters"
+        ? `Applying to ${items.length} poster${items.length === 1 ? "" : "s"} in the background`
+        : `Applying to ${items.length} show${items.length === 1 ? "" : "s"}${targets === "both" ? " and their seasons" : "' seasons"} in the background`, {
         description: "Progress is in the Activity window in the sidebar.",
         action: { label: "Open Activity", onClick: () => router.push("/activity") },
       })
@@ -109,7 +133,7 @@ export function BulkApplyDialog({
         <DialogHeader>
           <DialogTitle>Apply template — {heading}</DialogTitle>
           <DialogDescription>
-            {items.length} poster{items.length === 1 ? "" : "s"}. Replaced posters are kept and can be put back
+            {items.length} {hasSeasons ? "show" : "poster"}{items.length === 1 ? "" : "s"}. Replaced posters are kept and can be put back
             with right-click → Restore Original Poster.
           </DialogDescription>
         </DialogHeader>
@@ -118,6 +142,22 @@ export function BulkApplyDialog({
           <TemplatePicker value={templateId} onChange={setTemplateId} />
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {hasSeasons && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">Apply to</span>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={targets}
+                  onValueChange={(v) => { if (isTargets(v)) setTargets(v) }}
+                >
+                  <ToggleGroupItem value="posters">Show posters</ToggleGroupItem>
+                  <ToggleGroupItem value="both">Shows + seasons</ToggleGroupItem>
+                  <ToggleGroupItem value="seasons">Seasons only</ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">Start from</span>
               <ToggleGroup
@@ -140,14 +180,18 @@ export function BulkApplyDialog({
             {startFrom === "tmdb"
               ? "Uses the best-rated textless TMDB poster; titles without one use their original poster."
               : "Uses the poster from before Posterama changed it, so templates never stack."}
+            {targets !== "posters" && " Each aired season gets its own poster (seasons without art start from the show's); the template adds the season label."}
           </p>
 
           {/* Preview of the first few titles */}
           <div className="grid grid-cols-3 gap-3">
-            {previewItems.map((item, i) => {
+            {slots.map(({ item, seasonIndex }, i) => {
               const q = previews[i]!
+              const caption = seasonIndex === undefined
+                ? item.displayTitle
+                : `${item.displayTitle} · ${q.data?.seasonNumber !== undefined ? seasonCaption(q.data.seasonNumber) : "Season"}`
               return (
-                <div key={item.dirTitle} className="flex flex-col gap-1 min-w-0">
+                <div key={`${item.dirTitle}:${seasonIndex ?? "poster"}`} className="flex flex-col gap-1 min-w-0">
                   <div className="aspect-[2/3] bg-muted flex items-center justify-center overflow-hidden">
                     {!templateId ? (
                       <span className="text-xs text-muted-foreground p-2 text-center">Choose a template to preview</span>
@@ -158,7 +202,7 @@ export function BulkApplyDialog({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={`/api/asset-folders/${folderId}/editor/preview/${q.data.previewKey}`}
-                        alt={`Preview of ${item.displayTitle}`}
+                        alt={`Preview of ${caption}`}
                         className="size-full object-cover"
                       />
                     ) : (
@@ -167,7 +211,7 @@ export function BulkApplyDialog({
                       </span>
                     )}
                   </div>
-                  <span className="truncate text-xs">{item.displayTitle}</span>
+                  <span className="truncate text-xs">{caption}</span>
                 </div>
               )
             })}
@@ -180,7 +224,9 @@ export function BulkApplyDialog({
           </p>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={() => void start()} disabled={!templateId || starting || items.length === 0}>
-            {starting ? "Starting…" : `Apply to ${items.length} poster${items.length === 1 ? "" : "s"}`}
+            {starting ? "Starting…" : targets === "posters"
+              ? `Apply to ${items.length} poster${items.length === 1 ? "" : "s"}`
+              : `Apply to ${items.length} show${items.length === 1 ? "" : "s"}${targets === "both" ? " + seasons" : "' seasons"}`}
           </Button>
         </DialogFooter>
       </DialogContent>

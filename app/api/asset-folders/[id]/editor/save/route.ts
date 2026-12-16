@@ -4,13 +4,13 @@ import { NextResponse } from "next/server"
 import { existsSync, unlinkSync } from "fs"
 import { join, sep } from "path"
 import { z } from "zod"
-import { db, getAssetFolderById } from "@/lib/db"
+import { getAssetFolderById } from "@/lib/db"
 import { THUMBS_DIR, PREVIEW_FILE_PREFIX } from "@/lib/constants"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { savePoster } from "@/lib/poster-files"
 import { logger } from "@/lib/logger"
 import { recordActivity } from "@/lib/activity"
-import { seasonPosterStates } from "@/lib/schema"
+import { markSeasonPoster } from "@/lib/season-states"
 
 const bodySchema = z.object({
   previewKey: z.string()
@@ -68,20 +68,8 @@ export async function POST(
     logger.warn({ msg: "preview_cleanup_failed", previewPath, err: String(err) })
   }
 
-  // If a season poster was saved, update seasonPosterStates directly (no TMDB re-fetch needed)
-  if (seasonNumber !== undefined) {
-    try {
-      db.insert(seasonPosterStates)
-        .values({ folderId: id, dirTitle: decodedTitle, seasonNumber, hasPoster: true })
-        .onConflictDoUpdate({
-          target: [seasonPosterStates.folderId, seasonPosterStates.dirTitle, seasonPosterStates.seasonNumber],
-          set: { hasPoster: true },
-        })
-        .run()
-    } catch (err) {
-      logger.warn({ msg: "season_poster_state_update_failed", folderId: id, title: decodedTitle, seasonNumber, err: String(err) })
-    }
-  }
+  // A season poster saved: the card's season count updates before the next sync
+  if (seasonNumber !== undefined) markSeasonPoster(id, decodedTitle, seasonNumber)
 
   return NextResponse.json({ ok: true })
 }

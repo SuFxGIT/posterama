@@ -435,6 +435,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           heading={bulk.heading}
           scope={bulk.scope}
           items={bulk.items}
+          hasSeasons={folderType === "tv"}
         />
       )}
       {matchDialogTitle !== null && (

@@ -14,6 +14,8 @@ const bodySchema = z.object({
   templateId: z.string().regex(TEMPLATE_ID_REGEX),
   startFrom: z.enum(["tmdb", "original"]),
   withLogo: z.boolean(),
+  /** Show posters, season posters, or both; default the posters only. */
+  targets: z.enum(["posters", "seasons", "both"]).optional(),
 })
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

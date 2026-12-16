@@ -6,9 +6,10 @@ import { collectionMembers, mediaItems, plexCollections } from "@/lib/schema"
 import { db, getSettings } from "@/lib/db"
 import { findBestCollectionMatch } from "@/lib/tmdb"
 import { posterComposite, type ImageSource } from "@/lib/poster-composite"
-import { findOriginalPoster, findPosterFile } from "@/lib/poster-files"
+import { findOriginalPoster, findOriginalSeasonPoster, findPosterFile, findSeasonFile, seasonFilesOnDisk } from "@/lib/poster-files"
 import { resolveRenderContext } from "@/lib/render-context"
 import { fetchTmdbImages, type TmdbImagesResponse } from "@/lib/tmdb-images"
+import { pickSeasonNumbers } from "@/lib/season-targets"
 import { logger } from "@/lib/logger"
 
 /** "tmdb": the best-voted textless TMDB poster; "original": the poster as it was before Posterama changed it. */
@@ -120,6 +121,24 @@ async function collectionLogo(collection: PlexCollection, apiKey: string): Promi
   return null
 }
 
+/** The seasons of a show that bulk apply renders; none for movies and collections. */
+export function seasonTargetsFor(folderId: string, dirTitle: string, titleDir: string): number[] {
+  const ctx = resolveRenderContext(folderId, dirTitle)
+  if (ctx.collection || (ctx.mediaItem && ctx.mediaItem.mediaType !== "tv")) return []
+  return pickSeasonNumbers(ctx.mediaItem?.seasons, seasonFilesOnDisk(titleDir), new Date().toISOString().slice(0, 10))
+}
+
+/** A season's best textless TMDB poster, or null. */
+async function seasonPoster(tvId: number, seasonNumber: number, apiKey: string): Promise<string | null> {
+  const res = await fetch(`https://api.themoviedb.org/3/tv/${tvId}/season/${seasonNumber}/images?api_key=${apiKey}&include_image_language=null`)
+  if (!res.ok) throw new Error(`TMDB season images HTTP ${res.status}`)
+  const data = (await res.json()) as { posters?: { file_path?: string; iso_639_1?: string | null; vote_average?: number }[] }
+  const best = (data.posters ?? [])
+    .filter((p) => p.iso_639_1 == null && typeof p.file_path === "string" && !p.file_path.toLowerCase().endsWith(".svg"))
+    .sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0))[0]
+  return best?.file_path ?? null
+}
+
 export async function renderForTitle(opts: {
   folder: AssetFolder
   dirTitle: string
@@ -128,8 +147,11 @@ export async function renderForTitle(opts: {
   startFrom: StartFrom
   withLogo: boolean
   outPath: string
+  /** Renders that season's poster instead of the title's. */
+  seasonNumber?: number
 }): Promise<BulkRenderResult> {
-  const { folder, dirTitle, titleDir, templateId, startFrom, withLogo, outPath } = opts
+  const { folder, dirTitle, titleDir, templateId, startFrom, withLogo, outPath, seasonNumber } = opts
+  const isSeason = seasonNumber !== undefined
   const ctx = resolveRenderContext(folder.id, dirTitle)
   const apiKey = getSettings()?.tmdbApiKey ?? ""
 
@@ -160,6 +182,14 @@ export async function renderForTitle(opts: {
   if (apiKey && ctx.collection && withLogo && !picked.logo) {
     picked.logo = await collectionLogo(ctx.collection, apiKey)
   }
+  // A season starts from its own textless poster; without one, the show's.
+  if (isSeason && apiKey && startFrom === "tmdb" && ctx.match?.mediaType === "tv") {
+    try {
+      picked.poster = (await seasonPoster(ctx.match.tmdbId, seasonNumber, apiKey)) ?? picked.poster
+    } catch (err) {
+      logger.warn({ msg: "bulk_season_images_failed", folderId: folder.id, title: dirTitle, seasonNumber, err: String(err) })
+    }
+  }
 
   // Base image: textless TMDB poster when asked and available, else the original poster
   let image: ImageSource
@@ -168,7 +198,10 @@ export async function renderForTitle(opts: {
     image = { kind: "tmdb", path: picked.poster }
     base = "tmdb"
   } else {
-    const file = findOriginalPoster(folder.id, dirTitle) ?? findPosterFile(titleDir)
+    // A season without a poster of its own starts from the show's.
+    const file = (isSeason
+      ? findOriginalSeasonPoster(folder.id, dirTitle, seasonNumber) ?? findSeasonFile(titleDir, seasonNumber)
+      : null) ?? findOriginalPoster(folder.id, dirTitle) ?? findPosterFile(titleDir)
     if (!file) throw new BulkSkip(startFrom === "tmdb" ? "No textless TMDB poster and no poster on disk" : "No poster on disk")
     image = { kind: "file", path: file }
     base = "original"
@@ -184,6 +217,7 @@ export async function renderForTitle(opts: {
     mediaItem: ctx.mediaItem,
     collection: ctx.collection,
     collectionMemberCount: ctx.collectionMemberCount,
+    seasonNumber: seasonNumber ?? null,
     fallbackMediaType: folder.type === "collection" ? null : folder.type,
   })
   return { base, logo: !!logo }

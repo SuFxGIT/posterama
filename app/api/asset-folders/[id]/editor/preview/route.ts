@@ -43,6 +43,7 @@ const bodySchema = z
       status: z.string().optional(),
       seasonNumber: z.number().int().min(0).optional(),
       seasonName: z.string().optional(),
+      seasonLabel: z.string().optional(),
       networkName: z.string().optional(),
     }).optional(),
   })

@@ -8,13 +8,20 @@ import type { AssetFolder } from "@/lib/schema"
 const renderForTitle = vi.fn()
 const savePoster = vi.fn()
 const recordActivity = vi.fn()
+const markSeasonPoster = vi.fn()
+const seasonTargetsFor = vi.fn()
 
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock("@/lib/bulk-render", () => {
   class BulkSkip extends Error {}
-  return { BulkSkip, renderForTitle: (...a: unknown[]) => renderForTitle(...a) }
+  return {
+    BulkSkip,
+    renderForTitle: (...a: unknown[]) => renderForTitle(...a),
+    seasonTargetsFor: (...a: unknown[]) => seasonTargetsFor(...a),
+  }
 })
 vi.mock("@/lib/poster-files", () => ({ savePoster: (...a: unknown[]) => savePoster(...a) }))
+vi.mock("@/lib/season-states", () => ({ markSeasonPoster: (...a: unknown[]) => markSeasonPoster(...a) }))
 vi.mock("@/lib/activity", () => ({ recordActivity: (...a: unknown[]) => recordActivity(...a) }))
 
 let root: string
@@ -85,5 +92,36 @@ describe("startBulkApply", () => {
     expect(renderForTitle.mock.calls.length).toBeLessThan(titles.length)
     const entry = recordActivity.mock.calls[0]![0] as { summary: string }
     expect(entry.summary).toMatch(/stopped after/)
+  })
+
+  it("adds a unit per season when seasons are targeted, saving each as its season", async () => {
+    const { startBulkApply, listJobs } = await import("@/lib/jobs")
+    renderForTitle.mockResolvedValue({ base: "tmdb", logo: true })
+    seasonTargetsFor.mockImplementation((_f: string, dirTitle: string) => (dirTitle === "A (2000)" ? [1, 2] : []))
+    const folder = { id: "f", path: root, label: "TV" } as AssetFolder
+    const job = startBulkApply({
+      folder, heading: "TV", titles: ["A (2000)", "B (2001)"], templateId: "local/X",
+      startFrom: "tmdb", withLogo: true, targets: "both",
+    })
+    expect(job.total).toBe(4)
+    await waitForJobs(listJobs)
+    const seasons = savePoster.mock.calls.map((c) => (c[0] as { seasonNumber?: number }).seasonNumber)
+    expect(seasons.sort()).toEqual([1, 2, undefined, undefined])
+    expect(markSeasonPoster).toHaveBeenCalledTimes(2)
+    const entry = recordActivity.mock.calls[0]![0] as { items: { title: string }[]; trigger: string }
+    expect(entry.items.map((i) => i.title).sort()).toEqual(["A (2000)", "A (2000) · Season 1", "A (2000) · Season 2", "B (2001)"])
+    expect(entry.trigger).toMatch(/with seasons/)
+  })
+
+  it("renders only seasons in seasons mode", async () => {
+    const { startBulkApply, listJobs } = await import("@/lib/jobs")
+    renderForTitle.mockResolvedValue({ base: "original", logo: false })
+    seasonTargetsFor.mockReturnValue([0, 3])
+    const folder = { id: "f", path: root, label: "TV" } as AssetFolder
+    const job = startBulkApply({ folder, heading: "TV", titles: ["A (2000)"], templateId: "local/X", startFrom: "original", withLogo: false, targets: "seasons" })
+    expect(job.total).toBe(2)
+    await waitForJobs(listJobs)
+    const entry = recordActivity.mock.calls[0]![0] as { items: { title: string }[] }
+    expect(entry.items.map((i) => i.title).sort()).toEqual(["A (2000) · Season 3", "A (2000) · Specials"])
   })
 })

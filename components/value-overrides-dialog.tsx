@@ -28,6 +28,7 @@ const STRING_FIELDS = [
   { key: "title",         label: "Title" },
   { key: "tagline",       label: "Tagline" },
   { key: "seasonName",    label: "Season name" },
+  { key: "seasonLabel",   label: "Season label" },
   { key: "status",        label: "Status" },
   { key: "genre1",        label: "Genre 1" },
   { key: "genre2",        label: "Genre 2" },
@@ -44,7 +45,7 @@ type FieldKey = (typeof STRING_FIELDS)[number]["key"] | (typeof NUMBER_FIELDS)[n
 
 export function ValueOverridesDialog({ open, onClose, onConfirm, initialValues }: Props) {
   const [fields, setFields] = React.useState<Record<FieldKey, string>>({
-    title: "", tagline: "", seasonName: "", status: "",
+    title: "", tagline: "", seasonName: "", seasonLabel: "", status: "",
     genre1: "", genre2: "", certification: "", networkName: "",
     year: "", seasonNumber: "",
   })
@@ -55,6 +56,7 @@ export function ValueOverridesDialog({ open, onClose, onConfirm, initialValues }
       title:         initialValues.title         ?? "",
       tagline:       initialValues.tagline       ?? "",
       seasonName:    initialValues.seasonName    ?? "",
+      seasonLabel:   initialValues.seasonLabel   ?? "",
       status:        initialValues.status        ?? "",
       genre1:        initialValues.genre1        ?? "",
       genre2:        initialValues.genre2        ?? "",
@@ -117,7 +119,11 @@ export function ValueOverridesDialog({ open, onClose, onConfirm, initialValues }
             </Field>
             <Field>
               <FieldLabel htmlFor="vo-season-name">Season name</FieldLabel>
-              <Input id="vo-season-name" value={fields.seasonName} onChange={(e) => set("seasonName", e.target.value)} placeholder="e.g. Season 1" />
+              <Input id="vo-season-name" value={fields.seasonName} onChange={(e) => set("seasonName", e.target.value)} placeholder="e.g. The Hashira Training Arc" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="vo-season-label">Season label</FieldLabel>
+              <Input id="vo-season-label" value={fields.seasonLabel} onChange={(e) => set("seasonLabel", e.target.value)} placeholder="Season N from the season number" />
             </Field>
             <Field>
               <FieldLabel htmlFor="vo-status">Status</FieldLabel>

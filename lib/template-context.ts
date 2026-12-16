@@ -14,7 +14,14 @@ export type MetadataOverrides = {
   status?: string
   seasonNumber?: number
   seasonName?: string
+  seasonLabel?: string
   networkName?: string
+}
+
+/** "Season 1", or "Specials" for season 0: what a season poster says, whatever TMDB named the season. */
+export function seasonLabelFor(seasonNumber: number | null | undefined): string | null {
+  if (seasonNumber == null) return null
+  return seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`
 }
 
 type SeasonSummary = {
@@ -202,6 +209,12 @@ export function buildTemplateContext(params: {
     ctx = { ...engineVars, ...nullMetadata }
   }
 
+  // A season poster stays a season poster even when the show has no TMDB match.
+  if (ctx.seasonNumber == null && seasonNumber != null) {
+    ctx.seasonNumber = seasonNumber
+    ctx.isSeason = true
+  }
+
   // ── Phase 2: fallbackMediaType (nullMetadata path only) ──────────────────
   if (mediaItem === null && collection === null && fallbackMediaType != null) {
     ctx.mediaType = fallbackMediaType
@@ -240,6 +253,10 @@ export function buildTemplateContext(params: {
         .filter((g): g is string => typeof g === "string" && g.length > 0)
     }
   }
+
+  ctx.seasonLabel = metadataOverrides?.seasonLabel !== undefined && ctx.isSeason
+    ? metadataOverrides.seasonLabel
+    : seasonLabelFor(ctx.seasonNumber as number | null | undefined)
 
   return ctx
 }

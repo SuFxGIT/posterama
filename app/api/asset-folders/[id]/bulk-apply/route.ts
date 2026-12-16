@@ -11,7 +11,7 @@ import { getAssetFolderById } from "@/lib/db"
 import { THUMBS_DIR, PREVIEW_FILE_PREFIX } from "@/lib/constants"
 import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
 import { sanitizeTitlePath } from "@/lib/api-utils"
-import { BulkSkip, renderForTitle } from "@/lib/bulk-render"
+import { BulkSkip, renderForTitle, seasonTargetsFor } from "@/lib/bulk-render"
 import { logger } from "@/lib/logger"
 
 const bodySchema = z.object({
@@ -19,6 +19,8 @@ const bodySchema = z.object({
   templateId: z.string().regex(TEMPLATE_ID_REGEX),
   startFrom: z.enum(["tmdb", "original"]),
   withLogo: z.boolean(),
+  /** Previews the show's nth season that bulk apply would render (0 = the first). */
+  seasonIndex: z.number().int().min(0).max(100).optional(),
 })
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,20 +30,28 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const parsed = bodySchema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
-  const { title, templateId, startFrom, withLogo } = parsed.data
+  const { title, templateId, startFrom, withLogo, seasonIndex } = parsed.data
 
   const sanitized = sanitizeTitlePath(encodeURIComponent(title), folder.path)
   if (!sanitized.ok) return new NextResponse(null, { status: sanitized.status })
   const { decodedTitle, titleDir } = sanitized
   if (!existsSync(titleDir)) return NextResponse.json({ error: "Title folder not found" }, { status: 404 })
 
+  let seasonNumber: number | undefined
+  if (seasonIndex !== undefined) {
+    seasonNumber = seasonTargetsFor(id, decodedTitle, titleDir)[seasonIndex]
+    if (seasonNumber === undefined) {
+      return NextResponse.json({ skipped: seasonIndex === 0 ? "No seasons found for this show" : "No more seasons" })
+    }
+  }
+
   const previewKey = PREVIEW_FILE_PREFIX + nanoid(10)
   const outPath = join(THUMBS_DIR, previewKey + ".png")
   try {
-    const result = await renderForTitle({ folder, dirTitle: decodedTitle, titleDir, templateId, startFrom, withLogo, outPath })
-    return NextResponse.json({ ...result, previewKey })
+    const result = await renderForTitle({ folder, dirTitle: decodedTitle, titleDir, templateId, startFrom, withLogo, outPath, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
+    return NextResponse.json({ ...result, previewKey, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
   } catch (err) {
-    if (err instanceof BulkSkip) return NextResponse.json({ skipped: err.message })
+    if (err instanceof BulkSkip) return NextResponse.json({ skipped: err.message, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
     logger.error({ msg: "bulk_preview_failed", folderId: id, title: decodedTitle, templateId, err: err instanceof Error ? err.message : String(err) })
     return NextResponse.json({ error: "Render failed" }, { status: 500 })
   }

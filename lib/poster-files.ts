@@ -22,6 +22,28 @@ export function findPosterFile(titleDir: string): string | null {
   return name ? join(titleDir, name) : null
 }
 
+/** A season's poster file in a title folder (Season01.png, Season1.jpg…), or null. */
+export function findSeasonFile(titleDir: string, seasonNumber: number): string | null {
+  const re = seasonFileRe(seasonNumber)
+  const name = listFiles(titleDir).find((f) => re.test(f))
+  return name ? join(titleDir, name) : null
+}
+
+/** Season numbers that have a poster file in a title folder, ascending. */
+export function seasonFilesOnDisk(titleDir: string): number[] {
+  const nums = new Set<number>()
+  for (const f of listFiles(titleDir)) {
+    const m = /^Season(\d+)\.(png|jpe?g|webp)$/i.exec(f)
+    if (m) nums.add(Number(m[1]))
+  }
+  return [...nums].sort((a, b) => a - b)
+}
+
+/** The saved original of a season poster, or null if Posterama never replaced it. */
+export function findOriginalSeasonPoster(folderId: string, dirTitle: string, seasonNumber: number): string | null {
+  return findSeasonFile(originalsDir(folderId, dirTitle), seasonNumber)
+}
+
 function originalsDir(folderId: string, dirTitle: string): string {
   return join(ORIGINALS_DIR, folderId, dirTitle)
 }

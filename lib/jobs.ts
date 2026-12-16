@@ -6,8 +6,10 @@ import { nanoid } from "nanoid"
 import type { AssetFolder } from "@/lib/schema"
 import { THUMBS_DIR, PREVIEW_FILE_PREFIX } from "@/lib/constants"
 import { sanitizeTitlePath } from "@/lib/api-utils"
-import { BulkSkip, renderForTitle, type StartFrom } from "@/lib/bulk-render"
+import { BulkSkip, renderForTitle, seasonTargetsFor, type StartFrom } from "@/lib/bulk-render"
+import { seasonItemLabel } from "@/lib/season-targets"
 import { savePoster } from "@/lib/poster-files"
+import { markSeasonPoster } from "@/lib/season-states"
 import { recordActivity } from "@/lib/activity"
 import type { ActivityItem, RunningJob } from "@/lib/activity-types"
 import { logger } from "@/lib/logger"
@@ -55,6 +57,26 @@ function bulkSummary(j: JobState, template: string, heading: string): string {
   return parts.join(", ")
 }
 
+/** What bulk apply writes for each show: its poster, its season posters, or both. */
+export type BulkTargets = "posters" | "seasons" | "both"
+
+type Unit = { title: string; seasonNumber?: number }
+
+/** One unit per poster to render; season units only for titles that have seasons. */
+function expandUnits(folder: AssetFolder, titles: string[], targets: BulkTargets): Unit[] {
+  const units: Unit[] = []
+  for (const title of titles) {
+    if (targets !== "seasons") units.push({ title })
+    if (targets === "posters") continue
+    const sanitized = sanitizeTitlePath(encodeURIComponent(title), folder.path)
+    if (!sanitized.ok || !existsSync(sanitized.titleDir)) continue
+    for (const n of seasonTargetsFor(folder.id, sanitized.decodedTitle, sanitized.titleDir)) {
+      units.push({ title, seasonNumber: n })
+    }
+  }
+  return units
+}
+
 /** Renders and saves a template onto each title in the background. Returns the job at once. */
 export function startBulkApply(opts: {
   folder: AssetFolder
@@ -65,8 +87,12 @@ export function startBulkApply(opts: {
   templateName?: string
   startFrom: StartFrom
   withLogo: boolean
+  /** Default "posters". */
+  targets?: BulkTargets
 }): Job {
   const { folder, heading, titles, templateId, startFrom, withLogo } = opts
+  const targets = opts.targets ?? "posters"
+  const units = expandUnits(folder, titles, targets)
   const template = templateLabel(templateId, opts.templateName)
   const job: JobState = {
     id: nanoid(10),
@@ -74,7 +100,7 @@ export function startBulkApply(opts: {
     label: `${template} → ${heading}`,
     folderId: folder.id,
     startedAt: Date.now(),
-    total: titles.length,
+    total: units.length,
     applied: 0,
     skipped: 0,
     failed: 0,
@@ -84,14 +110,17 @@ export function startBulkApply(opts: {
   }
   jobs.set(job.id, job)
 
-  const queue = [...titles]
-  async function one(title: string): Promise<ActivityItem> {
-    const sanitized = sanitizeTitlePath(encodeURIComponent(title), folder.path)
+  const queue = [...units]
+  async function one(unit: Unit): Promise<ActivityItem> {
+    const { seasonNumber } = unit
+    const title = seasonNumber === undefined ? unit.title : seasonItemLabel(unit.title, seasonNumber)
+    const sanitized = sanitizeTitlePath(encodeURIComponent(unit.title), folder.path)
     if (!sanitized.ok || !existsSync(sanitized.titleDir)) return { title, result: "skipped", note: "Folder not found" }
     const outPath = join(THUMBS_DIR, PREVIEW_FILE_PREFIX + nanoid(10) + ".png")
     try {
-      const r = await renderForTitle({ folder, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, templateId, startFrom, withLogo, outPath })
-      savePoster({ folderId: folder.id, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, srcPath: outPath })
+      const r = await renderForTitle({ folder, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, templateId, startFrom, withLogo, outPath, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
+      savePoster({ folderId: folder.id, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, srcPath: outPath, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
+      if (seasonNumber !== undefined) markSeasonPoster(folder.id, sanitized.decodedTitle, seasonNumber)
       return { title, result: "applied", note: r.base === "tmdb" ? "TMDB poster" : "original poster" }
     } catch (err) {
       if (err instanceof BulkSkip) return { title, result: "skipped", note: err.message }
@@ -104,10 +133,11 @@ export function startBulkApply(opts: {
     }
   }
   async function worker() {
-    for (let title = queue.shift(); title !== undefined && !job.stopping; title = queue.shift()) {
-      job.current.push(title)
-      const item = await one(title)
-      job.current = job.current.filter((t) => t !== title)
+    for (let unit = queue.shift(); unit !== undefined && !job.stopping; unit = queue.shift()) {
+      const label = unit.seasonNumber === undefined ? unit.title : seasonItemLabel(unit.title, unit.seasonNumber)
+      job.current.push(label)
+      const item = await one(unit)
+      job.current = job.current.filter((t) => t !== label)
       job.items.push(item)
       if (item.result === "applied") job.applied++
       else if (item.result === "skipped") job.skipped++
@@ -120,7 +150,7 @@ export function startBulkApply(opts: {
       kind: "templates",
       summary: bulkSummary(job, template, heading),
       items: job.items,
-      trigger: `${startFrom === "tmdb" ? "clean TMDB poster" : "original poster"}${withLogo ? " + logo" : ""}`,
+      trigger: `${startFrom === "tmdb" ? "clean TMDB poster" : "original poster"}${withLogo ? " + logo" : ""}${targets === "both" ? ", with seasons" : targets === "seasons" ? ", seasons only" : ""}`,
       level: job.applied === 0 && job.failed > 0 ? "error" : "info",
     })
     logger.info({ msg: "bulk_apply_done", folderId: folder.id, templateId, applied: job.applied, skipped: job.skipped, failed: job.failed })
