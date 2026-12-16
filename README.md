@@ -42,12 +42,12 @@ to Plex and TMDB.
 
 ## Templates
 
-18 ready-made templates live in
+16 ready-made, design-only templates live in
 [posterama/posterama-templates](https://github.com/posterama/posterama-templates). Add that repo
 under **Repositories** and they show up in every template picker.
 
 <p align="center">
-  <img src="docs/screenshots/templates-gallery.jpg" alt="All 18 default templates" width="900">
+  <img src="docs/screenshots/templates-gallery.jpg" alt="All 16 default templates" width="900">
 </p>
 
 The Collection template shows the collection's name or logo with the number of titles. A
