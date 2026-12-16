@@ -1,9 +1,9 @@
 // lib/folder-stats.ts — server-only
 import { readdirSync, existsSync } from "fs"
 import { join } from "path"
-import { eq, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { db, getAssetFolderById } from "@/lib/db"
-import { assetFolders, posterMatches, plexCollections } from "@/lib/schema"
+import { assetFolders, mediaItems, posterMatches, plexCollections } from "@/lib/schema"
 import { POSTER_FILENAMES } from "@/lib/posters"
 import { logger } from "@/lib/logger"
 
@@ -14,11 +14,13 @@ export function refreshFolderStats(folderId: string): void {
 
     let total = 0
     let withPoster = 0
+    let dirNames: string[] = []
 
     try {
       const entries = readdirSync(folder.path, { withFileTypes: true })
       const dirs = entries.filter((e) => e.isDirectory())
       total = dirs.length
+      dirNames = dirs.map((e) => e.name)
       for (const e of dirs) {
         const hasP = POSTER_FILENAMES.some((name) =>
           existsSync(join(folder.path, e.name, name))
@@ -35,12 +37,21 @@ export function refreshFolderStats(folderId: string): void {
       withPoster = 0
     }
 
-    const matchedRow = db
-      .select({ value: sql<number>`COUNT(*)` })
-      .from(posterMatches)
-      .where(eq(posterMatches.folderId, folderId))
-      .get()
-    const matched = matchedRow?.value ?? 0
+    // Matched the way the grid's Matched/Unmatched filter sees it: a folder
+    // with a TMDB match, or one a Plex collection uses. Counting only TMDB
+    // matches made every collection folder "unmatched" (212 in Movies while
+    // the grid showed 1).
+    const matchedTitles = new Set(
+      db.select({ title: posterMatches.title }).from(posterMatches)
+        .innerJoin(mediaItems, and(eq(posterMatches.tmdbId, mediaItems.tmdbId),
+                                   eq(posterMatches.mediaType, mediaItems.mediaType)))
+        .where(eq(posterMatches.folderId, folderId)).all().map((r) => r.title)
+    )
+    const collectionTitles = new Set(
+      db.select({ title: plexCollections.title }).from(plexCollections)
+        .where(eq(plexCollections.folderId, folderId)).all().map((r) => r.title)
+    )
+    const matched = dirNames.filter((n) => matchedTitles.has(n) || collectionTitles.has(n)).length
 
     const collectionRow = db
       .select({ value: sql<number>`COUNT(*)` })
@@ -53,8 +64,7 @@ export function refreshFolderStats(folderId: string): void {
       .set({
         totalCount:      total,
         matchedCount:    matched,
-        // max: matches outlive a missing or emptied folder
-        unmatchedCount:  Math.max(0, total - matched),
+        unmatchedCount:  total - matched,
         withPosterCount: withPoster,
         collectionCount: collections,
       })
