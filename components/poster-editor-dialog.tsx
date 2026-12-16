@@ -366,6 +366,7 @@ export function PosterEditorDialog({
   // Clear preview when season changes — it was generated for a different context
   React.useEffect(() => {
     clearPreviewIfPreviewed()
+    setOriginalImageError(false)
   }, [selectedSeasonNumber, clearPreviewIfPreviewed])
 
   // Sync season overrides when another season is picked.
@@ -395,7 +396,7 @@ export function PosterEditorDialog({
   }, [selectedSeasonNumber])
 
   const encodedTitle = encodeURIComponent(dirTitle)
-  const originalImageUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/image`
+  const originalImageUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/image${selectedSeasonNumber !== null ? `?season=${selectedSeasonNumber}` : ""}`
 
   const cropperSrc: string | null =
     selectedImage === null
