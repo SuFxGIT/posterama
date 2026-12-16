@@ -69,6 +69,12 @@ function size(bytes: number): string {
 }
 
 /** "2026-12-17" -> "Dec 17, 2026", as a calendar date (no timezone shift). */
+/** "2026-12-17_015527" -> "01:55": batches are named when they're made, in server time. */
+function batchTime(batch: string): string {
+  const m = /_(\d{2})(\d{2})\d{2}$/.exec(batch)
+  return m ? `${m[1]}:${m[2]}` : ""
+}
+
 function dateLabel(day: string): string {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
 }
@@ -232,10 +238,10 @@ function ReviewTab() {
 
       <div className="flex flex-wrap items-center gap-2 border-y py-2">
         <span className="text-sm text-muted-foreground">{chosen.length} selected</span>
-        <Button size="sm" className="ml-auto" disabled={toMerge.length === 0 || merge.isPending} onClick={() => setConfirm("merge")}>
+        <Button size="sm" className="ml-auto" variant={toMerge.length ? "default" : "outline"} disabled={toMerge.length === 0 || merge.isPending} onClick={() => setConfirm("merge")}>
           Merge {toMerge.length || ""}
         </Button>
-        <Button size="sm" variant="destructive" disabled={toTrash.length === 0 || trash.isPending || !data?.trash.available} onClick={() => setConfirm("trash")}>
+        <Button size="sm" variant={toTrash.length ? "destructive" : "outline"} disabled={toTrash.length === 0 || trash.isPending || !data?.trash.available} onClick={() => setConfirm("trash")}>
           Move {toTrash.length || ""} to trash
         </Button>
       </div>
@@ -360,10 +366,10 @@ function TrashTab() {
       </p>
       <div className="flex flex-wrap items-center gap-2 border-y py-2">
         <span className="text-sm text-muted-foreground">{chosen.length} selected</span>
-        <Button size="sm" className="ml-auto" disabled={chosen.length === 0 || restore.isPending} onClick={() => restore.mutate()}>
+        <Button size="sm" className="ml-auto" variant={chosen.length ? "default" : "outline"} disabled={chosen.length === 0 || restore.isPending} onClick={() => restore.mutate()}>
           Restore {chosen.length || ""}
         </Button>
-        <Button size="sm" variant="destructive" disabled={chosen.length === 0 || remove.isPending} onClick={() => setConfirmDelete(true)}>
+        <Button size="sm" variant={chosen.length ? "destructive" : "outline"} disabled={chosen.length === 0 || remove.isPending} onClick={() => setConfirmDelete(true)}>
           Delete {chosen.length || ""} for good
         </Button>
       </div>
@@ -384,7 +390,7 @@ function TrashTab() {
               })}
               aria-label={`Select all trashed on ${dateLabel(b.deletedOn)}`}
             />
-            <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">Trashed {dateLabel(b.deletedOn)}</h2>
+            <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">Trashed {dateLabel(b.deletedOn)}{batchTime(b.batch) && ` · ${batchTime(b.batch)}`}</h2>
             <span className="ml-auto text-xs text-muted-foreground">deleted after {dateLabel(b.expiresOn)}</span>
           </div>
           <ul>
