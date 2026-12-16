@@ -13,7 +13,9 @@ export const COMMUNITY_TOPIC = "posterama-templates"
 
 const LIST_CACHE = "community"
 const REPO_CACHE = "community-repos"
-const LIST_TTL = 60 * 60 * 1000
+// Short enough that a push shows up soon (a repo's templates are re-read only when
+// its last-push time changes, so a refresh costs a few GitHub calls)
+const LIST_TTL = 10 * 60 * 1000
 const REPO_TTL = 30 * 24 * 60 * 60 * 1000 // keyed by last push, so it never goes stale
 const MAX_REPOS = 60
 
@@ -129,7 +131,7 @@ async function repoTemplates(repo: GitHubRepo): Promise<CommunityTemplate[]> {
   return templates
 }
 
-/** All shared template repos with their templates, cached for an hour. */
+/** All shared template repos with their templates, cached for ten minutes. */
 export async function getCommunityRepos(): Promise<CommunityRepo[]> {
   const cached = cacheGet(LIST_CACHE, "list") as CommunityRepo[] | null
   if (cached) return cached

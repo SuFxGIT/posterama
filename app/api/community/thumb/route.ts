@@ -10,11 +10,12 @@ export async function GET(request: Request) {
   const version = params.get("v") ?? ""
   if (!isCommunityThumbUrl(url)) return NextResponse.json({ error: "Not a template thumbnail URL" }, { status: 400 })
   try {
-    const body = await getCommunityThumb(url, version)
+    const { body, fresh } = await getCommunityThumb(url, version)
     return new NextResponse(new Uint8Array(body), {
       headers: {
         "Content-Type": "image/webp",
-        "Cache-Control": version ? "public, max-age=31536000, immutable" : "public, max-age=3600",
+        // A stale CDN copy must not stick in the browser under the new version's URL
+        "Cache-Control": !fresh ? "no-store" : version ? "public, max-age=31536000, immutable" : "public, max-age=3600",
       },
     })
   } catch (err) {

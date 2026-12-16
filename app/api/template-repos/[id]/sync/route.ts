@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
 import { getTemplateRepoById, syncTemplateRepo } from "@/lib/template-repos"
+import { cacheFlush } from "@/lib/cache"
 import { logger } from "@/lib/logger"
 
 export async function POST(
@@ -13,6 +14,8 @@ export async function POST(
 
   try {
     await syncTemplateRepo(repo)
+    // A sync usually follows a push: let Community re-read the repo list now
+    cacheFlush("community")
     const updated = getTemplateRepoById(id)!
     logger.info({ msg: "template_repo_synced", repoId: id, url: repo.url })
     return NextResponse.json({ repo: updated })

@@ -29,11 +29,21 @@ export function communityThumbSrc(rawUrl: string, sha: string | undefined): stri
   return `/api/community/thumb?u=${encodeURIComponent(rawUrl)}${v}`
 }
 
-export async function getCommunityThumb(url: string, version: string): Promise<Buffer> {
+/** The git blob SHA-1 of some bytes: what GitHub's tree lists for the file. */
+export function gitBlobSha(buf: Buffer): string {
+  return createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex")
+}
+
+/**
+ * The thumbnail as a small WebP. `fresh` is false when GitHub's raw CDN still served an
+ * older copy than `version` (it caches for minutes after a push): that copy is shown but
+ * not kept, so the next request fetches again.
+ */
+export async function getCommunityThumb(url: string, version: string): Promise<{ body: Buffer; fresh: boolean }> {
   if (!isCommunityThumbUrl(url)) throw new Error("Not a template thumbnail URL")
   const key = createHash("sha1").update(`${url}\n${version}`).digest("hex")
   const file = join(COMMUNITY_THUMBS_DIR, `${key}.webp`)
-  if (existsSync(file)) return readFileSync(file)
+  if (existsSync(file)) return { body: readFileSync(file), fresh: true }
 
   const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20000) })
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
@@ -42,7 +52,10 @@ export async function getCommunityThumb(url: string, version: string): Promise<B
   if (buf.length > MAX_BYTES) throw new Error("Thumbnail too large")
 
   const out = await sharp(buf).resize({ width: COMMUNITY_THUMB_WIDTH, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer()
-  mkdirSync(COMMUNITY_THUMBS_DIR, { recursive: true })
-  writeFileSync(file, out)
-  return out
+  const fresh = !version || gitBlobSha(buf) === version
+  if (fresh) {
+    mkdirSync(COMMUNITY_THUMBS_DIR, { recursive: true })
+    writeFileSync(file, out)
+  }
+  return { body: out, fresh }
 }

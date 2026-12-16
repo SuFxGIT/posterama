@@ -169,6 +169,7 @@ export default function RepositoriesPage() {
       await syncRepo(repo.id)
       void qc.invalidateQueries({ queryKey: ["template-repos"] })
       void qc.invalidateQueries({ queryKey: ["templates"] })
+      void qc.invalidateQueries({ queryKey: ["community"] })
       toast.success(`${repo.label} synced`)
     } catch (err) {
       void qc.invalidateQueries({ queryKey: ["template-repos"] })
