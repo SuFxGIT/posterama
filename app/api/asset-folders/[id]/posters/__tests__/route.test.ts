@@ -192,14 +192,17 @@ describe("GET /api/asset-folders/[id]/posters — collection membership", () => 
         { tmdbId: 348, type: "movie", collection: "Alien" },
         { tmdbId: 7, type: null, collection: "Alien" },
         { tmdbId: 949, type: "movie", collection: "Collectionless" },     // Kometa's leftovers: not a collection
+        { tmdbId: 1400940, type: "movie", collection: "Daily Trending" },  // a chart list...
+        { tmdbId: 1400940, type: "movie", collection: "Collectionless" },  // ...but in no franchise collection
       ]))                                                                    // members
       .mockReturnValueOnce(q([
         { title: "Alien (1979)", tmdbId: 348, type: "movie" },               // member
         { title: "Heat (1995)", tmdbId: 949, type: "movie" },                // only in Collectionless
         { title: "Show (2001)", tmdbId: 348, type: "tv" },                   // same id, other kind
         { title: "Typeless (2002)", tmdbId: 7, type: "tv" },                 // member without a kind
+        { title: "Clayface (2026)", tmdbId: 1400940, type: "movie" },        // trending, collectionless
       ]))
-    const names = ["Alien", "Alien (1979)", "Heat (1995)", "Show (2001)", "Typeless (2002)"]
+    const names = ["Alien", "Alien (1979)", "Heat (1995)", "Show (2001)", "Typeless (2002)", "Clayface (2026)"]
     vi.mocked(readdir).mockResolvedValueOnce(names.map(makeDirent) as unknown as DirListing)
     for (let i = 0; i < names.length; i++) vi.mocked(readdir).mockResolvedValueOnce(["poster.jpg"] as unknown as DirListing)
     vi.mocked(stat).mockResolvedValue({ mtimeMs: 1 } as unknown as Stats)
@@ -211,6 +214,7 @@ describe("GET /api/asset-folders/[id]/posters — collection membership", () => 
       "Heat (1995)": false,
       "Show (2001)": false,
       "Typeless (2002)": true,
+      "Clayface (2026)": false,    // Collectionless wins over chart lists
     })
   })
 })

@@ -13,20 +13,25 @@ import { titlesWithOriginal } from "@/lib/poster-files"
 /**
  * Title folders whose TMDB match is a member of one of the folder's Plex collections.
  * A member without a media type matches either kind. Kometa's "Collectionless"
- * collection holds the titles that are in no other collection, so it does not count.
+ * collection holds the titles that are in no franchise collection (chart lists
+ * such as Daily Trending or Top 250 are excluded from that check), so its
+ * members never count as being in a collection, even when a chart lists them.
  */
 function titlesInCollections(folderId: string): Set<string> {
   const keys = new Set<string>()
+  const collectionless = new Set<string>()
+  const keysOf = (type: string | null, tmdbId: number) => (type ? [`${type}:${tmdbId}`] : [`movie:${tmdbId}`, `tv:${tmdbId}`])
   for (const m of db
     .select({ tmdbId: collectionMembers.memberTmdbId, type: collectionMembers.memberMediaType, collection: plexCollections.title })
     .from(collectionMembers)
     .innerJoin(plexCollections, eq(collectionMembers.collectionId, plexCollections.id))
     .where(eq(plexCollections.folderId, folderId))
     .all()) {
-    if (m.tmdbId === null || m.collection.trim().toLowerCase() === "collectionless") continue
-    if (m.type) keys.add(`${m.type}:${m.tmdbId}`)
-    else keys.add(`movie:${m.tmdbId}`).add(`tv:${m.tmdbId}`)
+    if (m.tmdbId === null) continue
+    const target = m.collection.trim().toLowerCase() === "collectionless" ? collectionless : keys
+    for (const k of keysOf(m.type, m.tmdbId)) target.add(k)
   }
+  for (const k of collectionless) keys.delete(k)
   if (keys.size === 0) return new Set()
   return new Set(
     db.select({ title: posterMatches.title, tmdbId: posterMatches.tmdbId, type: posterMatches.mediaType })
