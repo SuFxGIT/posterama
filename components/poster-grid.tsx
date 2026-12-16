@@ -465,6 +465,7 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           folderId={folderId}
           dirTitle={infoDialogTitle}
           isMatched={matches[infoDialogTitle] !== undefined}
+          thumbSrc={posters.find((p) => p.dirTitle === infoDialogTitle)?.thumbUrl}
           onMatchClick={posters.find((p) => p.dirTitle === infoDialogTitle)?.isCollection ? undefined : () => {
             setMatchDialogTitle(infoDialogTitle)
             setInfoDialogTitle(null)

@@ -1,5 +1,5 @@
 // lib/thumbnails.ts — server-only
-import { readdirSync, statSync, unlinkSync } from "fs"
+import { readdirSync, statSync, unlinkSync, utimesSync, type Stats } from "fs"
 import { join } from "path"
 import { createHash } from "crypto"
 import { THUMBS_DIR } from "@/lib/constants"
@@ -72,4 +72,29 @@ export function seasonFileRe(seasonNumber: number): RegExp {
   // "\\." in the template string: a literal dot (a bare "\." became "." and matched any
   // character, so season 0 also matched Season01.png and season 1 Season10.png)
   return new RegExp(`^Season0*${seasonNumber}\\.`, "i")
+}
+
+/**
+ * A cached thumbnail is stamped with its source file's mtime, so it is fresh only while
+ * the two match. "Source newer than cache" was not enough: switching the asset folder to
+ * a copy with older files (or restoring an older poster) kept serving the old thumbnail.
+ */
+export function thumbIsFresh(cachePath: string, source: Stats): boolean {
+  try {
+    return Math.abs(statSync(cachePath).mtimeMs - source.mtimeMs) < 1
+  } catch {
+    return false
+  }
+}
+
+/** Stamps a freshly written thumbnail with its source's mtime (see thumbIsFresh). */
+export function stampThumb(cachePath: string, source: Stats): void {
+  utimesSync(cachePath, new Date(), source.mtimeMs / 1000)
+}
+
+/** Versioned thumb URLs (?v=) never change; unversioned ones must be revalidated. */
+export function thumbCacheControl(request: Request): string {
+  return new URL(request.url).searchParams.has("v")
+    ? "public, max-age=31536000, immutable"
+    : "no-cache"
 }

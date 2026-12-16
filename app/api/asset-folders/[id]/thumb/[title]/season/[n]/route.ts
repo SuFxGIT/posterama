@@ -1,16 +1,16 @@
 export const dynamic = "force-dynamic"
 import { NextResponse } from "next/server"
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "fs"
+import { mkdirSync, readFileSync, readdirSync, statSync } from "fs"
 import { join } from "path"
 import { getAssetFolderById } from "@/lib/db"
 import { THUMB_W, THUMB_H, THUMB_QUALITY } from "@/lib/posters"
 import { THUMBS_DIR } from "@/lib/constants"
-import { seasonThumbCachePath, seasonFileRe } from "@/lib/thumbnails"
+import { seasonThumbCachePath, seasonFileRe, thumbIsFresh, stampThumb, thumbCacheControl } from "@/lib/thumbnails"
 import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string; title: string; n: string }> }
 ) {
   const { id, title, n } = await params
@@ -41,12 +41,8 @@ export async function GET(
   const cachePath = seasonThumbCachePath(id, decodedTitle, seasonNumber)
 
   const sourceStat = statSync(sourcePath)
-  const cacheExists = existsSync(cachePath)
-  const sourceNewer = cacheExists
-    ? sourceStat.mtimeMs > statSync(cachePath).mtimeMs
-    : false
 
-  if (!cacheExists || sourceNewer) {
+  if (!thumbIsFresh(cachePath, sourceStat)) {
     try {
       mkdirSync(THUMBS_DIR, { recursive: true })
       const sharp = (await import("sharp")).default
@@ -55,6 +51,7 @@ export async function GET(
         .resize(THUMB_W, THUMB_H, { fit: "cover", position: "top" })
         .webp({ quality: THUMB_QUALITY })
         .toFile(cachePath)
+      stampThumb(cachePath, sourceStat)
       logger.debug({ msg: "season_thumb_generated", folderId: id, title: decodedTitle, seasonNumber, ms: Date.now() - thumbT0, sourceSizeKb: Math.round(sourceStat.size / 1024) })
     } catch (err) {
       logger.error({ msg: "season_thumb_generate_failed", folderId: id, title: decodedTitle, seasonNumber, err: err instanceof Error ? err.message : String(err) })
@@ -66,7 +63,7 @@ export async function GET(
   return new NextResponse(imageData, {
     headers: {
       "Content-Type": "image/webp",
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": thumbCacheControl(request),
     },
   })
 }

@@ -76,6 +76,8 @@ type PosterInfoDialogProps = {
   isMatched: boolean
   /** Movie/TV match dialog; omit for collections (Plex links them automatically). */
   onMatchClick?: () => void
+  /** The grid's versioned thumb URL, so a changed poster is never served from the browser cache. */
+  thumbSrc?: string
 }
 
 function MetaRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -95,14 +97,15 @@ export function PosterInfoDialog({
   dirTitle,
   isMatched,
   onMatchClick,
+  thumbSrc,
 }: PosterInfoDialogProps) {
   const encodedTitle = encodeURIComponent(dirTitle)
-  const thumbUrl = `/api/asset-folders/${folderId}/thumb/${encodedTitle}`
+  const thumbUrl = thumbSrc ?? `/api/asset-folders/${folderId}/thumb/${encodedTitle}`
 
   const { isRefreshing, isError: isRefreshError, retry } =
     useDialogAutoRefresh(folderId, dirTitle, open)
 
-  const { data, isLoading, isError } = useQuery<PosterInfoResponse>({
+  const { data, isLoading, isError, dataUpdatedAt } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
     queryFn: async () => {
       const res = await fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/info`)
@@ -314,7 +317,7 @@ export function PosterInfoDialog({
                           <div className="relative w-full aspect-[2/3] overflow-hidden rounded-sm bg-muted">
                             {s.hasPoster ? (
                               <SeasonThumb
-                                src={`/api/asset-folders/${folderId}/thumb/${encodedTitle}/season/${s.seasonNumber}`}
+                                src={`/api/asset-folders/${folderId}/thumb/${encodedTitle}/season/${s.seasonNumber}?v=${dataUpdatedAt}`}
                               />
                             ) : (
                               <div className="absolute inset-0 flex items-center justify-center">
