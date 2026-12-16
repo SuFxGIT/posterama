@@ -1,6 +1,8 @@
 // lib/template-context.ts
 import { join } from "path"
+import * as nw from "number-to-words"
 import type { MediaItem, PlexCollection } from "@/lib/schema"
+import { splitTitle } from "@/lib/title-lines"
 
 export type TemplateContext = Record<string, unknown>
 
@@ -22,6 +24,14 @@ export type MetadataOverrides = {
 export function seasonLabelFor(seasonNumber: number | null | undefined): string | null {
   if (seasonNumber == null) return null
   return seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`
+}
+
+/** "Season Two", or "Specials" for season 0. */
+export function seasonLabelWordsFor(seasonNumber: number | null | undefined): string | null {
+  if (seasonNumber == null) return null
+  if (seasonNumber === 0) return "Specials"
+  const words = nw.toWords(seasonNumber).replace(/\b[a-z]/g, (c) => c.toUpperCase())
+  return `Season ${words}`
 }
 
 type SeasonSummary = {
@@ -254,9 +264,14 @@ export function buildTemplateContext(params: {
     }
   }
 
-  ctx.seasonLabel = metadataOverrides?.seasonLabel !== undefined && ctx.isSeason
-    ? metadataOverrides.seasonLabel
-    : seasonLabelFor(ctx.seasonNumber as number | null | undefined)
+  const labelOverride = metadataOverrides?.seasonLabel !== undefined && ctx.isSeason ? metadataOverrides.seasonLabel : undefined
+  ctx.seasonLabel = labelOverride ?? seasonLabelFor(ctx.seasonNumber as number | null | undefined)
+  ctx.seasonLabelWords = labelOverride ?? seasonLabelWordsFor(ctx.seasonNumber as number | null | undefined)
+
+  // A long title as a big first line and a smaller second one ("" when it fits on one)
+  const [titleLine1, titleLine2] = splitTitle(typeof ctx.title === "string" ? ctx.title : null)
+  ctx.titleLine1 = titleLine1 || null
+  ctx.titleLine2 = titleLine2
 
   return ctx
 }

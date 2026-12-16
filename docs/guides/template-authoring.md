@@ -193,6 +193,9 @@ These are available inside every expression, condition, and `{{…}}` interpolat
 | `seasonNumber` | `number \| null` | The selected season number |
 | `seasonName` | `string \| null` | Season name from TMDB |
 | `seasonLabel` | `string \| null` | `"Season 1"`, or `"Specials"` for season 0: what a season poster should say (TMDB names can be arc titles). Overridable in the editor |
+| `seasonLabelWords` | `string \| null` | `"Season Two"`, or `"Specials"`: the season spelled out |
+| `titleLine1` | `string \| null` | The title, or for a long one (over 15 characters) its first part: "Swept" |
+| `titleLine2` | `string` | The rest of a long title, for a smaller second line: "from the Sea"; `""` when the title fits on one line. Splits at a subtitle (`:` or ` - `), else before a small word (of, the, from, and…) |
 | `seasonEpisodeCount` | `number \| null` | Episodes in the season |
 | `seasonCount` | `number \| null` | Total seasons (`numberOfSeasons`) |
 | `episodeCount` | `number \| null` | Total episodes (`numberOfEpisodes`) |

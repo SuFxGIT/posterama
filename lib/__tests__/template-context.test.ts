@@ -487,3 +487,18 @@ describe("buildTemplateContext — seasonLabel", () => {
     expect(buildTemplateContext({ ...base, metadataOverrides: { seasonLabel: "Final Season" } }).seasonLabel).toBe("Final Season")
   })
 })
+
+describe("buildTemplateContext — seasonLabelWords and title lines", () => {
+  const base = { templateDir: TEMPLATE_DIR, collection: null, logoPath: null }
+  it("spells the season out", () => {
+    expect(buildTemplateContext({ ...base, mediaItem: BASE_ITEM, seasonNumber: 2 }).seasonLabelWords).toBe("Season Two")
+    expect(buildTemplateContext({ ...base, mediaItem: BASE_ITEM, seasonNumber: 21 }).seasonLabelWords).toBe("Season Twenty-One")
+    expect(buildTemplateContext({ ...base, mediaItem: BASE_ITEM, seasonNumber: 0 }).seasonLabelWords).toBe("Specials")
+  })
+  it("splits a long title, keeps a short one whole", () => {
+    const long = buildTemplateContext({ ...base, mediaItem: { ...BASE_ITEM, title: "Swept from the Sea" } })
+    expect([long.titleLine1, long.titleLine2]).toEqual(["Swept", "from the Sea"])
+    const short = buildTemplateContext({ ...base, mediaItem: BASE_ITEM })
+    expect([short.titleLine1, short.titleLine2]).toEqual(["The Bear", ""])
+  })
+})
