@@ -192,6 +192,7 @@ These are available inside every expression, condition, and `{{…}}` interpolat
 | `isSeason` | `boolean` | `true` when a season number was provided |
 | `seasonNumber` | `number \| null` | The selected season number |
 | `seasonName` | `string \| null` | Season name from TMDB |
+| `seasonLabel` | `string \| null` | `"Season 1"`, or `"Specials"` for season 0: what a season poster should say (TMDB names can be arc titles). Overridable in the editor |
 | `seasonEpisodeCount` | `number \| null` | Episodes in the season |
 | `seasonCount` | `number \| null` | Total seasons (`numberOfSeasons`) |
 | `episodeCount` | `number \| null` | Total episodes (`numberOfEpisodes`) |
@@ -307,9 +308,9 @@ variables:
     type: expr
     value: "'★ ' + voteAverageRounded|default('N/A')"
 
-  seasonLabel:
+  episodesLabel:
     type: expr
-    value: "isSeason ? 'Season ' + seasonNumber : ''"
+    value: "isSeason ? seasonEpisodeCount + ' EPISODES' : ''"
 ```
 
 ### `type: map` — map a context value to a string
@@ -646,7 +647,7 @@ description: "Adds season number as text below the logo"
 version: "1.0"
 
 variables:
-  seasonLabel:
+  ordinalLabel:
     type: expr
     value: "isSeason ? (seasonNumber|wordsOrdinal|upper) + ' SEASON' : ''"
 
@@ -671,7 +672,7 @@ steps:
       - "-composite"
 
   - name: "season-text"
-    condition: "isSeason && seasonLabel != ''"
+    condition: "isSeason && ordinalLabel != ''"
     args:
       - "-font"
       - "{{templateResources}}/fonts/CoreSansA65Bold.otf"
@@ -685,7 +686,7 @@ steps:
       - "south"
       - "-annotate"
       - "+0+155"
-      - "{{seasonLabel}}"
+      - "{{ordinalLabel}}"
 ```
 
 ---

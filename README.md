@@ -137,6 +137,10 @@ Run it as `99:100` on Unraid, so saved posters belong to `nobody:users`.
   or the current poster. Check the previews, then apply.
 - **Apply to a selection.** Click **Select**, tick titles (or **Select All Shown** after
   filtering), then **Apply Template…**.
+- **Season posters.** In a TV library, bulk apply can do **Show posters**, **Shows +
+  seasons** or **Seasons only**. Each aired season gets its own poster (its textless TMDB
+  season art, else the show's), and templates print `seasonLabel` on it: "Season 1",
+  "Specials". One season at a time: pick it in the editor's season menu.
 - **Undo.** Right-click a poster → **Restore Original Poster**.
 - **Follow progress.** Bulk jobs run in the background. **Activity** shows what is
   running and everything Posterama has changed.
