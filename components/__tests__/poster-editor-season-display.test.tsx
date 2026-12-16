@@ -1,21 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react"
 import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest"
-import { render, screen } from "@testing-library/react"
-
-// Mock shadcn Select so items render as plain HTML (no Radix portal or open-state needed)
-vi.mock("@/components/ui/select", () => ({
-  Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectTrigger: ({ children }: { children: React.ReactNode }) => (
-    <button role="combobox" aria-controls="select-content" aria-expanded={false}>{children}</button>
-  ),
-  SelectValue: () => null,
-  SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectItem: ({ children, value }: { children: React.ReactNode; value: string }) => (
-    <div role="option" aria-selected={false} data-value={value}>{children}</div>
-  ),
-}))
+import { fireEvent, render, screen } from "@testing-library/react"
 
 vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>()
@@ -101,69 +87,50 @@ beforeEach(() => {
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {})
 })
 
-describe("PosterEditorDialog — season dropdown display", () => {
-  it("shows 'Add Season 1 poster' when folderType=tv, info loaded, zero seasons", () => {
-    vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo([]), isLoading: false } as unknown as QueryResult)
-      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
+const one = (info: ReturnType<typeof buildInfo>) =>
+  vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) =>
+    (opts.queryKey[0] === "poster-info"
+      ? { data: info, isLoading: false, dataUpdatedAt: 1 }
+      : { data: undefined, isLoading: false }) as unknown as QueryResult) as unknown as typeof useQuery)
 
+describe("PosterEditorDialog — season tiles", () => {
+  it("offers the show poster and a Season 1 tile when folderType=tv and no seasons are known", () => {
+    one(buildInfo([]))
     render(<PosterEditorDialog {...baseProps} folderType="tv" />)
-
-    expect(screen.getByText("Add Season 1 poster")).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Show poster" })).toHaveAttribute("aria-checked", "true")
+    expect(screen.getByRole("radio", { name: /Season 1: no poster yet/ })).toBeInTheDocument()
   })
 
-  it("fills gap: shows 'Add Season 2 poster' when S1 and S3 exist", () => {
-    const seasons: Season[] = [
+  it("fills a gap and offers the next season after the last known one", () => {
+    one(buildInfo([
       { seasonNumber: 1, name: "Season 1", hasPoster: true, tmdbVerified: true },
       { seasonNumber: 3, name: "Season 3", hasPoster: true, tmdbVerified: true },
-    ]
-    vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as unknown as QueryResult)
-      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
-
+    ], "tv"))
     render(<PosterEditorDialog {...baseProps} />)
-
-    expect(screen.getByText("Add Season 2 poster")).toBeInTheDocument()
-    // Always appends next-season item after last known season
-    expect(screen.getByText("Add Season 4 poster")).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /Season 2: no poster yet/ })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /Season 4: no poster yet/ })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Season 3" })).toBeInTheDocument()
   })
 
-  it("shows TMDB badge on tmdbVerified seasons", () => {
-    const seasons: Season[] = [
-      { seasonNumber: 1, name: "Season 1", hasPoster: true, tmdbVerified: true },
-    ]
-    vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as unknown as QueryResult)
-      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
-
+  it("shows a season's current poster and its TMDB name, and says what's being edited", () => {
+    one(buildInfo([{ seasonNumber: 2, name: "The Swamp Arc", hasPoster: true, tmdbVerified: true }], "tv"))
     render(<PosterEditorDialog {...baseProps} />)
-
-    expect(screen.getByText("TMDB")).toBeInTheDocument()
+    const tile = () => screen.getByRole("radio", { name: "Season 2 · The Swamp Arc" })
+    expect(tile().querySelector("img")?.getAttribute("src")).toBe("/api/asset-folders/f1/thumb/The%20Wire%20(2002)/season/2?v=1")
+    fireEvent.click(tile())
+    expect(tile()).toHaveAttribute("aria-checked", "true")
+    expect(screen.getByText("Season 2 · The Swamp Arc")).toBeInTheDocument()
   })
 
-  it("does NOT show TMDB badge on disk-only seasons", () => {
-    const seasons: Season[] = [
-      { seasonNumber: 1, name: null, hasPoster: true, tmdbVerified: false },
-    ]
-    vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo(seasons, "tv"), isLoading: false } as unknown as QueryResult)
-      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
-
+  it("marks seasons that are only on disk", () => {
+    one(buildInfo([{ seasonNumber: 1, name: null, hasPoster: true, tmdbVerified: false }], "tv"))
     render(<PosterEditorDialog {...baseProps} />)
-
-    expect(screen.queryByText("TMDB")).not.toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Season 1 (not on TMDB)" })).toBeInTheDocument()
   })
 
-  it("season dropdown is absent when folderType is undefined and match is null", () => {
-    vi.mocked(useQuery)
-      .mockReturnValueOnce({ data: buildInfo([]), isLoading: false } as unknown as QueryResult)
-      .mockReturnValue({ data: undefined, isLoading: false } as unknown as QueryResult)
-
+  it("has no season tiles when folderType is undefined and match is null", () => {
+    one(buildInfo([]))
     render(<PosterEditorDialog {...baseProps} />)
-
-    // "Add Season N poster" text is unique to the season dropdown — absent means hasSeasonsForEditor is false.
-    // (Do NOT use queryByRole("combobox") — the template selector <Button role="combobox"> at line 586
-    //  of poster-editor-dialog.tsx is always in the DOM and would cause a false positive.)
-    expect(screen.queryByText(/Add Season \d+ poster/)).not.toBeInTheDocument()
+    expect(screen.queryByRole("radiogroup", { name: "Poster to edit" })).not.toBeInTheDocument()
   })
 })

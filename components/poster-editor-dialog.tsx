@@ -2,7 +2,7 @@
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useDropzone } from "react-dropzone"
-import { Ban, Check, CheckCircle2, ImageOff, SlidersHorizontal, Upload, X, XCircle } from "lucide-react"
+import { Ban, Check, ImageOff, SlidersHorizontal, Upload, X } from "lucide-react"
 import { TemplatePicker } from "@/components/template-picker"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -19,14 +19,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import type { TmdbImagesResponse } from "@/lib/tmdb-images"
 import { TMDB_THUMB_BASE, TMDB_THUMB_BASE_WIDE, TMDB_IMAGE_BASE } from "@/lib/constants"
@@ -34,6 +26,7 @@ import Cropper from "react-easy-crop"
 import type { Point, Area } from "react-easy-crop"
 import { usePosterLoading } from "@/components/poster-loading-context"
 import { ValueOverridesDialog } from "@/components/value-overrides-dialog"
+import { SeasonStrip, type SeasonStripItem } from "@/components/season-strip"
 import type { MetadataOverrides } from "@/lib/template-context"
 
 type EditorPhase = "idle" | "ready" | "generating" | "previewed" | "saving"
@@ -375,7 +368,7 @@ export function PosterEditorDialog({
     clearPreviewIfPreviewed()
   }, [selectedSeasonNumber, clearPreviewIfPreviewed])
 
-  // Sync season overrides when the dropdown changes.
+  // Sync season overrides when another season is picked.
   // Deliberately overwrites seasonName with the DB value for the new season.
   // Users can re-open Value overrides to customise seasonName after changing season.
   React.useEffect(() => {
@@ -411,7 +404,7 @@ export function PosterEditorDialog({
         ? `${TMDB_IMAGE_BASE}${selectedImage.path}`
         : selectedImage.blobUrl
 
-  const { data: info } = useQuery<PosterInfoResponse>({
+  const { data: info, dataUpdatedAt: infoUpdatedAt } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
     queryFn: async () => {
       const res = await fetch(`/api/asset-folders/${folderId}/posters/${encodedTitle}/info`)
@@ -485,10 +478,7 @@ export function PosterEditorDialog({
     if (!hasSeasonsForEditor || !info) return []
 
     const existing = info.seasons
-    const items: Array<
-      | { type: "season"; seasonNumber: number; name: string | null; hasPoster: boolean; tmdbVerified: boolean }
-      | { type: "add"; seasonNumber: number }
-    > = []
+    const items: SeasonStripItem[] = []
 
     let prev = 0
     for (const s of existing) {
@@ -653,46 +643,15 @@ export function PosterEditorDialog({
             {/* Template selector */}
             <TemplatePicker value={selectedTemplateId} onChange={selectTemplate} allowNone />
 
-            {/* Season selector — TV only */}
+            {/* What's being edited: the show poster or a season's — TV only */}
             {hasSeasonsForEditor && (
-              <Select
-                value={selectedSeasonNumber === null ? "show" : String(selectedSeasonNumber)}
-                onValueChange={(v) =>
-                  setSelectedSeasonNumber(v === "show" ? null : Number(v))
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="show">Show poster</SelectItem>
-                    {seasonDisplayList.map((s) =>
-                      s.type === "season" ? (
-                        <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
-                          <span className="flex w-full items-center gap-1.5">
-                            {s.hasPoster ? (
-                              <CheckCircle2 className="size-3.5 text-green-500 shrink-0" />
-                            ) : (
-                              <XCircle className="size-3.5 text-destructive shrink-0" />
-                            )}
-                            {s.name ?? `Season ${s.seasonNumber}`}
-                            {s.tmdbVerified && (
-                              <Badge variant="secondary" className="ml-auto text-[10px]">TMDB</Badge>
-                            )}
-                          </span>
-                        </SelectItem>
-                      ) : (
-                        <SelectItem key={s.seasonNumber} value={String(s.seasonNumber)}>
-                          <span className="text-muted-foreground">
-                            Add Season {s.seasonNumber} poster
-                          </span>
-                        </SelectItem>
-                      )
-                    )}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <SeasonStrip
+                items={seasonDisplayList}
+                selected={selectedSeasonNumber}
+                onSelect={setSelectedSeasonNumber}
+                showThumbSrc={`/api/asset-folders/${folderId}/thumb/${encodedTitle}?v=${infoUpdatedAt}`}
+                seasonThumbSrc={(n) => `/api/asset-folders/${folderId}/thumb/${encodedTitle}/season/${n}?v=${infoUpdatedAt}`}
+              />
             )}
 
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "images" | "logos")}>
