@@ -43,7 +43,9 @@ export function SeasonStrip({
       <p className="text-xs text-muted-foreground">
         Editing <span className="font-medium text-foreground">{editingLabel(items, selected)}</span>
       </p>
-      <div role="radiogroup" aria-label="Poster to edit" className="flex gap-2 overflow-x-auto pb-1">
+      {/* Padding inside the scroller (cancelled by the negative margin) so the
+          selected tile's ring isn't clipped by overflow-x-auto */}
+      <div role="radiogroup" aria-label="Poster to edit" className="-m-1 flex gap-2 overflow-x-auto p-1 pb-1.5">
         <Tile label="Show" title="Show poster" selected={selected === null} onClick={() => onSelect(null)}>
           <Thumb src={showThumbSrc} />
         </Tile>
