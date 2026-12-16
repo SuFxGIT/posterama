@@ -186,7 +186,7 @@ export const activityLog = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     ts: integer("ts").notNull(),
-    kind: text("kind", { enum: ["templates", "posters", "tasks"] }).notNull(),
+    kind: text("kind", { enum: ["templates", "posters", "tasks", "housekeeping"] }).notNull(),
     level: text("level", { enum: ["info", "error"] }).notNull().default("info"),
     summary: text("summary").notNull(),
     trigger: text("trigger"),

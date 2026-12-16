@@ -21,6 +21,7 @@
   <Config Name="Config Path" Target="/config" Default="/mnt/user/appdata/posterama" Mode="rw" Description="Persistent data: database, thumbnails and templates." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/posterama</Config>
 
   <Config Name="Assets Path" Target="/assets" Default="/mnt/user" Mode="rw" Description="Root directory containing your media asset folders (poster files live here). You can register subfolders from within the app." Type="Path" Display="always" Required="true" Mask="false">/mnt/user</Config>
+  <Config Name="Trash Path" Target="/trash" Default="/mnt/user/asset-trash" Mode="rw" Description="Housekeeping moves unused asset folders here (kept 30 days, restorable). Must be outside the assets folder: Kometa searches several levels deep." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/asset-trash</Config>
 
   <Config Name="Timezone" Target="TZ" Default="UTC" Mode="" Description="IANA timezone for schedule timestamps. Examples: America/New_York, Europe/London, Australia/Sydney." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
 

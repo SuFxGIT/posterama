@@ -258,8 +258,10 @@ export default function AssetFoldersPage() {
               Create empty folders in &ldquo;{createTarget?.label}&rdquo;?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              A subfolder will be created for each title in the assigned Plex libraries that
-              doesn&apos;t already have one. Existing folders are not affected.
+              A subfolder will be created for each title and collection in the assigned Plex
+              libraries that doesn&apos;t already have one, named the way Kometa reads it. A title
+              whose folder exists under a slightly different name gets no second one. Existing
+              folders are not affected.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

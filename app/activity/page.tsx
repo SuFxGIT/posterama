@@ -19,6 +19,10 @@ const RESULT_STYLE: Record<NonNullable<ActivityItem["result"]>, string> = {
   restored: "text-sky-600 dark:text-sky-400",
   skipped: "text-muted-foreground",
   failed: "text-destructive",
+  trashed: "text-muted-foreground",
+  merged: "text-green-600 dark:text-green-400",
+  created: "text-green-600 dark:text-green-400",
+  deleted: "text-destructive",
 }
 
 function dayLabel(ts: number): string {

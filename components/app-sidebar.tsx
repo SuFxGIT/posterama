@@ -6,7 +6,7 @@ import { PosteramaLogo } from "@/components/posterama-logo"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import { useQuery } from "@tanstack/react-query"
-import { FolderOpen, Settings, Sun, Moon, Film, Tv, LibraryBig, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch, Activity, Users } from "lucide-react"
+import { FolderOpen, Settings, Sun, Moon, Film, Tv, LibraryBig, LayoutDashboard, Clock, Loader2, LayoutTemplate, GitBranch, Activity, Users, BrushCleaning } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -240,6 +240,18 @@ export function AppSidebar() {
                     {newCount > 99 ? "99+" : newCount}
                   </SidebarMenuBadge>
                 )}
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/housekeeping"}
+                  tooltip="Housekeeping"
+                >
+                  <Link href="/housekeeping">
+                    <BrushCleaning aria-hidden="true" />
+                    <span>Housekeeping</span>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton

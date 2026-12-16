@@ -11,9 +11,10 @@ import { syncAllTemplateRepos } from "@/lib/template-repos"
 import { setProgress, clearProgress } from "@/lib/progress"
 import { logger } from "@/lib/logger"
 import { recordActivity } from "@/lib/activity"
+import { createMissingAll, purgeTrashTask } from "@/lib/housekeeping/tasks"
 
 // Hourly checks that would flood the Activity log; they still log failures there.
-const QUIET_TASKS = new Set(["plex-recently-added"])
+const QUIET_TASKS = new Set(["plex-recently-added", "purge-asset-trash"])
 
 function taskLabel(id: string): string {
   return db.select({ label: scheduledTasks.label }).from(scheduledTasks).where(eq(scheduledTasks.id, id)).get()?.label ?? id
@@ -38,6 +39,8 @@ const TASK_HANDLERS: Record<
   "plex-recently-added":   (sig, onP) => plexRecentlyAddedSync(sig, onP),
   "plex-collection-sync":  (sig, onP) => plexCollectionSync(sig, onP),
   "repos-sync":            () => syncAllTemplateRepos(),
+  "create-asset-folders":  (sig, onP) => createMissingAll(sig, onP),
+  "purge-asset-trash":     () => purgeTrashTask(),
 }
 
 // Store both guard flag and jobs Map on global so they survive HMR module reloads.

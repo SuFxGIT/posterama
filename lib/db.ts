@@ -36,6 +36,8 @@ db.insert(scheduledTasks)
     { id: "plex-recently-added",   label: "Plex Recently Added",        enabled: 1, cronExpr: "0 * * * *"    },
     { id: "plex-collection-sync",  label: "Plex Collection Sync",       enabled: 1, cronExpr: "0 3 * * *"    },
     { id: "repos-sync",            label: "Sync Template Repositories", enabled: 0, cronExpr: "0 4 * * *"    },
+    { id: "create-asset-folders",  label: "Create Missing Asset Folders", enabled: 0, cronExpr: "30 3 * * *" },
+    { id: "purge-asset-trash",     label: "Empty Old Trash",            enabled: 1, cronExpr: "15 4 * * *"   },
   ])
   .onConflictDoNothing()
   .run()
@@ -48,7 +50,7 @@ db.update(scheduledTasks).set({ label: "Plex Recently Added" }).where(eq(schedul
 db.update(scheduledTasks).set({ label: "Plex Collection Sync" }).where(eq(scheduledTasks.id, "plex-collection-sync")).run()
 db.update(scheduledTasks).set({ label: "Sync Template Repositories" }).where(eq(scheduledTasks.id, "repos-sync")).run()
 
-// Normalize Folders was removed (folder housekeeping belongs to Assetory); drop its row on existing installs
+// Normalize Folders was removed (Housekeeping replaced it); drop its row on existing installs
 db.delete(scheduledTasks).where(eq(scheduledTasks.id, "normalize-folders")).run()
 
 export function getAssetFolderById(id: string) {

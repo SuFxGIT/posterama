@@ -1,12 +1,12 @@
 // lib/activity-types.ts — Activity log shapes, safe to import from client components.
 
-export type ActivityKind = "templates" | "posters" | "tasks"
+export type ActivityKind = "templates" | "posters" | "tasks" | "housekeeping"
 export type ActivityLevel = "info" | "error"
 
 /** One title an entry touched. `result` says what happened to it. */
 export type ActivityItem = {
   title: string
-  result?: "applied" | "skipped" | "failed" | "restored" | "saved"
+  result?: "applied" | "skipped" | "failed" | "restored" | "saved" | "trashed" | "merged" | "created" | "deleted"
   note?: string
 }
 
@@ -40,6 +40,7 @@ export const ACTIVITY_KINDS: { kind: ActivityKind; label: string; dot: string }[
   { kind: "templates", label: "Templates", dot: "bg-primary" },
   { kind: "posters", label: "Posters", dot: "bg-green-500" },
   { kind: "tasks", label: "Tasks", dot: "bg-sky-500" },
+  { kind: "housekeeping", label: "Housekeeping", dot: "bg-amber-500" },
 ]
 
 export function kindMeta(kind: ActivityKind) {

@@ -39,6 +39,11 @@ to Plex and TMDB.
   with thumbnails, and adds one in a click.
 - **Stay in sync.** Plex and TMDB matching, collection sync, recently added titles and a
   scheduler for every background task.
+- **Keep the asset folders tidy.** **Housekeeping** lists folders nothing uses: posters in a
+  folder Kometa doesn't read (merge them into the one it does), same-title duplicates,
+  empty leftovers and folders no Plex title matches. Trashed folders can be restored for
+  30 days. **Create Missing Asset Folders** makes an empty folder for every Plex title and
+  collection that has none, named the way Kometa reads it.
 
 ## Templates
 
@@ -142,6 +147,9 @@ Run it as `99:100` on Unraid, so saved posters belong to `nobody:users`.
   season art, else the show's), and templates print `seasonLabel` on it: "Season 1",
   "Specials". One season at a time: pick it in the editor's season menu.
 - **Undo.** Right-click a poster → **Restore Original Poster**.
+- **Tidy up.** **Housekeeping** → tick folders → **Merge** or **Move to trash**. Empty and
+  misplaced folders start ticked; folders holding posters are your call. Mount a trash
+  folder at `/trash` (outside the assets folder: Kometa searches several levels deep).
 - **Follow progress.** Bulk jobs run in the background. **Activity** shows what is
   running and everything Posterama has changed.
 

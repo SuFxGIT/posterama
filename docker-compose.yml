@@ -16,6 +16,8 @@ services:
       - /path/to/config:/config
       ## Required: your media asset folders (poster files live here)
       - /path/to/assets:/assets:rw
+      # Housekeeping's trash: outside the assets folder, which Kometa searches several levels deep
+      - /path/to/asset-trash:/trash:rw
     environment:
       # TZ: UTC          # IANA timezone for schedule timestamps (e.g. America/New_York, Europe/London)
       # LOG_LEVEL: info  # trace | debug | info | warn | error | fatal
