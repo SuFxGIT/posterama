@@ -69,5 +69,7 @@ export function seasonThumbCachePath(
 
 /** Matches a season poster filename for the given season number, including zero-padded variants (e.g. Season01.jpg). */
 export function seasonFileRe(seasonNumber: number): RegExp {
-  return new RegExp(`^Season0*${seasonNumber}\.`, "i")
+  // "\\." in the template string: a literal dot (a bare "\." became "." and matched any
+  // character, so season 0 also matched Season01.png and season 1 Season10.png)
+  return new RegExp(`^Season0*${seasonNumber}\\.`, "i")
 }
