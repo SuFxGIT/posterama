@@ -42,18 +42,19 @@ to Plex and TMDB.
 
 ## Templates
 
-16 ready-made, design-only templates live in
+15 ready-made, design-only templates live in
 [posterama/posterama-templates](https://github.com/posterama/posterama-templates). Add that repo
 under **Repositories** and they show up in every template picker.
 
 <p align="center">
-  <img src="docs/screenshots/templates-gallery.jpg" alt="All 16 default templates" width="900">
+  <img src="docs/screenshots/templates-gallery.jpg" alt="All 15 default templates" width="900">
 </p>
 
-The Collection template shows the collection's name or logo with the number of titles. A
+The Collection template shows the collection's name or logo with a COLLECTION label. A
 collection without a logo of its own borrows one from the film that carries its name. More
-packs, such as [DarkMatte Variations](https://github.com/SuFxGIT/darkmatte-variations), are
-one click away in the Community tab.
+packs, such as [DarkMatte Variations](https://github.com/SuFxGIT/darkmatte-variations) and
+[Musikmann Variations](https://github.com/SuFxGIT/musikmann-variations), are one click away in
+the Community tab.
 
 To make your own, click **Use this template** on the starter repo
 [SuFxGIT/posterama-templates](https://github.com/SuFxGIT/posterama-templates) and follow its
