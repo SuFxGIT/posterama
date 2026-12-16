@@ -7,7 +7,7 @@ import { join } from "path"
 import { findCandidates, type Candidate } from "@/lib/housekeeping/candidates"
 import { kometaFolderName, compact, baseTitle, looseName } from "@/lib/housekeeping/names"
 import { missingFolders, scanLibrary, usedFolders, plexFolderNames, collectionFolders, type PlexTitle } from "@/lib/housekeeping/match"
-import { listTrash, merge, moveToTrash, purgeExpired, restore, deleteForever } from "@/lib/housekeeping/trash"
+import { batchDates, listTrash, merge, moveToTrash, purgeExpired, restore, deleteForever } from "@/lib/housekeeping/trash"
 
 let root: string
 let assets: string
@@ -113,6 +113,10 @@ describe("findCandidates", () => {
 })
 
 describe("trash", () => {
+  it("reads calendar dates from the batch name", () => {
+    expect(batchDates("2026-12-17_020214")).toEqual(["2026-12-17", "2027-01-16"])
+    expect(batchDates("odd")).toBeNull()
+  })
   it("purges batches older than 30 days", () => {
     mkdirSync(join(trash, "2020-01-01_000000/Movies/Old"), { recursive: true })
     mkdirSync(join(trash, "2999-01-01_000000/Movies/New"), { recursive: true })

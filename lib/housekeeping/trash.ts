@@ -156,6 +156,18 @@ export type TrashItem = {
   bytes: number
   deletedAt: number
   expiresAt: number
+  /** Calendar dates read from the batch name ("2026-12-17"), free of timezone shifts. */
+  deletedOn: string
+  expiresOn: string
+}
+
+/** "2026-12-17_020214" -> ["2026-12-17", "2027-01-16"]; null for other names. */
+export function batchDates(name: string): [string, string] | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})_\d{6}$/.exec(name)
+  if (!m) return null
+  const day = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
+  return [iso(day), iso(day + RETENTION_DAYS * 86_400_000)]
 }
 
 /** Everything in the trash, newest batch first. */
@@ -188,8 +200,10 @@ export function listTrash(): TrashItem[] {
       }
       for (const f of folders.sort((a, z) => a.toLowerCase().localeCompare(z.toLowerCase()))) {
         const { files, bytes } = folderStats(join(bpath, lib, f))
-        out.push({ batch: b, lib: nfc(lib), folder: nfc(f), files, bytes, deletedAt: when,
-          expiresAt: when + RETENTION_DAYS * 86_400_000 })
+        const expiresAt = when + RETENTION_DAYS * 86_400_000
+        const [deletedOn, expiresOn] = batchDates(b)
+          ?? [new Date(when).toISOString().slice(0, 10), new Date(expiresAt).toISOString().slice(0, 10)]
+        out.push({ batch: b, lib: nfc(lib), folder: nfc(f), files, bytes, deletedAt: when, expiresAt, deletedOn, expiresOn })
       }
     }
   }

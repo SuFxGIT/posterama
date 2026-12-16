@@ -47,7 +47,7 @@ type CandidatesResponse = {
   trash: TrashInfo
 }
 
-type TrashItem = { batch: string; lib: string; folder: string; files: number; bytes: number; deletedAt: number; expiresAt: number }
+type TrashItem = { batch: string; lib: string; folder: string; files: number; bytes: number; deletedOn: string; expiresOn: string }
 
 const REASONS: { reason: Reason; label: string; hint: string }[] = [
   { reason: "misplaced", label: "Misplaced", hint: "The posters are in a folder Kometa doesn't read. Merging moves them into the one it does." },
@@ -68,8 +68,9 @@ function size(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`
 }
 
-function dateLabel(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+/** "2026-12-17" -> "Dec 17, 2026", as a calendar date (no timezone shift). */
+function dateLabel(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -345,9 +346,9 @@ function TrashTab() {
 
   if (isLoading) return <div className="flex flex-col gap-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>
 
-  const batches: { batch: string; deletedAt: number; expiresAt: number; items: TrashItem[] }[] = []
+  const batches: { batch: string; deletedOn: string; expiresOn: string; items: TrashItem[] }[] = []
   for (const t of items) {
-    if (batches.at(-1)?.batch !== t.batch) batches.push({ batch: t.batch, deletedAt: t.deletedAt, expiresAt: t.expiresAt, items: [] })
+    if (batches.at(-1)?.batch !== t.batch) batches.push({ batch: t.batch, deletedOn: t.deletedOn, expiresOn: t.expiresOn, items: [] })
     batches.at(-1)!.items.push(t)
   }
 
@@ -381,10 +382,10 @@ function TrashTab() {
                 }
                 return next
               })}
-              aria-label={`Select all trashed on ${dateLabel(b.deletedAt)}`}
+              aria-label={`Select all trashed on ${dateLabel(b.deletedOn)}`}
             />
-            <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">Trashed {dateLabel(b.deletedAt)}</h2>
-            <span className="ml-auto text-xs text-muted-foreground">deleted after {dateLabel(b.expiresAt)}</span>
+            <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">Trashed {dateLabel(b.deletedOn)}</h2>
+            <span className="ml-auto text-xs text-muted-foreground">deleted after {dateLabel(b.expiresOn)}</span>
           </div>
           <ul>
             {b.items.map((t) => (
