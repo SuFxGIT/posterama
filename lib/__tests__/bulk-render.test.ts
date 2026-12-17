@@ -34,6 +34,23 @@ describe("pickImages", () => {
 
 describe("logoMemberCandidates", () => {
   const m = (title: string, year: number | null) => ({ title, year })
+  it("ignores a trailing label in brackets", () => {
+    const d = [m("101 Dalmatians", 1996), m("102 Dalmatians", 2000)]
+    expect(logoMemberCandidates("101 Dalmatians (Live-Action)", d).map((x) => x.title)).toEqual(["101 Dalmatians"])
+    const apes = [m("Rise of the Planet of the Apes", 2011), m("Planet of the Apes", 1968), m("Beneath the Planet of the Apes", 1970)]
+    expect(logoMemberCandidates("Planet of the Apes (Original)", apes)[0].title).toBe("Planet of the Apes")
+  })
+  it("falls back to the oldest member for a TMDB franchise only", () => {
+    const bond = [m("Skyfall", 2012), m("Casino Royale", 2006), m("Dr. No", 1962)]
+    expect(logoMemberCandidates("James Bond", bond, { franchise: true }).map((x) => x.title))
+      .toEqual(["Dr. No", "Casino Royale", "Skyfall"])
+    expect(logoMemberCandidates("James Bond", bond)).toEqual([])
+    expect(logoMemberCandidates("A24", [m("Midsommar", 2019)], { franchise: false })).toEqual([])
+  })
+  it("prefers a name match over the franchise fallback", () => {
+    expect(logoMemberCandidates("Alien", [m("Prometheus", 2012), m("Alien", 1979)], { franchise: true })[0].title).toBe("Alien")
+  })
+
   it("prefers the member named like the collection, then members starting with it, oldest first", () => {
     const members = [m("Aliens", 1986), m("Alien: Covenant", 2017), m("Alien", 1979), m("Alien³", 1992)]
     expect(logoMemberCandidates("Alien Collection", members).map((x) => x.title))

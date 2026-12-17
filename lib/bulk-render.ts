@@ -77,23 +77,30 @@ const normName = (s: string) =>
 /**
  * Members whose title carries the collection's name, best logo source first: an exact
  * name ("Alien" → Alien), else titles that start with it, oldest first ("Harry Potter" →
- * Harry Potter and the Philosopher's Stone). Studio and list collections ("A24",
- * "Top IMDB Movies") match nothing, so they keep their text.
+ * Harry Potter and the Philosopher's Stone). A trailing label in brackets is ignored
+ * ("101 Dalmatians (Live-Action)" → 101 Dalmatians). When nothing carries the name and
+ * the collection is a TMDB franchise ("James Bond", "Jump Street"), every member is a
+ * candidate, oldest first. Studio and list collections ("A24", "Top IMDB Movies") have
+ * no TMDB collection and match nothing, so they keep their text.
  */
 export function logoMemberCandidates<T extends { title: string; year: number | null }>(
   collectionTitle: string,
   members: T[],
+  opts: { franchise?: boolean } = {},
 ): T[] {
-  const name = normName(collectionTitle)
-  if (!name) return []
   const oldestFirst = (a: T, b: T) => (a.year ?? 9999) - (b.year ?? 9999)
-  const exact = members.filter((m) => normName(m.title) === name).sort(oldestFirst)
-  const prefixed = members.filter((m) => normName(m.title).startsWith(name + " ")).sort(oldestFirst)
-  return [...exact, ...prefixed]
+  const full = normName(collectionTitle)
+  const bare = normName(collectionTitle.replace(/\s*\([^()]*\)\s*$/, ""))
+  for (const name of [...new Set([full, bare])].filter(Boolean)) {
+    const exact = members.filter((m) => normName(m.title) === name).sort(oldestFirst)
+    const prefixed = members.filter((m) => normName(m.title).startsWith(name + " ")).sort(oldestFirst)
+    if (exact.length || prefixed.length) return [...exact, ...prefixed]
+  }
+  return opts.franchise ? [...members].sort(oldestFirst) : []
 }
 
-/** TMDB has no collection logos: borrow one from a member that carries the collection's name. */
-async function collectionLogo(collection: PlexCollection, apiKey: string): Promise<string | null> {
+/** TMDB has no collection logos: borrow one from a member (see logoMemberCandidates). */
+async function collectionLogo(collection: PlexCollection, apiKey: string, franchise: boolean): Promise<string | null> {
   const members = db
     .select({
       title: collectionMembers.memberTitle,
@@ -110,7 +117,7 @@ async function collectionLogo(collection: PlexCollection, apiKey: string): Promi
     .all()
     .filter((m): m is { title: string; tmdbId: number; mediaType: "movie" | "tv"; year: number | null } =>
       m.tmdbId != null && (m.mediaType === "movie" || m.mediaType === "tv"))
-  for (const m of logoMemberCandidates(collection.title, members).slice(0, MEMBER_TRIES)) {
+  for (const m of logoMemberCandidates(collection.title, members, { franchise }).slice(0, MEMBER_TRIES)) {
     try {
       const logo = pickImages(await fetchTmdbImages(m.mediaType, m.tmdbId, apiKey)).logo
       if (logo) return logo
@@ -180,7 +187,7 @@ export async function renderForTitle(opts: {
     picked.poster = await memberPoster(ctx.collection, apiKey)
   }
   if (apiKey && ctx.collection && withLogo && !picked.logo) {
-    picked.logo = await collectionLogo(ctx.collection, apiKey)
+    picked.logo = await collectionLogo(ctx.collection, apiKey, collectionTmdbId != null)
   }
   // A season starts from its own textless poster; without one, the show's.
   if (isSeason && apiKey && startFrom === "tmdb" && ctx.match?.mediaType === "tv") {
