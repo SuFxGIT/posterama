@@ -10,6 +10,7 @@ import { THUMBS_DIR, PREVIEW_FILE_PREFIX, UPLOAD_FILE_PREFIX } from "@/lib/const
 import { TEMPLATE_ID_REGEX } from "@/lib/template-loader"
 import { posterComposite, type ImageSource } from "@/lib/poster-composite"
 import { logger } from "@/lib/logger"
+import { findCollectionLogo } from "@/lib/collection-logos"
 
 const imageSourceSchema = z.discriminatedUnion("source", [
   z.object({
@@ -28,7 +29,8 @@ const imageSourceSchema = z.discriminatedUnion("source", [
 const bodySchema = z
   .object({
     image: imageSourceSchema,
-    logo: imageSourceSchema.optional(),
+    // "collection": the collection's own file in collection-logos, resolved here from the title
+    logo: z.union([imageSourceSchema, z.object({ source: z.literal("collection") })]).optional(),
     title: z.string().optional(),
     templateId: z.string().regex(TEMPLATE_ID_REGEX).optional(),
     seasonNumber: z.number().int().min(0).optional(),
@@ -77,6 +79,16 @@ export async function POST(
     ? resolveRenderContext(id, title)
     : { mediaItem: null, collection: null, collectionMemberCount: null }
 
+  let logoSource: ImageSource | undefined
+  if (logo?.source === "collection") {
+    const own = title ? resolveRenderContext(id, title).collection : null
+    const path = own ? findCollectionLogo(own.title) : null
+    if (!path) return NextResponse.json({ error: "This collection has no logo file" }, { status: 400 })
+    logoSource = { kind: "file", path }
+  } else if (logo) {
+    logoSource = toImageSource(logo)
+  }
+
   const previewKey = PREVIEW_FILE_PREFIX + nanoid(10)
   const outPath = join(THUMBS_DIR, previewKey + ".png")
   const t0 = Date.now()
@@ -85,7 +97,7 @@ export async function POST(
   try {
     await posterComposite({
       image: toImageSource(image),
-      logo: logo ? toImageSource(logo) : undefined,
+      logo: logoSource,
       outPath,
       templateId,
       mediaItem,

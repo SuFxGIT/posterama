@@ -8,6 +8,7 @@ import { sanitizeTitlePath } from "@/lib/api-utils"
 import { logger } from "@/lib/logger"
 import { SEASON_FILE_RE } from "@/lib/posters"
 import { readdirSync } from "fs"
+import { findCollectionLogo } from "@/lib/collection-logos"
 
 export async function GET(
   _request: Request,
@@ -191,6 +192,8 @@ export async function GET(
         ? {
             id: collectionRow.id,
             tmdbId: collectionRow.tmdbId ?? null,
+            // same rule as the editor preview: a matched title is not treated as a collection
+            hasLogo: !matchRow && findCollectionLogo(collectionRow.title) !== null,
             name: collectionName,
             overview: collectionOverview,
             members: processedMembers,

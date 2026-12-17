@@ -36,6 +36,10 @@ vi.mock("@/lib/api-utils", () => ({
   sanitizeTitlePath: vi.fn(),
 }))
 
+vi.mock("@/lib/collection-logos", () => ({
+  findCollectionLogo: vi.fn(),
+}))
+
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }))
@@ -47,6 +51,7 @@ vi.mock("@/lib/logger", () => ({
 import { readdirSync } from "fs"
 import { db, getAssetFolderById } from "@/lib/db"
 import { sanitizeTitlePath } from "@/lib/api-utils"
+import { findCollectionLogo } from "@/lib/collection-logos"
 import { GET } from "../route"
 
 const FOLDER = { id: "f1", path: "/media/tv", label: "TV", type: "tv" }
@@ -176,5 +181,44 @@ describe("GET /api/asset-folders/[id]/posters/[title]/info — season detection"
     expect(seasons).toHaveLength(2)
     expect(seasons[0].seasonNumber).toBe(1)
     expect(seasons[1].seasonNumber).toBe(3)
+  })
+})
+
+describe("GET …/info — collection logo", () => {
+  type CollectionBody = { collection: { hasLogo: boolean } | null }
+  const COLLECTION = { id: "c1", tmdbId: null, title: "Daily Trending", summary: null }
+
+  function mockDb(match: unknown) {
+    vi.mocked(db.select).mockReset()
+    vi.mocked(db.select)
+      .mockReturnValueOnce(makeChain(match, []) as unknown as SelectResult)        // posterMatches
+      .mockReturnValueOnce(makeChain(COLLECTION, []) as unknown as SelectResult)   // plexCollections
+    if (match) vi.mocked(db.select).mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult) // mediaItems
+    vi.mocked(db.select)
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)         // seasonPosterStates
+      .mockReturnValueOnce(makeChain(null, []) as unknown as SelectResult)         // collectionMembers
+  }
+
+  it("hasLogo is true when the collection has its own logo file", async () => {
+    mockDb(null)
+    vi.mocked(findCollectionLogo).mockReturnValue("/logos/Daily Trending.png")
+
+    const body = unwrap<CollectionBody>(await callGet())._data
+    expect(body.collection?.hasLogo).toBe(true)
+    expect(findCollectionLogo).toHaveBeenCalledWith("Daily Trending")
+  })
+
+  it("hasLogo is false without a logo file", async () => {
+    mockDb(null)
+    vi.mocked(findCollectionLogo).mockReturnValue(null)
+
+    expect(unwrap<CollectionBody>(await callGet())._data.collection?.hasLogo).toBe(false)
+  })
+
+  it("hasLogo is false when the title is matched to media (the preview renders it as media)", async () => {
+    mockDb({ tmdbId: 1, mediaType: "movie", matchSource: "auto", matchedAt: 0 })
+    vi.mocked(findCollectionLogo).mockReturnValue("/logos/Daily Trending.png")
+
+    expect(unwrap<CollectionBody>(await callGet())._data.collection?.hasLogo).toBe(false)
   })
 })

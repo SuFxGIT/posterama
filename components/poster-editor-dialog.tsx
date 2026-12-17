@@ -45,7 +45,7 @@ type PosterInfoResponse = {
     matchSource: string | null
     matchedAt: number
   } | null
-  collection: { id: string; tmdbId: number | null } | null
+  collection: { id: string; tmdbId: number | null; hasLogo: boolean } | null
   media: {
     title: string
     originalTitle: string | null
@@ -210,7 +210,30 @@ function NoneCard({ isSelected, onSelect }: NoneCardProps) {
   )
 }
 
-function toPayloadImage(sel: SelectedImage): { source: "tmdb"; path: string } | { source: "upload"; uploadKey: string } {
+/** A logo choice: an image, or the collection's own file in collection-logos. */
+type SelectedLogo = SelectedImage | { source: "collection" }
+
+function CollectionLogoCard({ src, isSelected, onSelect }: { src: string; isSelected: boolean; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Collection logo"
+      aria-pressed={isSelected}
+      onClick={onSelect}
+      className={cn(
+        "aspect-[2/3] rounded-none overflow-hidden ring-2 bg-muted/50 transition-all flex flex-col",
+        isSelected ? "ring-primary" : "ring-transparent hover:ring-muted-foreground"
+      )}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} className="w-full flex-1 min-h-0 object-contain p-1" alt="" />
+      <span className="text-[10px] text-muted-foreground text-center pb-1">Collection logo</span>
+    </button>
+  )
+}
+
+function toPayloadImage(sel: SelectedLogo): { source: "tmdb"; path: string } | { source: "upload"; uploadKey: string } | { source: "collection" } {
+  if (sel.source === "collection") return { source: "collection" }
   if (sel.source === "tmdb") return { source: "tmdb", path: sel.path }
   return { source: "upload", uploadKey: sel.uploadKey }
 }
@@ -225,7 +248,7 @@ export function PosterEditorDialog({
   const { refreshCard } = usePosterLoading()
   const queryClient = useQueryClient()
   const [selectedImage, setSelectedImage] = React.useState<SelectedImage | null>(null)
-  const [selectedLogo, setSelectedLogo] = React.useState<SelectedImage | null>(null)
+  const [selectedLogo, setSelectedLogo] = React.useState<SelectedLogo | null>(null)
   const [uploadingImage, setUploadingImage] = React.useState(false)
   const [uploadingLogo, setUploadingLogo] = React.useState(false)
   const [activeTab, setActiveTab] = React.useState<"images" | "logos">("images")
@@ -405,6 +428,8 @@ export function PosterEditorDialog({
         ? `${TMDB_IMAGE_BASE}${selectedImage.path}`
         : selectedImage.blobUrl
 
+  const collectionLogoUrl = `/api/asset-folders/${folderId}/posters/${encodedTitle}/collection-logo`
+
   const { data: info, dataUpdatedAt: infoUpdatedAt } = useQuery<PosterInfoResponse>({
     queryKey: ["poster-info", folderId, dirTitle],
     queryFn: async () => {
@@ -457,6 +482,15 @@ export function PosterEditorDialog({
     enabled: open && info?.match?.mediaType === "tv" && !info?.collection,
     staleTime: 30 * 60 * 1000,
   })
+
+  // A collection with its own logo file starts with it selected, once: the same logo
+  // bulk apply uses, so saving from the editor keeps it. Choosing another sticks.
+  const logoDefaulted = React.useRef(false)
+  React.useEffect(() => {
+    if (logoDefaulted.current || !info) return
+    logoDefaulted.current = true
+    if (info.collection?.hasLogo) setSelectedLogo((cur) => cur ?? { source: "collection" })
+  }, [info])
 
   const images = info?.collection
     ? collectionImages
@@ -735,7 +769,7 @@ export function PosterEditorDialog({
                     <>
                       <UploadCard
                         isUploading={uploadingLogo}
-                        selected={selectedLogo}
+                        selected={selectedLogo?.source === "collection" ? null : selectedLogo}
                         onUpload={(file) => void handleUpload(file, "logos")}
                       />
                       <NoneCard
@@ -747,6 +781,16 @@ export function PosterEditorDialog({
                           setSelectedLogo(null)
                         }}
                       />
+                      {info?.collection?.hasLogo && (
+                        <CollectionLogoCard
+                          src={collectionLogoUrl}
+                          isSelected={selectedLogo?.source === "collection"}
+                          onSelect={() => {
+                            if (selectedLogo?.source === "upload") URL.revokeObjectURL(selectedLogo.blobUrl)
+                            setSelectedLogo({ source: "collection" })
+                          }}
+                        />
+                      )}
                     </>
                   )}
 
