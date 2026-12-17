@@ -48,9 +48,13 @@ function templateLabel(templateId: string, name?: string): string {
   return name ?? templateId.split("/").pop() ?? templateId
 }
 
-function bulkSummary(j: JobState, template: string, heading: string): string {
+/** The job's template name when bulk apply runs without one. */
+export const NO_TEMPLATE = "no template"
+
+export function bulkSummary(j: JobState, template: string, heading: string): string {
   const done = j.applied + j.skipped + j.failed
-  const parts = [`Applied ${template} to ${j.applied} of ${j.total} poster${j.total === 1 ? "" : "s"} in ${heading}`]
+  const count = `${j.applied} of ${j.total} poster${j.total === 1 ? "" : "s"} in ${heading}`
+  const parts = [template === NO_TEMPLATE ? `Saved ${count} with no template` : `Applied ${template} to ${count}`]
   if (j.skipped) parts.push(`${j.skipped} skipped`)
   if (j.failed) parts.push(`${j.failed} failed`)
   if (j.stopping && done < j.total) parts.push(`stopped after ${done}`)

@@ -125,3 +125,15 @@ describe("startBulkApply", () => {
     expect(entry.items.map((i) => i.title).sort()).toEqual(["A (2000) · Season 3", "A (2000) · Specials"])
   })
 })
+
+describe("bulkSummary", () => {
+  const job = { applied: 4, skipped: 1, failed: 0, total: 5, stopping: false } as Parameters<typeof import("@/lib/jobs").bulkSummary>[0]
+  it("names the template", async () => {
+    const { bulkSummary } = await import("@/lib/jobs")
+    expect(bulkSummary(job, "Glow", "Movies")).toBe("Applied Glow to 4 of 5 posters in Movies, 1 skipped")
+  })
+  it("says no template when there was none", async () => {
+    const { bulkSummary, NO_TEMPLATE } = await import("@/lib/jobs")
+    expect(bulkSummary(job, NO_TEMPLATE, "Movies 4K")).toBe("Saved 4 of 5 posters in Movies 4K with no template, 1 skipped")
+  })
+})

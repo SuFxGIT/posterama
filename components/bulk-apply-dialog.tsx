@@ -100,7 +100,7 @@ export function BulkApplyDialog({
       queryFn: () => postJson<PreviewResponse>(`/api/asset-folders/${folderId}/bulk-apply`, {
         title: item.dirTitle, templateId, startFrom, withLogo, ...(seasonIndex !== undefined ? { seasonIndex } : {}),
       }),
-      enabled: open && !!templateId,
+      enabled: open,
       staleTime: Infinity,
       retry: false,
     })),
@@ -139,7 +139,7 @@ export function BulkApplyDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
-          <TemplatePicker value={templateId} onChange={setTemplateId} />
+          <TemplatePicker value={templateId} onChange={setTemplateId} allowNone />
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             {hasSeasons && (
@@ -172,7 +172,7 @@ export function BulkApplyDialog({
               </ToggleGroup>
             </div>
             <label className="flex items-center gap-2 text-xs">
-              <Checkbox checked={withLogo} onCheckedChange={(c) => setWithLogo(c === true)} />
+              <Checkbox checked={withLogo && !!templateId} disabled={!templateId} onCheckedChange={(c) => setWithLogo(c === true)} />
               Add TMDB logo
             </label>
           </div>
@@ -180,6 +180,7 @@ export function BulkApplyDialog({
             {startFrom === "tmdb"
               ? "Uses the best-rated textless TMDB poster; titles without one use their original poster."
               : "Uses the poster from before Posterama changed it, so templates never stack."}
+            {!templateId && " No template: the poster is saved as it is, with no logo or text."}
             {targets !== "posters" && " Each aired season gets its own poster (seasons without art start from the show's); the template adds the season label."}
           </p>
 
@@ -193,9 +194,7 @@ export function BulkApplyDialog({
               return (
                 <div key={`${item.dirTitle}:${seasonIndex ?? "poster"}`} className="flex flex-col gap-1 min-w-0">
                   <div className="aspect-[2/3] bg-muted flex items-center justify-center overflow-hidden">
-                    {!templateId ? (
-                      <span className="text-xs text-muted-foreground p-2 text-center">Choose a template to preview</span>
-                    ) : q.isLoading ? (
+                    {q.isLoading ? (
                       <Skeleton className="size-full" />
                     ) : q.data?.previewKey ? (
                       // Generated preview PNG served by the API; next/image adds nothing here.
@@ -223,7 +222,7 @@ export function BulkApplyDialog({
             Runs in the background — follow it in <Link href="/activity" className="underline underline-offset-2" onClick={() => onOpenChange(false)}>Activity</Link>.
           </p>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => void start()} disabled={!templateId || starting || items.length === 0}>
+          <Button onClick={() => void start()} disabled={starting || items.length === 0}>
             {starting ? "Starting…" : targets === "posters"
               ? `Apply to ${items.length} poster${items.length === 1 ? "" : "s"}`
               : `Apply to ${items.length} show${items.length === 1 ? "" : "s"}${targets === "both" ? " + seasons" : "' seasons"}`}

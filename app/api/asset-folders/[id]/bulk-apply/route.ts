@@ -16,7 +16,8 @@ import { logger } from "@/lib/logger"
 
 const bodySchema = z.object({
   title: z.string().min(1),
-  templateId: z.string().regex(TEMPLATE_ID_REGEX),
+  /** "" = no template: the base poster only, as it is. */
+  templateId: z.union([z.literal(""), z.string().regex(TEMPLATE_ID_REGEX)]),
   startFrom: z.enum(["tmdb", "original"]),
   withLogo: z.boolean(),
   /** Previews the show's nth season that bulk apply would render (0 = the first). */

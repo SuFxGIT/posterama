@@ -151,6 +151,7 @@ export async function renderForTitle(opts: {
   folder: AssetFolder
   dirTitle: string
   titleDir: string
+  /** "" = no template: the base poster only, without a logo. */
   templateId: string
   startFrom: StartFrom
   withLogo: boolean
@@ -158,7 +159,9 @@ export async function renderForTitle(opts: {
   /** Renders that season's poster instead of the title's. */
   seasonNumber?: number
 }): Promise<BulkRenderResult> {
-  const { folder, dirTitle, titleDir, templateId, startFrom, withLogo, outPath, seasonNumber } = opts
+  const { folder, dirTitle, titleDir, templateId, startFrom, outPath, seasonNumber } = opts
+  // No template has nowhere to put a logo.
+  const withLogo = opts.withLogo && !!templateId
   const isSeason = seasonNumber !== undefined
   const ctx = resolveRenderContext(folder.id, dirTitle)
   const apiKey = getSettings()?.tmdbApiKey ?? ""
@@ -225,7 +228,7 @@ export async function renderForTitle(opts: {
     image,
     logo,
     outPath,
-    templateId,
+    templateId: templateId || undefined,
     mediaItem: ctx.mediaItem,
     collection: ctx.collection,
     collectionMemberCount: ctx.collectionMemberCount,
