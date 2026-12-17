@@ -11,6 +11,7 @@ import { resolveRenderContext } from "@/lib/render-context"
 import { fetchTmdbImages, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { pickSeasonNumbers } from "@/lib/season-targets"
 import { logger } from "@/lib/logger"
+import { findCollectionLogo } from "@/lib/collection-logos"
 
 /** "tmdb": the best-voted textless TMDB poster; "original": the poster as it was before Posterama changed it. */
 export type StartFrom = "tmdb" | "original"
@@ -186,7 +187,9 @@ export async function renderForTitle(opts: {
   if (apiKey && ctx.collection && startFrom === "tmdb" && !picked.poster) {
     picked.poster = await memberPoster(ctx.collection, apiKey)
   }
-  if (apiKey && ctx.collection && withLogo && !picked.logo) {
+  // A logo file of the collection's own (collection-logos/<title>.png) wins over TMDB's.
+  const ownLogo = ctx.collection && withLogo ? findCollectionLogo(ctx.collection.title) : null
+  if (apiKey && ctx.collection && withLogo && !ownLogo && !picked.logo) {
     picked.logo = await collectionLogo(ctx.collection, apiKey, collectionTmdbId != null)
   }
   // A season starts from its own textless poster; without one, the show's.
@@ -214,7 +217,9 @@ export async function renderForTitle(opts: {
     base = "original"
   }
 
-  const logo: ImageSource | undefined = withLogo && picked.logo ? { kind: "tmdb", path: picked.logo } : undefined
+  const logo: ImageSource | undefined = ownLogo
+    ? { kind: "file", path: ownLogo }
+    : withLogo && picked.logo ? { kind: "tmdb", path: picked.logo } : undefined
 
   await posterComposite({
     image,
