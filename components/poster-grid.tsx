@@ -464,10 +464,11 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
           onOpenChange={(open) => { if (!open) setInfoDialogTitle(null) }}
           folderId={folderId}
           dirTitle={infoDialogTitle}
-          isMatched={matches[infoDialogTitle] !== undefined}
+          isMatched={matches[infoDialogTitle] !== undefined || collectionMatches[infoDialogTitle]?.tmdbId != null}
           thumbSrc={posters.find((p) => p.dirTitle === infoDialogTitle)?.thumbUrl}
-          onMatchClick={posters.find((p) => p.dirTitle === infoDialogTitle)?.isCollection ? undefined : () => {
-            setMatchDialogTitle(infoDialogTitle)
+          onMatchClick={() => {
+            if (posters.find((p) => p.dirTitle === infoDialogTitle)?.isCollection) setCollectionMatchTitle(infoDialogTitle)
+            else setMatchDialogTitle(infoDialogTitle)
             setInfoDialogTitle(null)
           }}
         />

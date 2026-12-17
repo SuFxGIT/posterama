@@ -118,8 +118,9 @@ export function PosterInfoDialog({
 
   const showSkeleton = isLoading
 
-  const isMatchedResolved = data ? data.match !== null : isMatched
-  const matchLabel = isMatchedResolved ? "Fix Match" : "Match"
+  // A collection is matched once it is linked to a TMDB collection.
+  const isMatchedResolved = data ? data.match !== null || data.collection?.tmdbId != null : isMatched
+  const matchLabel = isMatchedResolved ? "Fix Match" : data?.collection ? "Match Collection" : "Match"
 
   const missingSeasons = data?.seasons.filter((s) => !s.hasPoster) ?? []
   const hasSeasons = (data?.seasons.length ?? 0) > 0
@@ -211,6 +212,9 @@ export function PosterInfoDialog({
               <div className="flex-1 min-w-0">
                 {!data.match && !data.collection && (
                   <p className="text-sm text-muted-foreground mb-3">No TMDB match</p>
+                )}
+                {data.collection && data.collection.tmdbId == null && (
+                  <p className="text-sm text-muted-foreground mb-3">No TMDB collection match</p>
                 )}
 
                 {data.media && (

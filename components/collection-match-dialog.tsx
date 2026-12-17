@@ -88,8 +88,9 @@ export function CollectionMatchDialog({
         ? { tmdbId: currentMatch.tmdbId, title: dirTitle, posterPath: currentMatch.tmdbPosterPath ?? null }
         : null
     )
-    setPlexQuery("")
-    setTmdbQuery("")
+    // Start with the folder name searched, so results show straight away
+    setPlexQuery(dirTitle)
+    setTmdbQuery(dirTitle)
   }, [open, currentMatch, dirTitle])
 
   const { data: plexResults, isFetching: plexFetching } = useQuery({

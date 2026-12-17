@@ -1,7 +1,7 @@
 // lib/plex-collection-sync.ts — server-only
 import { mkdir } from "fs/promises"
 import { join } from "path"
-import { eq, and, notInArray } from "drizzle-orm"
+import { eq, and, notInArray, sql } from "drizzle-orm"
 import { nanoid } from "nanoid"
 import { db, getSettings } from "@/lib/db"
 import { assetFolders, plexCollections, collectionMembers, parsePlexKeys, type AssetFolder } from "@/lib/schema"
@@ -202,8 +202,11 @@ export async function plexCollectionSync(
             set: {
               plexRatingKey: ratingKey,
               summary: summary ?? null,
-              tmdbId: enriched?.tmdbId ?? null,
-              tmdbPosterPath: enriched?.tmdbPosterPath ?? null,
+              // An existing TMDB link (often a manual match) is kept; the automatic
+              // match only fills a collection that has none. SQLite evaluates every
+              // SET expression against the old row, so both columns read the old link.
+              tmdbId: sql`COALESCE(${plexCollections.tmdbId}, excluded.tmdb_id)`,
+              tmdbPosterPath: sql`CASE WHEN ${plexCollections.tmdbId} IS NULL THEN excluded.tmdb_poster_path ELSE ${plexCollections.tmdbPosterPath} END`,
               matchedAt: Date.now(),
             },
           })
