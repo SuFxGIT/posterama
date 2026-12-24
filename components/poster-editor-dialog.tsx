@@ -871,50 +871,57 @@ export function PosterEditorDialog({
           </div>
 
           {/* Right column — preview */}
-          <div className="flex flex-col gap-3 w-[30%] min-w-0">
+          <div className="flex flex-col gap-3 w-[30%] min-w-0 min-h-0">
             <p className="text-sm font-medium shrink-0">Preview</p>
-            <div className="relative aspect-[2/3] w-full overflow-hidden rounded-none bg-muted">
-              {previewUrl === null && originalImageError ? (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <ImageOff className="size-5 text-muted-foreground" aria-hidden="true" />
-                </div>
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previewUrl ?? originalImageUrl}
-                  className="w-full h-full object-cover"
-                  alt="Poster preview"
-                  onLoad={() => { if (previewUrl) setPreviewLoaded(true) }}
-                  onError={() => { if (!previewUrl) setOriginalImageError(true) }}
-                />
-              )}
-              {selectedImage !== null && (
-                <div
-                  className={cn(
-                    "absolute inset-0",
-                    ((phase === "previewed" && previewLoaded) || phase === "saving" || (phase === "generating" && previewUrl !== null)) && "invisible pointer-events-none",
-                  )}
-                >
-                  <Cropper
-                    image={cropperSrc!}
-                    crop={crop}
-                    zoom={zoom}
-                    aspect={2 / 3}
-                    maxZoom={5}
-                    onCropChange={setCrop}
-                    onZoomChange={setZoom}
-                    onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
-                    objectFit="vertical-cover"
-                    style={{ mediaStyle: { maxWidth: "none" } }}
-                    mediaProps={{ crossOrigin: "anonymous" }}
+            {/* The poster keeps its 2:3 shape at any window size: as wide as the column
+                when there is room, else as tall as the space left (short laptop screens) */}
+            <div className="flex-1 min-h-0 w-full" style={{ containerType: "size" }}>
+              <div
+                className="relative aspect-[2/3] mx-auto overflow-hidden rounded-none bg-muted"
+                style={{ width: "min(100cqw, calc(100cqh * 2 / 3))" }}
+              >
+                {previewUrl === null && originalImageError ? (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <ImageOff className="size-5 text-muted-foreground" aria-hidden="true" />
+                  </div>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewUrl ?? originalImageUrl}
+                    className="w-full h-full object-cover"
+                    alt="Poster preview"
+                    onLoad={() => { if (previewUrl) setPreviewLoaded(true) }}
+                    onError={() => { if (!previewUrl) setOriginalImageError(true) }}
                   />
-                </div>
-              )}
-              {phase === "generating" && (
-                <div className="absolute inset-0 flex items-center justify-center bg-background/60">
-                  <Spinner />
-                </div>
-              )}
+                )}
+                {selectedImage !== null && (
+                  <div
+                    className={cn(
+                      "absolute inset-0",
+                      ((phase === "previewed" && previewLoaded) || phase === "saving" || (phase === "generating" && previewUrl !== null)) && "invisible pointer-events-none",
+                    )}
+                  >
+                    <Cropper
+                      image={cropperSrc!}
+                      crop={crop}
+                      zoom={zoom}
+                      aspect={2 / 3}
+                      maxZoom={5}
+                      onCropChange={setCrop}
+                      onZoomChange={setZoom}
+                      onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
+                      objectFit="vertical-cover"
+                      style={{ mediaStyle: { maxWidth: "none" } }}
+                      mediaProps={{ crossOrigin: "anonymous" }}
+                    />
+                  </div>
+                )}
+                {phase === "generating" && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-background/60">
+                    <Spinner />
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
