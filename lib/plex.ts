@@ -46,6 +46,42 @@ function dirNameFromFile(file: string, folderType: "movie" | "tv"): string {
     : basename(dirname(dirname(file)))
 }
 
+type PlexSectionsResponse = {
+  MediaContainer?: { Directory?: Array<{ key?: string | number; Location?: Array<{ path?: string }> }> }
+}
+
+/** A library's root folders as Plex has them ("/data/media/tv"); [] when Plex does not say. */
+async function fetchSectionRoots(baseUrl: string, token: string, libraryKey: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${plexBase(baseUrl)}/library/sections`, {
+      headers: { "X-Plex-Token": token, Accept: "application/json" },
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!res.ok) return []
+    const data = (await res.json()) as PlexSectionsResponse
+    const section = data.MediaContainer?.Directory?.find((d) => String(d.key) === String(libraryKey))
+    return (section?.Location ?? []).map((l) => l.path).filter((p): p is string => !!p)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * A show's folder from one of its episode files. Episodes can sit straight in the show
+ * folder (no season folders) or deeper than the season folder (release subfolders), so
+ * the show's folder is the first one under the library root. Without a known root it
+ * falls back to the season folder's parent. A file straight in the root has no show folder.
+ */
+export function showDirFromFile(file: string, roots: string[]): string | null {
+  const prefixes = roots.map((r) => r.replace(/\/+$/, "") + "/").sort((a, b) => b.length - a.length)
+  for (const prefix of prefixes) {
+    if (!file.startsWith(prefix)) continue
+    const parts = file.slice(prefix.length).split("/")
+    return parts.length > 1 && parts[0] ? parts[0] : null
+  }
+  return dirNameFromFile(file, "tv")
+}
+
 /** Low-level: fetches one page from /library/sections/{key}/all. */
 async function fetchPlexPage(
   baseUrl: string,
@@ -174,7 +210,7 @@ export async function fetchRecentlyAdded(
 
   // Pass 2 — fetch recently-added episodes (type=4) with addedAt filter.
   // Raw URL construction preserves the >>= operator (URLSearchParams would encode it).
-  const results: Array<{ dirName: string; guids: string[] }> = []
+  const episodes: Array<{ file: string; guids: string[] }> = []
   let offset = 0
 
   while (true) {
@@ -205,8 +241,6 @@ export async function fetchRecentlyAdded(
       const file = item.Media?.[0]?.Part?.[0]?.file
       if (!file) continue
 
-      const dirName = dirNameFromFile(file, "tv")
-
       // Resolve show-level TMDB GUID via grandparentRatingKey.
       // Do NOT fall back to episode-level GUIDs — episode TMDB IDs ≠ show TMDB IDs.
       const tmdbId = item.grandparentRatingKey
@@ -214,12 +248,20 @@ export async function fetchRecentlyAdded(
         : undefined
       const guids = tmdbId !== undefined ? [`tmdb://${tmdbId}`] : []
 
-      results.push({ dirName, guids })
+      episodes.push({ file, guids })
     }
 
     if (metadata.length < PAGE_SIZE) break
     offset += metadata.length
   }
+
+  // The show folder is read against the library root, so flat shows and release
+  // subfolders do not turn the library or a season folder into a "show".
+  const roots = episodes.length > 0 ? await fetchSectionRoots(baseUrl, token, libraryKey) : []
+  const results = episodes.flatMap(({ file, guids }) => {
+    const dirName = showDirFromFile(file, roots)
+    return dirName ? [{ dirName, guids }] : []
+  })
 
   // Deduplicate by show folder. addedAt:desc means first occurrence = most recent episode.
   const seen = new Set<string>()
@@ -398,6 +440,7 @@ export async function fetchPlexTmdbMap(
 
       // Pass 2 — fetch episode items (type=4).
       // One episode per show is sufficient; exit early once all shows are covered.
+      const showFiles: Array<{ file: string; tmdbId: number }> = []
       {
         let offset = 0
         let total = Infinity
@@ -414,9 +457,8 @@ export async function fetchPlexTmdbMap(
             if (!gpKey || !pendingRatingKeys.has(gpKey)) continue
             const file = item.Media?.[0]?.Part?.[0]?.file
             if (file) {
-              const dirName = dirNameFromFile(file, "tv")
               const tmdbId = ratingKeyMap.get(gpKey)
-              if (tmdbId !== undefined) map[dirName] = tmdbId
+              if (tmdbId !== undefined) showFiles.push({ file, tmdbId })
             }
             // Drain regardless of whether a file or tmdbId was found
             pendingRatingKeys.delete(gpKey)
@@ -425,6 +467,13 @@ export async function fetchPlexTmdbMap(
           offset += metadata.length
           if (metadata.length === 0) break
         }
+      }
+
+      // Show folders are read against the library root (flat shows, release subfolders)
+      const roots = showFiles.length > 0 ? await fetchSectionRoots(baseUrl, token, key) : []
+      for (const { file, tmdbId } of showFiles) {
+        const dirName = showDirFromFile(file, roots)
+        if (dirName) map[dirName] = tmdbId
       }
     }
   }

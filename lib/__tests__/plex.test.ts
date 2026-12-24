@@ -5,7 +5,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-import { fetchPagedItems, fetchPlexCollectionMembers, fetchPlexCollections, fetchPlexTmdbMap, fetchRecentlyAdded, plexBase } from "@/lib/plex"
+import { fetchPagedItems, fetchPlexCollectionMembers, fetchPlexCollections, fetchPlexTmdbMap, fetchRecentlyAdded, plexBase, showDirFromFile } from "@/lib/plex"
 
 type MockPage = { totalSize: number; Metadata: unknown[] }
 
@@ -191,8 +191,8 @@ describe("fetchPlexTmdbMap — tv", () => {
     const map = await fetchPlexTmdbMap("http://plex", "token", ["2"], "tv")
 
     expect(map).toEqual({ "Show A (2000)": 1396, "Show B (2001)": 1399 })
-    // Only 2 fetch calls: pass1 page1 + pass2 page1 (no pass2 page2)
-    expect(mockFetch).toHaveBeenCalledTimes(2)
+    // Only 2 page calls (the library-root lookup aside): pass1 page1 + pass2 page1 (no pass2 page2)
+    expect(mockFetch.mock.calls.filter(([u]) => String(u).includes("/all")).length).toBe(2)
   })
 
   it("skips a show with no tmdb GUID but still drains it from pending set", async () => {
@@ -226,7 +226,7 @@ describe("fetchPlexTmdbMap — tv", () => {
 
     // Show without GUID is not in map, but early-exit still works (only 2 calls)
     expect(map).toEqual({ "Breaking Bad (2008)": 1396 })
-    expect(mockFetch).toHaveBeenCalledTimes(2)
+    expect(mockFetch.mock.calls.filter(([u]) => String(u).includes("/all")).length).toBe(2)
   })
 })
 
@@ -386,5 +386,66 @@ describe("Plex base URL with a trailing slash", () => {
     const urls = mockFetch.mock.calls.map((c) => String(c[0]))
     expect(urls).toHaveLength(2)
     expect(urls.every((u) => u.startsWith("http://plex:32400/library/"))).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Show folders read against the library root
+// ---------------------------------------------------------------------------
+
+describe("showDirFromFile", () => {
+  const roots = ["/data/media/tv", "/data/media/tv 4k/"]
+
+  it("takes the first folder under the root for the usual Show/Season/episode layout", () => {
+    expect(showDirFromFile("/data/media/tv/Dexter (2006)/Season 1/S01E01.mkv", roots)).toBe("Dexter (2006)")
+  })
+
+  it("handles shows whose episodes sit straight in the show folder", () => {
+    expect(showDirFromFile("/data/media/anime/Belle and Sebastian (1981)/E01.mkv", ["/data/media/anime"])).toBe("Belle and Sebastian (1981)")
+  })
+
+  it("handles episodes in release subfolders below the season folder", () => {
+    expect(showDirFromFile(
+      "/data/media/tv/SpongeBob SquarePants (1999)/SpongeBob SquarePants - Season 12/SpongeBob.S12E20.1080p/S12E20.mkv",
+      roots,
+    )).toBe("SpongeBob SquarePants (1999)")
+  })
+
+  it("does not confuse a root with another root that starts the same way", () => {
+    expect(showDirFromFile("/data/media/tv 4k/Chernobyl (2019)/Season 1/E1.mkv", roots)).toBe("Chernobyl (2019)")
+  })
+
+  it("gives no show for a file straight in the root", () => {
+    expect(showDirFromFile("/data/media/tv/stray.mkv", roots)).toBeNull()
+  })
+
+  it("falls back to the season folder's parent when no root is known", () => {
+    expect(showDirFromFile("/TV/Breaking Bad (2008)/Season 1/S01E01.mkv", [])).toBe("Breaking Bad (2008)")
+  })
+})
+
+describe("fetchRecentlyAdded — tv, library root known", () => {
+  it("names flat shows and release subfolders after the show folder", async () => {
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith("/library/sections")) {
+        return { ok: true, json: async () => ({ MediaContainer: { Directory: [{ key: "16", Location: [{ path: "/data/media/anime" }] }] } }) }
+      }
+      const page = url.includes("type=2")
+        ? { totalSize: 2, Metadata: [{ ratingKey: "1", Guid: [{ id: "tmdb://10108" }] }, { ratingKey: "2", Guid: [{ id: "tmdb://387" }] }] }
+        : {
+            totalSize: 2,
+            Metadata: [
+              { grandparentRatingKey: "1", Media: [{ Part: [{ file: "/data/media/anime/Belle and Sebastian (1981)/E01.mkv" }] }] },
+              { grandparentRatingKey: "2", Media: [{ Part: [{ file: "/data/media/anime/SpongeBob (1999)/Season 12/rel/S12E20.mkv" }] }] },
+            ],
+          }
+      return { ok: true, json: async () => ({ MediaContainer: page }) }
+    })
+    vi.stubGlobal("fetch", mockFetch)
+
+    const result = await fetchRecentlyAdded("http://plex", "token", "16", 0, "tv")
+
+    expect(result.map((r) => r.dirName)).toEqual(["Belle and Sebastian (1981)", "SpongeBob (1999)"])
+    expect(result[0].guids).toEqual(["tmdb://10108"])
   })
 })
