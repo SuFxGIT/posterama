@@ -5,7 +5,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-import { fetchPagedItems, fetchPlexCollectionMembers, fetchPlexCollections, fetchPlexTmdbMap, fetchRecentlyAdded, plexBase, showDirFromFile } from "@/lib/plex"
+import { fetchPagedItems, fetchPlexCollectionMembers, fetchPlexCollections, fetchPlexTmdbMap, fetchRecentlyAdded, plexBase, plexFetch, showDirFromFile } from "@/lib/plex"
 
 type MockPage = { totalSize: number; Metadata: unknown[] }
 
@@ -447,5 +447,42 @@ describe("fetchRecentlyAdded — tv, library root known", () => {
 
     expect(result.map((r) => r.dirName)).toEqual(["Belle and Sebastian (1981)", "SpongeBob (1999)"])
     expect(result[0].guids).toEqual(["tmdb://10108"])
+  })
+})
+
+describe("plexFetch — a connection Plex just closed", () => {
+  it("retries once when the request fails before reaching Plex", async () => {
+    const ok = { ok: true, json: async () => ({}) }
+    const mockFetch = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new TypeError("fetch failed"), { cause: new Error("other side closed") }))
+      .mockResolvedValueOnce(ok)
+    vi.stubGlobal("fetch", mockFetch)
+    const res = await plexFetch("http://plex:32400/library/sections/5/all")
+    expect(res).toBe(ok)
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it("gives up after the second failure", async () => {
+    const mockFetch = vi.fn().mockRejectedValue(new TypeError("fetch failed"))
+    vi.stubGlobal("fetch", mockFetch)
+    await expect(plexFetch("http://plex:32400/library/sections")).rejects.toThrow("fetch failed")
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not retry a timeout", async () => {
+    const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" })
+    const mockFetch = vi.fn().mockRejectedValue(timeout)
+    vi.stubGlobal("fetch", mockFetch)
+    await expect(plexFetch("http://plex:32400/library/sections")).rejects.toThrow("timeout")
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("fetchPagedItems survives one dropped connection", async () => {
+    const mockFetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValue({ ok: true, json: async () => ({ MediaContainer: { totalSize: 0, Metadata: [] } }) })
+    vi.stubGlobal("fetch", mockFetch)
+    await expect(fetchPagedItems("http://plex:32400", "tok", "5", 0, 200, "movie")).resolves.toBeDefined()
+    expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 })

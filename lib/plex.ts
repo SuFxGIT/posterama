@@ -33,6 +33,25 @@ export function plexBase(url: string): string {
   return url.replace(/\/+$/, "")
 }
 
+/**
+ * fetch for Plex. Plex closes idle keep-alive connections, and a request that goes out
+ * on one it has just closed fails at once with "fetch failed" (nothing reaches Plex).
+ * Plex calls are reads, so a network failure like that is retried once on a fresh
+ * connection. Timeouts and aborts are not retried.
+ */
+export async function plexFetch(url: string | URL, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (err) {
+    const name = err instanceof Error ? err.name : ""
+    if (name === "AbortError" || name === "TimeoutError" || init.signal?.aborted) throw err
+    const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : undefined
+    logger.warn({ msg: "plex_fetch_retry", err: err instanceof Error ? err.message : String(err), cause })
+    await new Promise((r) => setTimeout(r, 250))
+    return fetch(url, init)
+  }
+}
+
 export function parseTmdbGuid(guids: string[]): number | null {
   const guid = guids.find((g) => g.startsWith("tmdb://"))
   if (!guid) return null
@@ -53,7 +72,7 @@ type PlexSectionsResponse = {
 /** A library's root folders as Plex has them ("/data/media/tv"); [] when Plex does not say. */
 async function fetchSectionRoots(baseUrl: string, token: string, libraryKey: string): Promise<string[]> {
   try {
-    const res = await fetch(`${plexBase(baseUrl)}/library/sections`, {
+    const res = await plexFetch(`${plexBase(baseUrl)}/library/sections`, {
       headers: { "X-Plex-Token": token, Accept: "application/json" },
       signal: AbortSignal.timeout(30000),
     })
@@ -98,7 +117,7 @@ async function fetchPlexPage(
   url.searchParams.set("X-Plex-Container-Size", String(pageSize))
 
   const t0 = Date.now()
-  const res = await fetch(url.toString(), {
+  const res = await plexFetch(url.toString(), {
     headers: { "X-Plex-Token": token, Accept: "application/json" },
     signal: AbortSignal.timeout(30000),
   })
@@ -175,7 +194,7 @@ export async function fetchRecentlyAdded(
       const url = `${baseUrl}/library/sections/${libraryKey}/all?${params.toString()}&addedAt>>=${sinceSeconds}`
 
       const t0movie = Date.now()
-    const res = await fetch(url, {
+    const res = await plexFetch(url, {
         headers: { "X-Plex-Token": token, Accept: "application/json" },
         signal: AbortSignal.timeout(30000),
       })
@@ -224,7 +243,7 @@ export async function fetchRecentlyAdded(
     const url = `${baseUrl}/library/sections/${libraryKey}/all?${params.toString()}&addedAt>>=${sinceSeconds}`
 
     const t0tv = Date.now()
-    const res = await fetch(url, {
+    const res = await plexFetch(url, {
       headers: { "X-Plex-Token": token, Accept: "application/json" },
       signal: AbortSignal.timeout(30000),
     })
@@ -328,7 +347,7 @@ export async function fetchPlexCollectionMembers(
     url.searchParams.set("X-Plex-Container-Size", String(PAGE_SIZE))
 
     const t0col = Date.now()
-    const res = await fetch(url.toString(), {
+    const res = await plexFetch(url.toString(), {
       headers: { "X-Plex-Token": token, Accept: "application/json" },
       signal: AbortSignal.timeout(30000),
     })

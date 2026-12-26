@@ -1,7 +1,7 @@
 // lib/housekeeping/plex-titles.ts — server-only. What Plex has for one asset folder's
 // libraries: every title with its media folder basenames, and every collection title.
 import { basename } from "path"
-import { fetchPlexCollections, plexBase } from "@/lib/plex"
+import { fetchPlexCollections, plexBase, plexFetch } from "@/lib/plex"
 import type { PlexTitle } from "./match"
 
 type Md = {
@@ -18,7 +18,7 @@ const META_CHUNK = 100
 async function plexGet(baseUrl: string, token: string, path: string, params: Record<string, string> = {}): Promise<Md[] & { total?: number }> {
   const url = new URL(`${baseUrl}${path}`)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
-  const res = await fetch(url, {
+  const res = await plexFetch(url, {
     headers: { "X-Plex-Token": token, Accept: "application/json" },
     signal: AbortSignal.timeout(60_000),
   })
