@@ -120,19 +120,23 @@ export function startBulkApply(opts: {
     const title = seasonNumber === undefined ? unit.title : seasonItemLabel(unit.title, seasonNumber)
     const sanitized = sanitizeTitlePath(encodeURIComponent(unit.title), folder.path)
     if (!sanitized.ok || !existsSync(sanitized.titleDir)) return { title, result: "skipped", note: "Folder not found" }
-    const outPath = join(THUMBS_DIR, PREVIEW_FILE_PREFIX + nanoid(10) + ".png")
+    const key = PREVIEW_FILE_PREFIX + nanoid(10)
+    const outPath = join(THUMBS_DIR, key + ".png")
+    const baseOut = join(THUMBS_DIR, key + ".base")
     try {
-      const r = await renderForTitle({ folder, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, templateId, startFrom, withLogo, outPath, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
-      savePoster({ folderId: folder.id, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, srcPath: outPath, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
+      const r = await renderForTitle({ folder, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, templateId, startFrom, withLogo, outPath, baseOut, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
+      savePoster({ folderId: folder.id, dirTitle: sanitized.decodedTitle, titleDir: sanitized.titleDir, srcPath: outPath, basePath: baseOut, ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
       if (seasonNumber !== undefined) markSeasonPoster(folder.id, sanitized.decodedTitle, seasonNumber)
-      return { title, result: "applied", note: r.base === "tmdb" ? "TMDB poster" : "original poster" }
+      return { title, result: "applied", note: r.base === "tmdb" ? "TMDB poster" : "current poster" }
     } catch (err) {
       if (err instanceof BulkSkip) return { title, result: "skipped", note: err.message }
       logger.error({ msg: "bulk_apply_failed", folderId: folder.id, title, templateId, err: err instanceof Error ? err.message : String(err) })
       return { title, result: "failed" }
     } finally {
-      if (existsSync(outPath)) {
-        try { unlinkSync(outPath) } catch { /* temp file; cleared with the thumbnail cache anyway */ }
+      for (const temp of [outPath, baseOut]) {
+        if (existsSync(temp)) {
+          try { unlinkSync(temp) } catch { /* temp file; cleared with the thumbnail cache anyway */ }
+        }
       }
     }
   }
@@ -154,7 +158,7 @@ export function startBulkApply(opts: {
       kind: "templates",
       summary: bulkSummary(job, template, heading),
       items: job.items,
-      trigger: `${startFrom === "tmdb" ? "clean TMDB poster" : "original poster"}${withLogo ? " + logo" : ""}${targets === "both" ? ", with seasons" : targets === "seasons" ? ", seasons only" : ""}`,
+      trigger: `${startFrom === "tmdb" ? "clean TMDB poster" : "current poster"}${withLogo ? " + logo" : ""}${targets === "both" ? ", with seasons" : targets === "seasons" ? ", seasons only" : ""}`,
       level: job.applied === 0 && job.failed > 0 ? "error" : "info",
     })
     logger.info({ msg: "bulk_apply_done", folderId: folder.id, templateId, applied: job.applied, skipped: job.skipped, failed: job.failed })

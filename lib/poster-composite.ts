@@ -1,7 +1,7 @@
 // lib/poster-composite.ts — server-only
 import { execFile as execFileCb } from "child_process"
 import { promisify } from "util"
-import { mkdtempSync, rmSync, writeFileSync } from "fs"
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "fs"
 import sharp from "sharp"
 import { join, sep } from "path"
 import { THUMBS_DIR, TMDB_IMAGE_BASE, UPLOAD_FILE_PREFIX, TEMPLATES_DIR } from "@/lib/constants"
@@ -21,6 +21,8 @@ export type ImageSource =
 export type CompositeParams = {
   image: ImageSource
   logo?: ImageSource
+  /** When set, the base image (before the template) is copied here too. */
+  baseOut?: string
   outPath: string
   templateId?: string
   mediaItem?: MediaItem | null
@@ -84,7 +86,7 @@ async function resolveImage(source: ImageSource, downloadPath: string): Promise<
 
 export async function posterComposite(params: CompositeParams): Promise<void> {
   const {
-    image, logo, outPath,
+    image, logo, outPath, baseOut,
     templateId, mediaItem, collection, seasonNumber, stepOverrides, collectionMemberCount,
     fallbackMediaType, metadataOverrides,
   } = params
@@ -94,6 +96,7 @@ export async function posterComposite(params: CompositeParams): Promise<void> {
   try {
     // Resolve base image
     const basePath = await resolveImage(image, join(tempDir, "base.jpg"))
+    if (baseOut) copyFileSync(basePath, baseOut)
     const logoPath = logo ? await resolveImage(logo, join(tempDir, "logo.png")) : undefined
 
     let args: string[]

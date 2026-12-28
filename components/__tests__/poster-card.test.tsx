@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { PosterCard } from "../poster-card"
 import * as React from "react"
@@ -78,5 +78,18 @@ describe("PosterCard — isRefreshing", () => {
     const skeletons = container.querySelectorAll("[data-slot='skeleton']")
     const imgSkeleton = skeletons[0] as HTMLElement
     expect(imgSkeleton.style.height).toBe("300px")
+  })
+})
+
+describe("PosterCard — selecting", () => {
+  it("toggles once per click and ignores the second click of a double-click", () => {
+    const onToggleSelect = vi.fn()
+    const { container } = render(<PosterCard {...baseProps} selectable onToggleSelect={onToggleSelect} />, { wrapper })
+    const poster = container.querySelector(".cursor-pointer") as HTMLElement
+    fireEvent.click(poster, { detail: 1 })
+    fireEvent.click(poster, { detail: 2 })
+    expect(onToggleSelect).toHaveBeenCalledTimes(1)
+    fireEvent.click(poster, { detail: 1 })
+    expect(onToggleSelect).toHaveBeenCalledTimes(2)
   })
 })

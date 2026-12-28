@@ -14,6 +14,9 @@ export const TEMPLATES_REPOS_DIR = join(TEMPLATES_DIR, "repos")
 // First-seen copy of every poster Posterama overwrites, so changes can be undone
 // and templates are re-applied to the original instead of stacking.
 export const ORIGINALS_DIR = process.env.ORIGINALS_PATH ?? "/config/originals"
+// The clean image (before the template) behind each poster Posterama saved, so a new
+// template can start from the current poster's own image instead of stacking on it.
+export const BASES_DIR = process.env.BASES_PATH ?? "/config/bases"
 // Logos for collections TMDB has none for (studios, charts, Kometa lists): <title>.png,
 // used by bulk apply in place of the borrowed member logo.
 export const COLLECTION_LOGOS_DIR = process.env.COLLECTION_LOGOS_PATH ?? "/config/collection-logos"

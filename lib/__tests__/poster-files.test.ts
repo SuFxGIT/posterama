@@ -12,6 +12,7 @@ async function load() {
   vi.resetModules()
   vi.stubEnv("ORIGINALS_PATH", join(root, "originals"))
   vi.stubEnv("THUMBS_PATH", join(root, "thumbs"))
+  vi.stubEnv("BASES_PATH", join(root, "bases"))
   return import("@/lib/poster-files")
 }
 
@@ -70,5 +71,37 @@ describe("poster-files", () => {
     expect(readFileSync(join(titleDir, "poster.jpg"), "utf8")).toBe("original")
     expect(readFileSync(join(titleDir, "Season01.jpg"), "utf8")).toBe("season original")
     expect(findOriginalPoster("f", "Movie (2020)")).toBeNull()
+  })
+
+  it("keeps the clean image a poster was made from, per slot, and replaces it on the next save", async () => {
+    const { savePoster, findBasePoster } = await load()
+    const jpg = join(root, "base.jpg")
+    writeFileSync(jpg, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]))
+    savePoster({ folderId: "f", dirTitle: "Movie (2020)", titleDir, srcPath: src, basePath: jpg })
+    expect(findBasePoster("f", "Movie (2020)")).toMatch(/poster\.jpg$/)
+    expect(findBasePoster("f", "Movie (2020)", 1)).toBeNull()
+
+    const png = join(root, "base2")
+    writeFileSync(png, Buffer.concat([Buffer.from([0x89]), Buffer.from("PNG\r\n")]))
+    savePoster({ folderId: "f", dirTitle: "Movie (2020)", titleDir, srcPath: src, basePath: png })
+    expect(findBasePoster("f", "Movie (2020)")).toMatch(/poster\.png$/)
+    expect(readdirSync(join(root, "bases", "f", "Movie (2020)"))).toEqual(["poster.png"])
+
+    savePoster({ folderId: "f", dirTitle: "Movie (2020)", titleDir, srcPath: src, basePath: jpg, seasonNumber: 2 })
+    expect(findBasePoster("f", "Movie (2020)", 2)).toMatch(/Season02\.jpg$/)
+  })
+
+  it("forgets the base when a poster is saved without one, and when originals are restored", async () => {
+    const { savePoster, findBasePoster, restoreOriginals } = await load()
+    const jpg = join(root, "base.jpg")
+    writeFileSync(jpg, Buffer.from([0xff, 0xd8, 0xff]))
+    writeFileSync(join(titleDir, "poster.jpg"), "original")
+    savePoster({ folderId: "f", dirTitle: "Movie (2020)", titleDir, srcPath: src, basePath: jpg })
+    savePoster({ folderId: "f", dirTitle: "Movie (2020)", titleDir, srcPath: src })
+    expect(findBasePoster("f", "Movie (2020)")).toBeNull()
+
+    savePoster({ folderId: "f", dirTitle: "Movie (2020)", titleDir, srcPath: src, basePath: jpg })
+    restoreOriginals({ folderId: "f", dirTitle: "Movie (2020)", titleDir })
+    expect(findBasePoster("f", "Movie (2020)")).toBeNull()
   })
 })

@@ -6,19 +6,22 @@ import { collectionMembers, mediaItems, plexCollections } from "@/lib/schema"
 import { db, getSettings } from "@/lib/db"
 import { findBestCollectionMatch } from "@/lib/tmdb"
 import { posterComposite, type ImageSource } from "@/lib/poster-composite"
-import { findOriginalPoster, findOriginalSeasonPoster, findPosterFile, findSeasonFile, seasonFilesOnDisk } from "@/lib/poster-files"
+import { findBasePoster, findOriginalPoster, findOriginalSeasonPoster, findPosterFile, findSeasonFile, seasonFilesOnDisk } from "@/lib/poster-files"
 import { resolveRenderContext } from "@/lib/render-context"
 import { fetchTmdbImages, type TmdbImagesResponse } from "@/lib/tmdb-images"
 import { pickSeasonNumbers } from "@/lib/season-targets"
 import { logger } from "@/lib/logger"
 import { findCollectionLogo } from "@/lib/collection-logos"
 
-/** "tmdb": the best-voted textless TMDB poster; "original": the poster as it was before Posterama changed it. */
-export type StartFrom = "tmdb" | "original"
+/**
+ * "tmdb": the best-voted textless TMDB poster; "current": the clean image behind the
+ * current poster (the one it was last saved from), so a new template replaces the old one.
+ */
+export type StartFrom = "tmdb" | "current"
 
 export type BulkRenderResult = {
-  /** What the base image actually was ("original" also covers an untouched current poster). */
-  base: "tmdb" | "original"
+  /** What the base image actually was. */
+  base: "tmdb" | "current"
   logo: boolean
 }
 
@@ -156,10 +159,12 @@ export async function renderForTitle(opts: {
   startFrom: StartFrom
   withLogo: boolean
   outPath: string
+  /** When set, the base image is copied here too (for savePoster's basePath). */
+  baseOut?: string
   /** Renders that season's poster instead of the title's. */
   seasonNumber?: number
 }): Promise<BulkRenderResult> {
-  const { folder, dirTitle, titleDir, templateId, startFrom, outPath, seasonNumber } = opts
+  const { folder, dirTitle, titleDir, templateId, startFrom, outPath, baseOut, seasonNumber } = opts
   // No template has nowhere to put a logo.
   const withLogo = opts.withLogo && !!templateId
   const isSeason = seasonNumber !== undefined
@@ -204,7 +209,9 @@ export async function renderForTitle(opts: {
     }
   }
 
-  // Base image: textless TMDB poster when asked and available, else the original poster
+  // Base image: textless TMDB poster when asked and available, else the current poster's
+  // clean image. Posters saved before bases were kept fall back to the pre-Posterama
+  // original, and a poster Posterama never touched is used as it is.
   let image: ImageSource
   let base: BulkRenderResult["base"]
   if (startFrom === "tmdb" && picked.poster) {
@@ -213,11 +220,11 @@ export async function renderForTitle(opts: {
   } else {
     // A season without a poster of its own starts from the show's.
     const file = (isSeason
-      ? findOriginalSeasonPoster(folder.id, dirTitle, seasonNumber) ?? findSeasonFile(titleDir, seasonNumber)
-      : null) ?? findOriginalPoster(folder.id, dirTitle) ?? findPosterFile(titleDir)
+      ? findBasePoster(folder.id, dirTitle, seasonNumber) ?? findOriginalSeasonPoster(folder.id, dirTitle, seasonNumber) ?? findSeasonFile(titleDir, seasonNumber)
+      : null) ?? findBasePoster(folder.id, dirTitle) ?? findOriginalPoster(folder.id, dirTitle) ?? findPosterFile(titleDir)
     if (!file) throw new BulkSkip(startFrom === "tmdb" ? "No textless TMDB poster and no poster on disk" : "No poster on disk")
     image = { kind: "file", path: file }
-    base = "original"
+    base = "current"
   }
 
   const logo: ImageSource | undefined = ownLogo
@@ -228,6 +235,7 @@ export async function renderForTitle(opts: {
     image,
     logo,
     outPath,
+    baseOut,
     templateId: templateId || undefined,
     mediaItem: ctx.mediaItem,
     collection: ctx.collection,

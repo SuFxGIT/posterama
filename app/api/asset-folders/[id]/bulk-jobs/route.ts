@@ -13,7 +13,8 @@ const bodySchema = z.object({
   titles: z.array(z.string().min(1)).min(1).max(20_000),
   /** "" = no template: the base poster only, as it is. */
   templateId: z.union([z.literal(""), z.string().regex(TEMPLATE_ID_REGEX)]),
-  startFrom: z.enum(["tmdb", "original"]),
+  // "original" is the old name of "current" (older open tabs may still send it)
+  startFrom: z.enum(["tmdb", "current", "original"]).transform((v) => (v === "original" ? "current" : v)),
   withLogo: z.boolean(),
   /** Show posters, season posters, or both; default the posters only. */
   targets: z.enum(["posters", "seasons", "both"]).optional(),

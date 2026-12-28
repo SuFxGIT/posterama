@@ -17,7 +17,7 @@ import { usePersistentState } from "@/hooks/use-persistent-state"
 
 export type BulkItem = { dirTitle: string; displayTitle: string }
 
-type StartFrom = "tmdb" | "original"
+type StartFrom = "tmdb" | "current"
 type Targets = "posters" | "both" | "seasons"
 
 type PreviewResponse = {
@@ -32,7 +32,7 @@ type PreviewResponse = {
 const PREVIEW_COUNT = 3
 
 const isString = (v: unknown): v is string => typeof v === "string"
-const isStartFrom = (v: unknown): v is StartFrom => v === "tmdb" || v === "original"
+const isStartFrom = (v: unknown): v is StartFrom => v === "tmdb" || v === "current"
 const isBoolean = (v: unknown): v is boolean => typeof v === "boolean"
 const isTargets = (v: unknown): v is Targets => v === "posters" || v === "both" || v === "seasons"
 
@@ -62,7 +62,7 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 /**
  * Applies one template to many posters: shows a preview of the first few, then starts a
  * background job whose progress shows in the Activity window. Every title starts from a
- * clean TMDB poster or its original poster, so re-applying never stacks templates;
+ * clean TMDB poster or the image behind its current poster, so re-applying never stacks templates;
  * originals stay restorable.
  */
 export function BulkApplyDialog({
@@ -168,7 +168,7 @@ export function BulkApplyDialog({
                 onValueChange={(v) => { if (v) setStartFrom(v as StartFrom) }}
               >
                 <ToggleGroupItem value="tmdb">Clean TMDB poster</ToggleGroupItem>
-                <ToggleGroupItem value="original">Original poster</ToggleGroupItem>
+                <ToggleGroupItem value="current">Current poster</ToggleGroupItem>
               </ToggleGroup>
             </div>
             <label className="flex items-center gap-2 text-xs">
@@ -178,8 +178,8 @@ export function BulkApplyDialog({
           </div>
           <p className="text-xs text-muted-foreground -mt-2">
             {startFrom === "tmdb"
-              ? "Uses the best-rated textless TMDB poster; titles without one use their original poster."
-              : "Uses the poster from before Posterama changed it, so templates never stack."}
+              ? "Uses the best-rated textless TMDB poster; titles without one use their current poster."
+              : "Uses the image each current poster was made from (e.g. the TMDB poster you picked), so the new template replaces the old one instead of stacking."}
             {!templateId && " No template: the poster is saved as it is, with no logo or text."}
             {targets !== "posters" && " Each aired season gets its own poster (seasons without art start from the show's); the template adds the season label."}
           </p>

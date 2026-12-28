@@ -33,6 +33,7 @@ export async function POST(
   const { previewKey, title, seasonNumber } = parsed.data
 
   const previewPath = join(THUMBS_DIR, previewKey + ".png")
+  const basePath = join(THUMBS_DIR, previewKey + ".base")
   if (!previewPath.startsWith(THUMBS_DIR + sep)) {
     return new NextResponse(null, { status: 403 })
   }
@@ -49,7 +50,7 @@ export async function POST(
   const { decodedTitle, titleDir } = sanitized
 
   try {
-    savePoster({ folderId: id, dirTitle: decodedTitle, titleDir, srcPath: previewPath, seasonNumber })
+    savePoster({ folderId: id, dirTitle: decodedTitle, titleDir, srcPath: previewPath, basePath, seasonNumber })
   } catch (err) {
     logger.error({ msg: "poster_save_failed", folderId: id, title: decodedTitle, err: err instanceof Error ? err.message : String(err), ...(seasonNumber !== undefined ? { seasonNumber } : {}) })
     return new NextResponse(null, { status: 500 })
@@ -62,10 +63,12 @@ export async function POST(
     trigger: "editor",
   })
 
-  try {
-    unlinkSync(previewPath)
-  } catch (err) {
-    logger.warn({ msg: "preview_cleanup_failed", previewPath, err: String(err) })
+  for (const temp of [previewPath, basePath]) {
+    try {
+      if (existsSync(temp)) unlinkSync(temp)
+    } catch (err) {
+      logger.warn({ msg: "preview_cleanup_failed", previewPath: temp, err: String(err) })
+    }
   }
 
   // A season poster saved: the card's season count updates before the next sync

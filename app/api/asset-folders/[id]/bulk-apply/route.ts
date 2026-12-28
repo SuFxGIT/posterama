@@ -18,7 +18,8 @@ const bodySchema = z.object({
   title: z.string().min(1),
   /** "" = no template: the base poster only, as it is. */
   templateId: z.union([z.literal(""), z.string().regex(TEMPLATE_ID_REGEX)]),
-  startFrom: z.enum(["tmdb", "original"]),
+  // "original" is the old name of "current" (older open tabs may still send it)
+  startFrom: z.enum(["tmdb", "current", "original"]).transform((v) => (v === "original" ? "current" : v)),
   withLogo: z.boolean(),
   /** Previews the show's nth season that bulk apply would render (0 = the first). */
   seasonIndex: z.number().int().min(0).max(100).optional(),

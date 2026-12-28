@@ -112,7 +112,12 @@ export function PosterCard({
           (selectable || onEditPoster) && "cursor-pointer",
           selected && "ring-2 ring-primary ring-inset",
         )}
-        onClick={selectable ? onToggleSelect : onEditPoster}
+        onClick={(e) => {
+          if (!selectable) return onEditPoster?.()
+          // The second click of a double-click would undo the first
+          if (e.detail > 1) return
+          onToggleSelect?.()
+        }}
       >
         {(imgState === "loading" || imgState === "loaded") && (
           // Virtualiser controls exact px dimensions; next/image would
@@ -120,6 +125,8 @@ export function PosterCard({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={thumbUrl}
+            // A native image drag would swallow a click that moved a few pixels
+            draggable={false}
             alt={dirTitle}
             loading="lazy"
             className={cn(

@@ -99,6 +99,8 @@ export async function POST(
       image: toImageSource(image),
       logo: logoSource,
       outPath,
+      // Kept beside the preview so Save can record what the poster was made from
+      baseOut: join(THUMBS_DIR, previewKey + ".base"),
       templateId,
       mediaItem,
       collection,

@@ -83,10 +83,10 @@ describe("startBulkApply", () => {
 
   it("stops after the titles in progress", async () => {
     const { startBulkApply, stopJob, listJobs } = await import("@/lib/jobs")
-    renderForTitle.mockImplementation(() => new Promise((r) => setTimeout(() => r({ base: "original", logo: false }), 20)))
+    renderForTitle.mockImplementation(() => new Promise((r) => setTimeout(() => r({ base: "current", logo: false }), 20)))
     const folder = { id: "f", path: root, label: "Movies" } as AssetFolder
     const titles = ["A (2000)", "B (2001)", "C (2002)"]
-    const job = startBulkApply({ folder, heading: "Set", titles, templateId: "local/X", startFrom: "original", withLogo: false })
+    const job = startBulkApply({ folder, heading: "Set", titles, templateId: "local/X", startFrom: "current", withLogo: false })
     expect(stopJob(job.id)).toBe(true)
     await waitForJobs(listJobs)
     expect(renderForTitle.mock.calls.length).toBeLessThan(titles.length)
@@ -115,10 +115,10 @@ describe("startBulkApply", () => {
 
   it("renders only seasons in seasons mode", async () => {
     const { startBulkApply, listJobs } = await import("@/lib/jobs")
-    renderForTitle.mockResolvedValue({ base: "original", logo: false })
+    renderForTitle.mockResolvedValue({ base: "current", logo: false })
     seasonTargetsFor.mockReturnValue([0, 3])
     const folder = { id: "f", path: root, label: "TV" } as AssetFolder
-    const job = startBulkApply({ folder, heading: "TV", titles: ["A (2000)"], templateId: "local/X", startFrom: "original", withLogo: false, targets: "seasons" })
+    const job = startBulkApply({ folder, heading: "TV", titles: ["A (2000)"], templateId: "local/X", startFrom: "current", withLogo: false, targets: "seasons" })
     expect(job.total).toBe(2)
     await waitForJobs(listJobs)
     const entry = recordActivity.mock.calls[0]![0] as { items: { title: string }[] }
