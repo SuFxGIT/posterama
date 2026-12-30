@@ -512,20 +512,9 @@ export function PosterEditorDialog({
   const seasonDisplayList = React.useMemo(() => {
     if (!hasSeasonsForEditor || !info) return []
 
-    const existing = info.seasons
-    const items: SeasonStripItem[] = []
-
-    let prev = 0
-    for (const s of existing) {
-      for (let gap = prev + 1; gap < s.seasonNumber; gap++) {
-        items.push({ type: "add", seasonNumber: gap })
-      }
-      items.push({ type: "season", ...s })
-      prev = s.seasonNumber
-    }
-    items.push({ type: "add", seasonNumber: prev + 1 })
-
-    return items
+    // Only real seasons: the ones TMDB lists and any with a poster file on disk.
+    // No placeholder tiles for gaps or a season that doesn't exist yet.
+    return info.seasons.map((s): SeasonStripItem => ({ type: "season", ...s }))
   }, [hasSeasonsForEditor, info])
 
 

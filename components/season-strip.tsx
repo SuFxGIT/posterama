@@ -5,8 +5,7 @@ import { ImageOff, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 export type SeasonStripItem =
-  | { type: "season"; seasonNumber: number; name: string | null; hasPoster: boolean; tmdbVerified: boolean }
-  | { type: "add"; seasonNumber: number }
+  { type: "season"; seasonNumber: number; name: string | null; hasPoster: boolean; tmdbVerified: boolean }
 
 const short = (n: number) => (n === 0 ? "Specials" : `S${n}`)
 const long = (n: number) => (n === 0 ? "Specials" : `Season ${n}`)

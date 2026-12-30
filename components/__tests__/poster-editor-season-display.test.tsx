@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react"
 import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 
 vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>()
@@ -94,22 +94,25 @@ const one = (info: ReturnType<typeof buildInfo>) =>
       : { data: undefined, isLoading: false }) as unknown as QueryResult) as unknown as typeof useQuery)
 
 describe("PosterEditorDialog — season tiles", () => {
-  it("offers the show poster and a Season 1 tile when folderType=tv and no seasons are known", () => {
+  it("offers only the show poster when folderType=tv and no seasons are known", () => {
     one(buildInfo([]))
     render(<PosterEditorDialog {...baseProps} folderType="tv" />)
     expect(screen.getByRole("radio", { name: "Show poster" })).toHaveAttribute("aria-checked", "true")
-    expect(screen.getByRole("radio", { name: /Season 1: no poster yet/ })).toBeInTheDocument()
+    expect(within(screen.getByRole("radiogroup", { name: "Poster to edit" })).getAllByRole("radio")).toHaveLength(1)
   })
 
-  it("fills a gap and offers the next season after the last known one", () => {
+  it("lists only real seasons: no tiles for gaps or a next season", () => {
     one(buildInfo([
+      { seasonNumber: 0, name: "Specials", hasPoster: true, tmdbVerified: true },
       { seasonNumber: 1, name: "Season 1", hasPoster: true, tmdbVerified: true },
-      { seasonNumber: 3, name: "Season 3", hasPoster: true, tmdbVerified: true },
+      { seasonNumber: 3, name: "Season 3", hasPoster: false, tmdbVerified: true },
     ], "tv"))
     render(<PosterEditorDialog {...baseProps} />)
-    expect(screen.getByRole("radio", { name: /Season 2: no poster yet/ })).toBeInTheDocument()
-    expect(screen.getByRole("radio", { name: /Season 4: no poster yet/ })).toBeInTheDocument()
-    expect(screen.getByRole("radio", { name: "Season 3" })).toBeInTheDocument()
+    expect(within(screen.getByRole("radiogroup", { name: "Poster to edit" })).getAllByRole("radio"))
+      .toHaveLength(4)   // Show, Specials, S1, S3
+    expect(screen.getByRole("radio", { name: /Season 3: no poster yet/ })).toBeInTheDocument()
+    expect(screen.queryByRole("radio", { name: /Season 2/ })).toBeNull()
+    expect(screen.queryByRole("radio", { name: /Season 4/ })).toBeNull()
   })
 
   it("shows a season's current poster and its TMDB name, and says what's being edited", () => {

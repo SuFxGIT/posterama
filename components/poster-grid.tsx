@@ -54,6 +54,7 @@ type MatchEntry = {
   posterPath: string | null
   matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null
   numberOfSeasons: number | null
+  seasonCount?: number | null
   seasonPosterCount: number | null
 }
 
@@ -381,7 +382,8 @@ export function PosterGrid({ folderId, folderType }: PosterGridProps) {
                     cardWidth={cardWidth}
                     hasPoster={poster.hasPoster}
                     isRefreshing={loadingTitles.has(poster.dirTitle)}
-                    numberOfSeasons={matches[poster.dirTitle]?.numberOfSeasons ?? null}
+                    // Specials count as a season, as in Assetory: "2 / 2" for Specials + Season 1
+                    numberOfSeasons={matches[poster.dirTitle]?.seasonCount ?? matches[poster.dirTitle]?.numberOfSeasons ?? null}
                     seasonPosterCount={matches[poster.dirTitle]?.seasonPosterCount ?? null}
                     isMatchEligible={!poster.isCollection && (poster.isMatched || parseDirectoryTitle(poster.dirTitle).strategy !== "none")}
                     onInfoClick={() => setInfoDialogTitle(poster.dirTitle)}

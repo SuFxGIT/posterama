@@ -19,6 +19,8 @@ type MatchResponse = {
   posterPath: string | null
   matchSource: "plex" | "tmdb-id" | "imdb-id" | "search" | "manual" | null
   numberOfSeasons: number | null
+  /** Every season Posterama knows for the show, Specials included (the card's "x / total"). */
+  seasonCount: number | null
   seasonPosterCount: number | null
 }
 
@@ -62,6 +64,7 @@ export async function GET(
       .select({
         dirTitle: seasonPosterStates.dirTitle,
         presentCount: sql<number>`SUM(${seasonPosterStates.hasPoster})`,
+        total: sql<number>`COUNT(*)`,
       })
       .from(seasonPosterStates)
       .where(eq(seasonPosterStates.folderId, id))
@@ -69,6 +72,7 @@ export async function GET(
       .all()
 
     const seasonCountMap = new Map(seasonCounts.map((r) => [r.dirTitle, r.presentCount]))
+    const seasonTotalMap = new Map(seasonCounts.map((r) => [r.dirTitle, r.total]))
 
     const record: Record<string, MatchResponse> = {}
     for (const row of rows) {
@@ -85,6 +89,7 @@ export async function GET(
         posterPath: row.posterPath,
         matchSource: row.matchSource ?? null,
         numberOfSeasons: row.numberOfSeasons,
+        seasonCount: seasonTotalMap.get(row.dirTitle) ?? null,
         seasonPosterCount: seasonCountMap.get(row.dirTitle) ?? null,
       }
     }
@@ -161,6 +166,7 @@ export async function POST(
       posterPath: details.posterPath,
       matchSource: "manual",
       numberOfSeasons: mediaType === "tv" ? (details as TmdbTvDetails).numberOfSeasons : null,
+      seasonCount: null,
       seasonPosterCount: null,
     }
 
