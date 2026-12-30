@@ -61,6 +61,7 @@ export function SeasonStrip({
               title={s.type === "season" && !s.tmdbVerified ? `${title} (not on TMDB)` : title}
               selected={selected === s.seasonNumber}
               dashed={!has}
+              tag={s.type === "season" && !s.tmdbVerified ? "Not on TMDB" : undefined}
               onClick={() => onSelect(s.seasonNumber)}
             >
               {has ? (
@@ -81,6 +82,7 @@ function Tile({
   title,
   selected,
   dashed = false,
+  tag,
   onClick,
   children,
 }: {
@@ -88,6 +90,8 @@ function Tile({
   title: string
   selected: boolean
   dashed?: boolean
+  /** Small note over the thumbnail, e.g. a season file TMDB doesn't list. */
+  tag?: string
   onClick: () => void
   children: React.ReactNode
 }) {
@@ -109,6 +113,11 @@ function Tile({
         )}
       >
         {children}
+        {tag && (
+          <span className="absolute inset-x-0 bottom-0 bg-black/75 px-0.5 py-px text-center text-[8px] font-medium leading-tight text-amber-300">
+            {tag}
+          </span>
+        )}
       </span>
       <span className={cn("text-[11px] leading-none truncate max-w-full", selected ? "font-medium text-foreground" : "text-muted-foreground")}>
         {label}

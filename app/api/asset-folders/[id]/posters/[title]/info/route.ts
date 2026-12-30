@@ -138,13 +138,14 @@ export async function GET(
         seasonNumber: r.seasonNumber,
         name: seasonNameMap.get(r.seasonNumber) ?? null,
         hasPoster: r.hasPoster,
-        tmdbVerified: true as const,
+        // TMDB's season list is the truth; a stored row TMDB doesn't list is tagged.
+        tmdbVerified: seasonNameMap.size === 0 || seasonNameMap.has(r.seasonNumber),
       })),
       ...diskSeasons.map((s) => ({
         seasonNumber: s.seasonNumber,
         name: null,
         hasPoster: true,
-        tmdbVerified: false as const,
+        tmdbVerified: false,
       })),
     ].sort((a, b) => a.seasonNumber - b.seasonNumber)
 

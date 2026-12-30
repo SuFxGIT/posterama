@@ -128,7 +128,8 @@ describe("PosterEditorDialog — season tiles", () => {
   it("marks seasons that are only on disk", () => {
     one(buildInfo([{ seasonNumber: 1, name: null, hasPoster: true, tmdbVerified: false }], "tv"))
     render(<PosterEditorDialog {...baseProps} />)
-    expect(screen.getByRole("radio", { name: "Season 1 (not on TMDB)" })).toBeInTheDocument()
+    const tile = screen.getByRole("radio", { name: "Season 1 (not on TMDB)" })
+    expect(within(tile).getByText("Not on TMDB")).toBeInTheDocument()
   })
 
   it("has no season tiles when folderType is undefined and match is null", () => {
