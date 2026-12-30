@@ -198,3 +198,9 @@ export const activityLog = sqliteTable(
 )
 
 export type ActivityRow = typeof activityLog.$inferSelect
+
+// Templates starred in the template pickers; they are listed first there.
+export const templateFavorites = sqliteTable("template_favorites", {
+  templateId: text("template_id").primaryKey(),
+  createdAt: integer("created_at").notNull().default(sql`(unixepoch() * 1000)`),
+})

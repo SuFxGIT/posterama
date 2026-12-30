@@ -1,5 +1,6 @@
 "use client"
 
+import { FavoriteStar } from "@/components/template-picker"
 import * as React from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { LayoutTemplate, Search, ArrowUpAZ, ArrowDownAZ, X, ChevronDown, Layers, HardDrive, GitBranch } from "lucide-react"
@@ -44,6 +45,7 @@ interface TemplateEntry {
   version?: string
   author?: string
   error?: string
+  favorite?: boolean
 }
 
 /** "all", "local", "repos" (every repository) or "repo:<owner/repo>" for one repository. */
@@ -121,7 +123,10 @@ function TemplateCard({ template, onDelete, onCopy }: TemplateCardProps) {
 
       {/* Metadata */}
       <div className="flex flex-col gap-1 p-3 min-w-0 flex-1">
-        <p className="font-semibold text-sm leading-tight line-clamp-1">{template.name}</p>
+        <div className="flex items-start gap-1">
+          <p className="font-semibold text-sm leading-tight line-clamp-1 flex-1">{template.name}</p>
+          <FavoriteStar template={template} className="-mt-1 -mr-1" />
+        </div>
 
         {template.error ? (
           <div className="flex items-start gap-1.5">
