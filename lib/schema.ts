@@ -25,6 +25,8 @@ export const settings = sqliteTable("settings", {
   fanartApiKey: text("fanart_api_key"),
   plexUrl: text("plex_url"),
   plexToken: text("plex_token"),
+  // Sidebar "new since you last opened Activity" counter.
+  showActivityCounter: integer("show_activity_counter", { mode: "boolean" }).notNull().default(true),
   updatedAt: integer("updated_at").notNull().default(sql`(unixepoch() * 1000)`),
 })
 

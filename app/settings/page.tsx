@@ -5,9 +5,10 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, XCircle, KeyRound } from "lucide-react"
+import { Check, XCircle, KeyRound, PanelLeft } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card"
@@ -18,7 +19,13 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 
 // ---------- types & fetch helpers ----------
 
-type SettingsData = { tmdbApiKey: string | null; fanartApiKey: string | null; plexUrl: string | null; plexToken: string | null }
+type SettingsData = {
+  tmdbApiKey: string | null
+  fanartApiKey: string | null
+  plexUrl: string | null
+  plexToken: string | null
+  showActivityCounter?: boolean
+}
 type TestResult = { ok: boolean; message?: string }
 
 async function fetchSettings(): Promise<SettingsData> {
@@ -35,6 +42,44 @@ function useAutoReset(reset: () => void, active: boolean) {
     const t = setTimeout(reset, 3000)
     return () => clearTimeout(t)
   }, [active, reset])
+}
+
+// ---------- InterfaceSection ----------
+
+function InterfaceSection({ showActivityCounter }: { showActivityCounter: boolean }) {
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: async (value: boolean) => {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ showActivityCounter: value }),
+      })
+      if (!res.ok) throw new Error("Failed to save")
+    },
+    onMutate: (value) => {
+      qc.setQueryData<SettingsData>(["settings"], (old) => (old ? { ...old, showActivityCounter: value } : old))
+    },
+    onError: () => { toast.error("Failed to save setting") },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ["settings"] }) },
+  })
+
+  return (
+    <label className="flex items-start gap-3 text-sm">
+      <Checkbox
+        checked={showActivityCounter}
+        onCheckedChange={(v) => save.mutate(v === true)}
+        disabled={save.isPending}
+        className="mt-0.5"
+      />
+      <span className="flex flex-col gap-1">
+        <span className="font-medium">Show activity counter</span>
+        <span className="text-xs text-muted-foreground">
+          The number of new Activity entries next to Activity in the sidebar.
+        </span>
+      </span>
+    </label>
+  )
 }
 
 // ---------- per-integration form schema ----------
@@ -379,6 +424,24 @@ export default function SettingsPage() {
                   <Separator />
                   <PlexSection initialUrl={plexUrl} initialToken={plexToken} />
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Interface */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <PanelLeft className="size-4" aria-hidden="true" />
+                Interface
+              </CardTitle>
+            </CardHeader>
+            <Separator />
+            <CardContent>
+              {isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : (
+                <InterfaceSection showActivityCounter={settingsData?.showActivityCounter !== false} />
               )}
             </CardContent>
           </Card>

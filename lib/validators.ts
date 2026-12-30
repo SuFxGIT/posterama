@@ -24,6 +24,7 @@ export const updateSettingsSchema = z.object({
   fanartApiKey: z.string().optional(),
   plexUrl: z.string().optional(),
   plexToken: z.string().optional(),
+  showActivityCounter: z.boolean().optional(),
 })
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>

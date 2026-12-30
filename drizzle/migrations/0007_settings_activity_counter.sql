@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `show_activity_counter` integer DEFAULT true NOT NULL;

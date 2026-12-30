@@ -87,7 +87,16 @@ export function AppSidebar() {
 
   const runningTasks = tasks.filter((t) => t.running)
   const activity = useActivityStatus()
-  const newCount = useActivityNewCount(activity.latest)
+  const { data: uiSettings } = useQuery({
+    queryKey: ["settings"],
+    queryFn: async () => {
+      const res = await fetch("/api/settings")
+      if (!res.ok) throw new Error("Failed to load settings")
+      return (await res.json()) as { showActivityCounter?: boolean }
+    },
+  })
+  const activityCount = useActivityNewCount(activity.latest)
+  const newCount = uiSettings?.showActivityCounter === false ? 0 : activityCount
   const onActivityPage = pathname === "/activity"
 
   return (

@@ -50,6 +50,13 @@
       "when": 1798641026967,
       "tag": "0006_template_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798666516173,
+      "tag": "0007_settings_activity_counter",
+      "breakpoints": true
     }
   ]
 }
